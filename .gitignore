@@ -37,3 +37,33 @@ _opam/
 
 # Internal notes
 priv/
+
+# Quartus build artifacts
+db/
+incremental_db/
+output_files/
+simulation/
+greybox_tmp/
+hc_output/
+.qsys_edit/
+*.qws
+*.rpt
+*.summary
+*.smsg
+*.pin
+*.done
+*.jdi
+*.sld
+*.sof
+*.pof
+*.jic
+*.qdf
+*.cmp
+*.sopcinfo
+*.bak
+
+# Project files:
+*_top.v
+*.qsf
+*.sdc
+*.qpf

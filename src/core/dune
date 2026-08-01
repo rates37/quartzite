@@ -1,0 +1,6 @@
+(library
+ (public_name quartzite)
+ (name quartzite)
+ (libraries base stdio hardcaml)
+ (preprocess
+  (pps ppx_hardcaml ppx_jane)))
