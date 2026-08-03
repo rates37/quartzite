@@ -62,8 +62,17 @@ hc_output/
 *.sopcinfo
 *.bak
 
-# Project files:
+# Generated Quartus projects.
+examples/**/build/
 *_top.v
 *.qsf
 *.sdc
 *.qpf
+
+# .keep test data: copy of Intel's reference project that the DE10-Lite
+# pin table is checked against, and the golden constraint files that guard
+# the generator
+!test/reference/*.qsf
+!test/golden/*.qsf
+!test/golden/*.sdc
+!test/golden/*.qpf
