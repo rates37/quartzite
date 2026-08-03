@@ -1,0 +1,6 @@
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.sof binary
+*.pof binary
+*.jic binary
