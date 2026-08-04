@@ -1,8 +1,22 @@
 (lang dune 3.11)
 (name quartzite)
 
+(generate_opam_files true)
+
+(source
+ (github rates37/quartzite))
+
+(license MIT)
+
+(authors "Satya Jhaveri")
+
+(maintainers "Satya Jhaveri")
+
 (package
  (name quartzite)
+ (synopsis "Intel/Altera FPGA board support for Hardcaml")
+ (description
+  "Write a Hardcaml design against a clean, positive-logic interface whose widths come\nfrom the board. quartzite generates the Verilog top level and the Quartus project\nfiles, finds your Quartus install, compiles, and programs the board. Currently targets\nthe Terasic DE10-Lite (MAX 10).")
  (depends
   (ocaml (>= 5.1.0))
   (hardcaml (and (>= v0.17.0) (< v0.18~)))
