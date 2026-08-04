@@ -1,0 +1,5 @@
+(executable
+ (name blinker)
+ (libraries base hardcaml quartzite quartzite_de10_lite)
+ (preprocess
+  (pps ppx_hardcaml ppx_jane)))

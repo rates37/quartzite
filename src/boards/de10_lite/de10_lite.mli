@@ -1,0 +1,91 @@
+(* de10_lite.mli *)
+open! Base
+open Quartzite
+
+(** The Terasic DE10-Lite: a MAX 10 10M50 with 10 switches, 2 pushbuttons, 10 red LEDs and
+    6 seven-segment digits, plus VGA, SDRAM, a GPIO header, an Arduino header and an
+    accelerometer.
+
+    Written out rather than as [include Board_intf.S with module Device = ...]. A [with
+    module] constraint re-seals: it satisfies the signature but discards the identity of
+    the nested modules inside [Device] and each peripheral, so [Device.Pll.t] stops being
+    [Max10.Pll.t] and a peripheral's [I] and [O] record fields become invisible. The
+    module {i alias} declarations below keep every identity intact, which is what lets a
+    user write a design against [Vga.O]. [Test_de10_lite] checks both properties.
+
+    Conformance with [Board_intf.S] is enforced by [Board.Make] in the implementation, and
+    asserted again in the tests. *)
+
+(** {1 Identity} *)
+
+val name : string
+val device : string
+
+module Device = Quartzite_max10.Device_10m50
+
+(** {1 Clocks} *)
+
+val clocks : Clock.t list
+val primary_clock : Clock.t
+
+(** The 50 MHz oscillator every design runs from. *)
+val clk1 : Clock.t
+
+(** A second 50 MHz oscillator, independent of [clk1]. *)
+val clk2 : Clock.t
+
+(** 10 MHz, dedicated to the on-die ADC. *)
+val adc_clk : Clock.t
+
+(** {1 Counts. Zero means the board lacks it entirely.} *)
+
+val num_switches : int
+val num_keys : int
+val num_red_leds : int
+val num_seven_segment : int
+
+(** {1 Polarity. Handled by the drivers; users see active-high.} *)
+
+val keys_active_low : bool
+val seven_segment_active_low : bool
+
+(** {1 RTL port names} *)
+
+val switches_port : string
+val keys_port : string
+val leds_port : string
+val seven_segment_port : string
+
+(** {1 Timing} *)
+
+(** Switches and keys. They're mechanical, so [Constraints] false-paths them. *)
+val asynchronous_inputs : Pin.t list
+
+(** LEDs and the seven-segment displays. VGA and SDRAM are deliberately left out; their
+    timing actually matters. *)
+val asynchronous_outputs : Pin.t list
+
+(** {1 Pins} *)
+
+module Pins : sig
+  (** Clocks, switches, keys, LEDs and seven-segment: what every design gets. *)
+  val core : Pin.t list
+
+  (** [core] plus the pins of every peripheral that is wired up. Derived, so it cannot
+      fall out of step with the peripherals. *)
+  val all : Pin.t list
+
+  (** [all], partitioned for readable [.qsf] output. *)
+  val groups : (string * Pin.t list) list
+end
+
+(** {1 Peripherals} *)
+
+(** VGA, SDRAM, the GPIO and Arduino headers and the accelerometer, as one interface. See
+    [Peripherals] for what is and isn't wired up. *)
+module Peripherals = Peripherals
+
+(** {1 Quartus} *)
+
+val extra_global_assignments : string list
+val reference_qsf : string option

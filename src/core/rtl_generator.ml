@@ -1,0 +1,140 @@
+(* rtl_generator.ml *)
+open! Base
+open Hardcaml
+
+module Make (B : Board_intf.S) = struct
+  module User_application = User_application.Make (B)
+
+  (* The name of the generated module, which is also what the .qsf has to give as
+     TOP_LEVEL_ENTITY. Both read it from here so they can't end up different. *)
+  let top_name =
+    String.map (String.lowercase B.name) ~f:(fun c ->
+      if Char.is_alphanum c then c else '_')
+    ^ "_top"
+  ;;
+
+  let num_clocks = List.length B.clocks
+
+  module Top = struct
+    (* The port names come from the board ("sw" on a DE board, and one entry per clock
+       out of [Clock.port]), so they can't be written as [@rtlname] literals here. The
+       ppx gives us the shape of the record, then [Interface.Update] swaps in the board's
+       names. The two [Pre_*] modules exist only for that. *)
+    module Pre_i = struct
+      type 'a t =
+        { clocks : 'a list [@length num_clocks]
+        ; switches : 'a [@bits B.num_switches]
+        ; keys : 'a [@bits B.num_keys]
+        ; peripherals : 'a B.Peripherals.I.t [@rtlprefix B.Peripherals.prefix]
+        }
+      [@@deriving sexp_of, hardcaml]
+    end
+
+    module Pre_o = struct
+      type 'a t =
+        { leds : 'a [@bits B.num_red_leds]
+        ; seven_segment : 'a list [@length B.num_seven_segment] [@bits 8]
+        ; peripherals : 'a B.Peripherals.O.t [@rtlprefix B.Peripherals.prefix]
+        }
+      [@@deriving sexp_of, hardcaml]
+    end
+
+    module I = struct
+      include Pre_i
+
+      include (
+        Interface.Update
+          (Pre_i)
+          (struct
+            let port_names_and_widths =
+              { Pre_i.clocks = List.map B.clocks ~f:(fun clock -> clock.Clock.port, 1)
+              ; switches = B.switches_port, B.num_switches
+              ; keys = B.keys_port, B.num_keys
+              ; peripherals = B.Peripherals.I.port_names_and_widths
+              }
+            ;;
+          end) :
+            Interface.S with type 'a t := 'a Pre_i.t)
+    end
+
+    module O = struct
+      include Pre_o
+
+      include (
+        Interface.Update
+          (Pre_o)
+          (struct
+            let port_names_and_widths =
+              { Pre_o.leds = B.leds_port, B.num_red_leds
+              ; seven_segment =
+                  List.init B.num_seven_segment ~f:(fun i ->
+                    Printf.sprintf "%s%d" B.seven_segment_port i, 8)
+              ; peripherals = B.Peripherals.O.port_names_and_widths
+              }
+            ;;
+          end) :
+            Interface.S with type 'a t := 'a Pre_o.t)
+    end
+  end
+
+  (* Intel FPGAs come up with every register in a known state after configuration, so a
+     counter that saturates is enough to give us a clean synchronous reset. No external
+     pin, no PLL locked signal, and nothing asynchronous involved so no metastability to
+     worry about. Held high for 256 cycles, about 5us at 50MHz, then low forever.
+
+     This is NOT enough for a clock domain coming off a PLL. Those registers aren't
+     clocked at all until the PLL locks, so a reset there needs to be a proper
+     synchroniser gated on the PLL's locked output. *)
+  let power_on_reset ~clock =
+    let open Signal in
+    let spec = Reg_spec.create () ~clock in
+    let count =
+      reg_fb spec ~enable:vdd ~width:8 ~f:(fun c -> mux2 (c ==:. 255) c (c +:. 1))
+    in
+    ~:(count ==:. 255)
+  ;;
+
+  let create user_create scope (i : Signal.t Top.I.t) =
+    let open Signal in
+    let clock =
+      match List.findi B.clocks ~f:(fun _ clock -> Clock.equal clock B.primary_clock) with
+      | Some (index, _) -> List.nth_exn i.clocks index
+      | None ->
+        (* [Board.Make] already rejects this, so we can't get here the normal way. *)
+        raise_s [%message "Board's primary clock is not among its clocks"]
+    in
+    let clear = power_on_reset ~clock in
+    (* Polarity is a board property, and this is the only place it gets applied. *)
+    let buttons = if B.keys_active_low then ~:(i.keys) else i.keys in
+    let output =
+      user_create
+        scope
+        { User_application.I.clock
+        ; clear
+        ; switches = i.switches
+        ; buttons
+        ; peripherals = i.peripherals
+        }
+    in
+    (* The decimal point is the top bit of the physical port, and the whole lot gets
+       inverted for a common-anode display. [Seven_segment.to_char] decodes exactly this
+       layout, which is how the tests check the inversion instead of assuming it. *)
+    let pack_display (display : Signal.t Seven_segment.t) =
+      let packed = concat_msb [ display.dp; display.segments ] in
+      if B.seven_segment_active_low then ~:packed else packed
+    in
+    let { User_application.O.leds; seven_segment; peripherals } = output in
+    { Top.O.leds; seven_segment = List.map seven_segment ~f:pack_display; peripherals }
+  ;;
+
+  let circuit user_create =
+    let module Circuit = Circuit.With_interface (Top.I) (Top.O) in
+    let scope = Scope.create ~flatten_design:false () in
+    Circuit.create_exn ~name:top_name (create user_create scope), scope
+  ;;
+
+  let generate user_create output_mode =
+    let circuit, scope = circuit user_create in
+    Rtl.output ~output_mode ~database:(Scope.circuit_database scope) Verilog circuit
+  ;;
+end

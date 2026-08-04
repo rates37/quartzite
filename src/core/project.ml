@@ -1,0 +1,128 @@
+(* project.ml *)
+open! Base
+
+module Make (B : Board_intf.S) = struct
+  module Rtl_generator = Rtl_generator.Make (B)
+  module Constraints = Constraints.Make (B)
+
+  let top_name = Rtl_generator.top_name
+
+  let default_project_name =
+    String.map (String.lowercase B.name) ~f:(fun c ->
+      if Char.is_alphanum c then c else '_')
+  ;;
+
+  let rec ensure_directory dir =
+    if not (String.is_empty dir || Stdlib.Sys.file_exists dir)
+    then (
+      ensure_directory (Stdlib.Filename.dirname dir);
+      Stdlib.Sys.mkdir dir 0o755)
+  ;;
+
+  let emit create ~dir ~project ~quartus_version =
+    ensure_directory dir;
+    (* Everything goes in one Verilog file, top level and any submodules, because the
+       .qsf names exactly one VERILOG_FILE. *)
+    Rtl_generator.generate create (To_file (Stdlib.Filename.concat dir (top_name ^ ".v")));
+    Constraints.write_all ~dir ~project ~top:top_name ~quartus_version
+  ;;
+
+  let main ?quartus_version create =
+    let emit_project = ref None in
+    let output_file = ref None in
+    let project = ref default_project_name in
+    let version = ref quartus_version in
+    let compile = ref false in
+    let program = ref false in
+    let quartus_root = ref None in
+    let usage =
+      Printf.sprintf
+        "%s: generate RTL and Quartus project files for the %s.\nOptions:"
+        (Stdlib.Filename.basename Stdlib.Sys.argv.(0))
+        B.name
+    in
+    Stdlib.Arg.parse
+      [ ( "-emit-project"
+        , Stdlib.Arg.String (fun dir -> emit_project := Some dir)
+        , "DIR  Write the Verilog and all three Quartus project files into DIR" )
+      ; ( "-compile"
+        , Stdlib.Arg.Set compile
+        , "  Run a full Quartus compile on the emitted project" )
+      ; "-program", Stdlib.Arg.Set program, "  Compile, then program the board over JTAG"
+      ; ( "-o"
+        , Stdlib.Arg.String (fun file -> output_file := Some file)
+        , "FILE  Write Verilog to FILE instead of stdout" )
+      ; ( "-project"
+        , Stdlib.Arg.Set_string project
+        , Printf.sprintf "NAME  Project name (default %s)" default_project_name )
+      ; ( "-quartus-version"
+        , Stdlib.Arg.String (fun v -> version := Some v)
+        , "V  Version to declare in the .qpf (default: the installed toolchain's)" )
+      ; ( "-quartus-root"
+        , Stdlib.Arg.String (fun dir -> quartus_root := Some dir)
+        , "DIR  Use the Quartus install at DIR instead of looking for one" )
+      ]
+      (fun argument -> raise_s [%message "Unexpected argument" ~_:(argument : string)])
+      usage;
+    let compile = !compile || !program in
+    let dir = Option.value !emit_project ~default:"build" in
+    let die error =
+      Stdio.prerr_endline (Error.to_string_hum error);
+      Stdlib.exit 1
+    in
+    (* Lazy because we only need to find Quartus if we're going to run it, or if no
+       version was given for the .qpf. Writing out RTL and project files should work
+       even on a machine with no Quartus installed. *)
+    let toolchain = lazy (Toolchain.find ?hint:!quartus_root ()) in
+    let toolchain_exn () =
+      match force toolchain with
+      | Ok toolchain -> toolchain
+      | Error error -> die error
+    in
+    match !emit_project, compile with
+    | None, false ->
+      Rtl_generator.generate
+        create
+        (match !output_file with
+         | Some file -> To_file file
+         | None -> To_channel Stdio.stdout)
+    | _ ->
+      (* Default to the version that's actually installed, since declaring one you don't
+         have causes its own problems. *)
+      let quartus_version =
+        match !version with
+        | Some version -> version
+        | None ->
+          (match force toolchain with
+           | Ok toolchain -> Toolchain.version toolchain
+           | Error error ->
+             (* Nothing else about emitting needs Quartus, only the .qpf's version field,
+                so say what to do about it rather than just reporting no install. *)
+             die
+               (Error.tag
+                  error
+                  ~tag:
+                    "Need a version for the .qpf. Either point at a Quartus install with \
+                     -quartus-root, or give the version with -quartus-version"))
+      in
+      emit create ~dir ~project:!project ~quartus_version;
+      Stdio.printf "emitted %s into %s\n%!" !project dir;
+      if compile
+      then (
+        let toolchain = toolchain_exn () in
+        match Toolchain.compile toolchain ~dir ~project:!project with
+        | Error error -> die error
+        | Ok () ->
+          Stdio.printf "compiled\n%!";
+          if !program
+          then (
+            let sof =
+              Stdlib.Filename.concat
+                (Stdlib.Filename.concat dir "output_files")
+                (!project ^ ".sof")
+            in
+            match Toolchain.program toolchain ~sof () with
+            | Error error -> die error
+            | Ok () -> Stdio.printf "programmed %s\n%!" sof))
+  ;;
+end

@@ -1,0 +1,44 @@
+(* project.mli *)
+open! Base
+
+(** Writes out everything Quartus needs for a design: the Verilog top level and the three
+    project files, all from one executable.
+
+    This is a functor rather than a function taking [(module Board_intf.S)]. The design
+    function's type mentions the board's [I] and [O], so there's no way to write it down
+    without the board in scope; with the board packed into a first-class module,
+    [create_fn] would have nothing to refer to. *)
+
+module Make (B : Board_intf.S) : sig
+  (** The name of the generated top-level module, and of the .v file it goes in.
+      [Constraints] gets given the same value for TOP_LEVEL_ENTITY, so the two can't end
+      up different. *)
+  val top_name : string
+
+  (** Writes four files into [dir], creating it if it doesn't exist: top_name.v, plus
+      project.qsf, project.sdc and project.qpf. *)
+  val emit
+    :  Rtl_generator.Make(B).User_application.create_fn
+    -> dir:string
+    -> project:string
+    -> quartus_version:string
+    -> unit
+
+  (** Standard [main] for an example design.
+
+      With no arguments it writes Verilog to stdout, which has to work on a machine with
+      no Quartus installed. [-emit-project DIR] adds the three project files; [-compile]
+      runs Quartus over the result; [-program] compiles and then programs the board. Also
+      accepts [-o FILE], [-project NAME], [-quartus-version V] and [-quartus-root DIR].
+
+      [-quartus-root] is the escape hatch for an install somewhere [Toolchain.find]
+      doesn't look. Given it, nothing else is searched.
+
+      [quartus_version] defaults to whatever toolchain is actually installed rather than
+      to a hardcoded string, since declaring a version you haven't got causes its own
+      problems. *)
+  val main
+    :  ?quartus_version:string
+    -> Rtl_generator.Make(B).User_application.create_fn
+    -> unit
+end

@@ -1,0 +1,45 @@
+(* constraints.mli *)
+open! Base
+
+(** Generates the three Quartus project files for a board.
+
+    Nothing in here knows the name of a board or of a peripheral; it all comes out of
+    [Board_intf.S]. That means a board added later gets its constraint files, and the
+    tests that check them, without any changes here. *)
+
+(* The result signature doesn't mention any type from the board, so the parameter doesn't
+   need a name. *)
+module Make (_ : Board_intf.S) : sig
+  (** Pin and global assignments.
+
+      Every pin gets its own explicit IO_STANDARD line. That isn't just tidiness. A pin
+      you leave alone does not inherit the project-wide 3.3 V setting, it defaults to 2.5
+      V, and a 2.5 V pin sharing an I/O bank with 3.3 V pins makes the design unfittable:
+
+      {v
+        Error (169026): Pin hex3[3] with I/O standard assignment 2.5 V is
+        incompatible with I/O bank 7 ... which has a VCCIO requirement of 3.3V
+      v}
+
+      We do also emit a global STRATIX_DEVICE_IO_STANDARD, but that's only a backstop for
+      pins the design never mentions. [Test_constraints] checks that the number of
+      IO_STANDARD lines matches the number of location assignments. *)
+  val qsf : project:string -> top:string -> string
+
+  (** Timing constraints, built from the board's [clocks], [asynchronous_inputs] and
+      [asynchronous_outputs] so they can't drift away from the board definition. *)
+  val sdc : unit -> string
+
+  (** The project file. [quartus_version] is passed in rather than hardcoded, because
+      declaring a version you don't actually have installed causes its own problems.
+      [Toolchain.version] is where it normally comes from. *)
+  val qpf : project:string -> quartus_version:string -> string
+
+  (** Writes project.qsf, project.sdc and project.qpf into [dir], which must exist. *)
+  val write_all
+    :  dir:string
+    -> project:string
+    -> top:string
+    -> quartus_version:string
+    -> unit
+end

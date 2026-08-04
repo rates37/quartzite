@@ -1,0 +1,157 @@
+(* test_toolchain.ml *)
+open! Core
+open Quartzite
+
+(* These tests touch the machine they run on, where CI has no Quartus, a developer machine
+   may have a different version, and a board may or may not be plugged in. So they are
+   written to print nothing when everything is as it should be, and to complain only when
+   an invariant is actually violated — the same shape as [Reference_qsf.check].
+
+   The alternative, printing what was found, makes the expectation a description of one
+   machine at one moment: plugging in a DE10-Lite was enough to fail a suite that had
+   passed minutes earlier. Note also that dune will not re-run these when only the
+   hardware changes, since a USB port is not a build dependency — [dune runtest --force]
+   is what exercises them. *)
+
+let installed = lazy (Toolchain.find ())
+
+let%expect_test "an install that is found is usable" =
+  (match force installed with
+   (* No Quartus on this machine. Nothing to check, and not a failure. *)
+   | Error _ -> ()
+   | Ok toolchain ->
+     let version = Toolchain.version toolchain in
+     if List.length (String.split version ~on:'.') <> 3
+     then
+       print_s
+         [%message
+           "Version should come from version.txt, not from the directory name"
+             ~_:(version : string)];
+     let quartus_sh = Toolchain.bin toolchain "quartus_sh" in
+     if not (Stdlib.Sys.file_exists quartus_sh)
+     then print_s [%message "Resolved a tool that is not there" ~_:(quartus_sh : string)]);
+  [%expect {| |}]
+;;
+
+let%expect_test "a directory named like an install is not evidence of one" =
+  (* /mnt/c/intelFPGA/18.1 on this machine holds only ModelSim, no Quartus. Pointing
+     -quartus-root at it has to fail: we were told where to look, so quietly using some
+     other install instead would be worse than an error. *)
+  let decoy = "/mnt/c/intelFPGA/18.1" in
+  if Stdlib.Sys.file_exists decoy
+  then (
+    match Toolchain.find ~hint:decoy () with
+    | Error error ->
+      if not (String.is_substring (Error.to_string_hum error) ~substring:"checked")
+      then print_s [%message "Error doesn't say what it checked" ~_:(error : Error.t)]
+    | Ok toolchain ->
+      print_s
+        [%message
+          "Accepted a directory with no Quartus in it"
+            ~_:(Toolchain.root toolchain : string)]);
+  [%expect {| |}]
+;;
+
+let%expect_test "the search doesn't read anything it wasn't pointed at" =
+  (* The point of the hardcoded location list: this should never list the root of a drive,
+     a home directory or /opt. Rather than trying to observe syscalls, check the shape of
+     what gets searched. Every path is a vendor directory with a version under it. *)
+  match Toolchain.find () with
+  | Error _ -> [%expect.unreachable]
+  | Ok toolchain ->
+    let root = Toolchain.root toolchain in
+    (* .../<vendor>/<version>/quartus, so the vendor name is three components up. *)
+    let vendor =
+      Stdlib.Filename.basename (Stdlib.Filename.dirname (Stdlib.Filename.dirname root))
+    in
+    if
+      not
+        (List.mem [ "intelFPGA_lite"; "intelFPGA"; "altera" ] vendor ~equal:String.equal)
+    then print_s [%message "Found somewhere unexpected" ~root ~vendor];
+    [%expect {| |}]
+;;
+
+let%expect_test "both tool trees are searched" =
+  (match force installed with
+   | Error _ -> ()
+   | Ok toolchain ->
+     (* [elf2flash] is only in ../nios2eds/bin, so resolving it proves that tree is
+        searched. [nios2-terminal], despite the name, is in quartus/bin64 on this install
+        — which is exactly why both directories have to be looked in. *)
+     List.iter
+       [ "quartus_sh", "bin64"; "elf2flash", "nios2eds" ]
+       ~f:(fun (tool, expected) ->
+         match Toolchain.bin toolchain tool with
+         | path ->
+           if not (String.is_substring path ~substring:expected)
+           then
+             print_s [%message "Tool resolved somewhere unexpected" ~tool ~path ~expected]
+         | exception exn -> print_s [%message "Tool did not resolve" ~tool ~_:(exn : exn)]));
+  [%expect {| |}]
+;;
+
+let%expect_test "a missing tool fails with the directories it searched" =
+  (match force installed with
+   | Error _ -> ()
+   | Ok toolchain ->
+     (match Toolchain.bin toolchain "definitely_not_a_quartus_tool" with
+      | path -> print_s [%message "Unexpectedly resolved" ~_:(path : string)]
+      | exception exn ->
+        if not (String.is_substring (Exn.to_string exn) ~substring:"searched")
+        then print_s [%message "Error does not say where it looked" ~_:(exn : exn)]));
+  [%expect {| |}]
+;;
+
+let%expect_test "the JTAG chain enumerates, whether or not a board is attached" =
+  (match force installed with
+   | Error _ -> ()
+   | Ok toolchain ->
+     (match Toolchain.cables toolchain with
+      | Error error -> print_s [%sexp (error : Error.t)]
+      | Ok cables ->
+        (* Nothing attached is a legitimate answer, so the invariant is about shape. *)
+        List.iter cables ~f:(fun cable ->
+          if cable.index < 1 || String.is_empty cable.name
+          then print_s [%message "Malformed cable" ~_:(cable : Toolchain.Cable.t)])));
+  [%expect {| |}]
+;;
+
+(* Parsing, unlike enumeration, is worth showing in full: it is pure, so the expectation
+   is stable everywhere, and the interesting cases are ones a board on the desk cannot be
+   made to produce on demand. *)
+let%expect_test "[jtagconfig] output parses" =
+  let module Cable = Toolchain.Cable in
+  let show what output =
+    printf "%s:\n" what;
+    match Cable.parse output with
+    | [] -> print_endline "  (no cables)"
+    | cables -> List.iter cables ~f:(fun c -> printf !"  %{sexp: Cable.t}\n" c)
+  in
+  show "nothing attached" "No JTAG hardware available\n";
+  (* Captured from a real DE10-Lite, CRLF and all. *)
+  show
+    "a DE10-Lite on USB-0"
+    "1) USB-Blaster [USB-0]\r\n  031050DD   10M50DA(.|ES)/10M50DC\r\n\r\n";
+  (* The case the retry exists for: the cable is there but the chain did not read. *)
+  show
+    "chain broken"
+    "1) USB-Blaster [USB-0]\n  Unable to read device chain - JTAG chain broken\n";
+  show
+    "two cables"
+    "1) USB-Blaster [USB-0]\n\
+    \  020F30DD   10M50DA(.|ES)/10M50DC\n\
+     2) USB-Blaster [USB-1]\n\
+    \  020F10DD   EP4CE115\n";
+  [%expect
+    {|
+    nothing attached:
+      (no cables)
+    a DE10-Lite on USB-0:
+      ((index 1) (name "USB-Blaster [USB-0]") (device ("10M50DA(.|ES)/10M50DC")))
+    chain broken:
+      ((index 1) (name "USB-Blaster [USB-0]") (device ()))
+    two cables:
+      ((index 1) (name "USB-Blaster [USB-0]") (device ("10M50DA(.|ES)/10M50DC")))
+      ((index 2) (name "USB-Blaster [USB-1]") (device (EP4CE115)))
+    |}]
+;;

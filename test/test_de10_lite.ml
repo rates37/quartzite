@@ -1,0 +1,154 @@
+(* test_de10_lite.ml *)
+open! Core
+open Quartzite
+module De10_lite = Quartzite_de10_lite.De10_lite
+module Peripherals = Quartzite_de10_lite.Peripherals
+
+(* The board's .mli already ascribes [Board_intf.S], so this is really just a second
+   opinion. *)
+module _ : Board_intf.S = De10_lite
+
+(* Compile-time checks that nothing has been sealed. If either of these stops compiling,
+   the board's .mli has started hiding things, and you won't be able to write a design
+   against [De10_lite.Vga.O] or pass a PLL to anything in [Max10].
+
+   Note that the peripheral one is weaker than it looks, because [Peripheral.None]'s
+   [Interface.Empty] type is concrete and would compare equal even through a seal.
+   [Test_board_intf] has the version with a real record. *)
+let _pll_identity (t : De10_lite.Device.Pll.t) : Quartzite_max10.Pll.t = t
+
+let _peripheral_identity (i : Signal.t De10_lite.Peripherals.I.t)
+  : Signal.t Peripherals.I.t
+  =
+  i
+;;
+
+let%expect_test "identity and counts" =
+  print_s
+    [%message
+      ""
+        ~name:(De10_lite.name : string)
+        ~device:(De10_lite.device : string)
+        ~family:(Family.to_string De10_lite.Device.family : string)
+        ~block_ram:(Block_ram.to_string De10_lite.Device.block_ram : string)];
+  print_s
+    [%message
+      ""
+        ~switches:(De10_lite.num_switches : int)
+        ~keys:(De10_lite.num_keys : int)
+        ~red_leds:(De10_lite.num_red_leds : int)
+        ~seven_segment:(De10_lite.num_seven_segment : int)
+        ~keys_active_low:(De10_lite.keys_active_low : bool)
+        ~seven_segment_active_low:(De10_lite.seven_segment_active_low : bool)];
+  [%expect
+    {|
+    ((name DE10-Lite) (device 10M50DAF484C7G) (family "MAX 10") (block_ram M9K))
+    ((switches 10) (keys 2) (red_leds 10) (seven_segment 6)
+     (keys_active_low true) (seven_segment_active_low true))
+    |}]
+;;
+
+let%expect_test "clocks" =
+  List.iter De10_lite.clocks ~f:(fun clock ->
+    printf
+      !"%-8s %-14s %d Hz  %.1f ns%s\n"
+      clock.name
+      clock.port
+      clock.frequency_hz
+      (Clock.period_ns clock)
+      (if Clock.equal clock De10_lite.primary_clock then "  (primary)" else ""));
+  [%expect
+    {|
+    clk50    clock_50       50000000 Hz  20.0 ns  (primary)
+    clk50_2  clock2_50      50000000 Hz  20.0 ns
+    adc_clk  clock_adc_10   10000000 Hz  100.0 ns
+    |}]
+;;
+
+let%expect_test "MAX 10 has both an ADC and user flash" =
+  let describe_adc (module Adc : Adc_intf.S) =
+    [%message
+      ""
+        ~primitive:(Adc.primitive : string)
+        ~resolution_bits:(Adc.resolution_bits : int)
+        ~blocks:(Adc.num_blocks : int)
+        ~channels_per_block:(Adc.num_channels : int)
+        ~cumulative_samples_per_second:(Adc.max_sample_rate_hz : int)]
+  in
+  let describe_ufm (module Ufm : Ufm_intf.S) =
+    [%message
+      ""
+        ~primitive:(Ufm.primitive : string)
+        ~total_bits:(Ufm.total_bits : int)
+        ~sector_bits:(Ufm.sector_bits : int list)]
+  in
+  print_s [%sexp (Option.map De10_lite.Device.on_die_adc ~f:describe_adc : Sexp.t option)];
+  print_s [%sexp (Option.map De10_lite.Device.user_flash ~f:describe_ufm : Sexp.t option)];
+  [%expect
+    {|
+    (((primitive altera_modular_adc) (resolution_bits 12) (blocks 2)
+      (channels_per_block 16) (cumulative_samples_per_second 1000000)))
+    (((primitive altera_onchip_flash) (total_bits 524288)
+      (sector_bits (262144 262144))))
+    |}]
+;;
+
+let%expect_test "unimplemented device features fail loudly rather than silently" =
+  (* This is why the device says [Some (module Adc)] rather than [None]: a design that
+     reaches for the ADC before it's implemented gets an error, instead of a wrong answer
+     about what the hardware has. *)
+  (match
+     Quartzite_max10.Pll.create
+       ~input:De10_lite.primary_clock
+       ~outputs:[ Quartzite_max10.Pll.Output.create ~frequency_hz:25_000_000 () ]
+       ~areset:Hardcaml.Signal.gnd
+       Hardcaml.Signal.gnd
+   with
+   | Ok _ -> print_endline "unexpectedly produced a PLL"
+   | Error error -> print_s [%sexp (error : Error.t)]);
+  [%expect
+    {|
+    ("[Max10.Pll.create] is not implemented yet"
+     (input ((name clk50) (port clock_50) (frequency_hz 50000000)))
+     (requested
+      (((frequency_hz 25000000) (phase_degrees 0) (duty_cycle_percent 50)))))
+    |}]
+;;
+
+let%expect_test "the board emits only the pins its peripherals reach" =
+  List.iter De10_lite.Pins.groups ~f:(fun (name, pins) ->
+    printf "%-8s %3d\n" name (List.length pins));
+  printf
+    "%-8s %3d of %d transcribed\n"
+    "TOTAL"
+    (List.length De10_lite.Pins.all)
+    (List.length Quartzite_de10_lite.Pins.all);
+  [%expect
+    {|
+    core      73
+    TOTAL     73 of 185 transcribed
+    |}]
+;;
+
+let%expect_test "every pin the board does emit agrees with Intel's reference" =
+  (* [ignore_missing_from_board] because VGA, SDRAM, GPIO, Arduino and the accelerometer
+     are still [Peripheral.None]. Those 112 assignments turn up with their peripherals. *)
+  Reference_qsf.check
+    ~what:De10_lite.name
+    ~ignore_missing_from_board:true
+    ~reference:"reference/de10_lite.qsf"
+    De10_lite.Pins.all;
+  [%expect {| |}]
+;;
+
+let%expect_test "MAX 10 configuration assignments Cyclone IV has no equivalent of" =
+  List.iter De10_lite.extra_global_assignments ~f:print_endline;
+  print_s [%sexp (De10_lite.reference_qsf : string option)];
+  [%expect
+    {|
+    set_global_assignment -name INTERNAL_FLASH_UPDATE_MODE "SINGLE IMAGE WITH ERAM"
+    set_global_assignment -name ENABLE_CONFIGURATION_PINS OFF
+    set_global_assignment -name ENABLE_BOOT_SEL_PIN OFF
+    (Computer_Systems/DE10-Lite/DE10-Lite_Computer/verilog/DE10_Lite_Computer.qsf)
+    |}]
+;;

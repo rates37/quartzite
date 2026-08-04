@@ -1,0 +1,305 @@
+(* A board and a device with everything switched off. This exists to prove the signatures
+   in [src/core] are writable, and to keep them writable: if filling this in becomes
+   awkward, the signature is wrong. *)
+
+open! Core
+open Hardcaml
+open Quartzite
+
+module Dummy_attribute = struct
+  let bool name value = Rtl_attribute.create name ~value:(Bool value)
+  let string name value = Rtl_attribute.create name ~value:(String value)
+  let keep = bool "keep"
+  let preserve = bool "preserve"
+  let noprune = bool "noprune"
+  let dont_merge = bool "dont_merge"
+  let maxfan value = Rtl_attribute.create "maxfan" ~value:(Int value)
+  let useioff = bool "useioff"
+  let direct_enable = bool "direct_enable"
+  let altera_attribute = string "altera_attribute"
+
+  module Ram_style = struct
+    let block = string "ramstyle" "M9K"
+    let mlab = string "ramstyle" "MLAB"
+    let logic = string "ramstyle" "logic"
+  end
+
+  module Rom_style = struct
+    let block = string "romstyle" "M9K"
+    let mlab = string "romstyle" "MLAB"
+    let logic = string "romstyle" "logic"
+  end
+
+  module Fsm_encoding = struct
+    let one_hot = string "syn_encoding" "one-hot"
+    let gray = string "syn_encoding" "gray"
+    let sequential = string "syn_encoding" "sequential"
+    let johnson = string "syn_encoding" "johnson"
+    let user = string "syn_encoding" "user"
+    let auto = string "syn_encoding" "auto"
+  end
+
+  module Mult_style = struct
+    let dsp = string "multstyle" "dsp"
+    let logic = string "multstyle" "logic"
+  end
+end
+
+module Dummy_pll = struct
+  let primitive = "altpll"
+  let max_outputs = 5
+  let input_range_hz = 5_000_000, 472_500_000
+
+  module Output = struct
+    type t =
+      { frequency_hz : int
+      ; phase_degrees : float
+      ; duty_cycle_percent : int
+      }
+    [@@deriving sexp_of, equal]
+
+    let create ?(phase_degrees = 0.) ?(duty_cycle_percent = 50) ~frequency_hz () =
+      { frequency_hz; phase_degrees; duty_cycle_percent }
+    ;;
+  end
+
+  type t =
+    { clocks : Signal.t list
+    ; locked : Signal.t
+    }
+
+  let create ?instance ~input ~outputs ~areset _inclk =
+    ignore (instance : string option);
+    ignore (input : Clock.t);
+    ignore (areset : Signal.t);
+    if List.is_empty outputs
+    then Or_error.error_string "a PLL needs at least one output"
+    else Ok { clocks = List.map outputs ~f:(fun _ -> Signal.gnd); locked = Signal.vdd }
+  ;;
+end
+
+module Dummy_adc = struct
+  let primitive = "altera_modular_adc"
+  let num_blocks = 1
+  let num_channels = 2
+  let resolution_bits = 12
+  let max_sample_rate_hz = 1_000_000
+  let clock_range_hz = 10_000_000, 40_000_000
+
+  module I = struct
+    type 'a t =
+      { clock : 'a
+      ; clear : 'a
+      ; channel : 'a [@bits 1]
+      ; start : 'a
+      }
+    [@@deriving hardcaml]
+  end
+
+  module O = struct
+    type 'a t =
+      { sample : 'a [@bits 12]
+      ; channel : 'a [@bits 1]
+      ; valid : 'a
+      }
+    [@@deriving hardcaml]
+  end
+
+  let pins = []
+  let create _scope (_ : Signal.t I.t) = O.map O.port_widths ~f:Signal.zero
+end
+
+module Dummy_device = struct
+  let family = Family.Max_10
+  let part = "0000"
+  let block_ram = Block_ram.M9k
+
+  module Pll = Dummy_pll
+  module Attribute = Dummy_attribute
+
+  (* Packing a feature module up as a first-class module is the fiddly bit, so exercise
+     it here rather than only testing the [None] case. *)
+  let on_die_adc = Some (module Dummy_adc : Adc_intf.S)
+  let user_flash = None
+end
+
+let dummy_clock = { Clock.name = "clk50"; port = "clk50"; frequency_hz = 50_000_000 }
+
+module Dummy_basic = struct
+  let name = "Dummy"
+  let device = "0000"
+
+  module Device = Dummy_device
+
+  let primary_clock = dummy_clock
+  let clocks = [ primary_clock ]
+  let num_switches = 0
+  let num_keys = 0
+  let num_red_leds = 0
+  let num_seven_segment = 0
+  let switches_port = "sw"
+  let keys_port = "key"
+  let leds_port = "ledr"
+  let seven_segment_port = "hex"
+  let keys_active_low = false
+  let seven_segment_active_low = false
+  let asynchronous_inputs = []
+  let asynchronous_outputs = []
+
+  module Pins = struct
+    let core = [ Pin.scalar ~port:"clk50" ~io_standard:Lvttl_3v3 "PIN_A1" ]
+  end
+
+  module Peripherals = Peripheral.None
+
+  let extra_global_assignments = []
+  let reference_qsf = None
+end
+
+module Dummy_board = Board.Make (Dummy_basic)
+
+(* Conformance checks. Note these don't seal the modules: [Dummy_board.Pins.core] is
+   still usable afterwards, and a real board keeps its peripherals' record fields
+   visible. *)
+module _ : Device_intf.S = Dummy_device
+module _ : Board_intf.Basic = Dummy_basic
+module _ : Board_intf.S = Dummy_board
+
+let%expect_test "an absent peripheral contributes no ports" =
+  let port_count (module P : Peripheral.S) =
+    List.length (P.I.to_list P.I.port_names) + List.length (P.O.to_list P.O.port_names)
+  in
+  printf "ports: %d\n" (port_count (module Peripheral.None));
+  printf "pin groups: %d\n" (List.length Peripheral.None.pin_groups);
+  [%expect
+    {|
+    ports: 0
+    pin groups: 0
+    |}]
+;;
+
+let vga_pins =
+  [ Pin.scalar ~port:"vga_hs" ~io_standard:Lvttl_3v3 "PIN_N3"
+  ; Pin.scalar ~port:"vga_vs" ~io_standard:Lvttl_3v3 "PIN_N1"
+  ]
+;;
+
+let%expect_test "derived pin lists follow the peripherals" =
+  let module Board_with_vga = Board.Make (struct
+      include Dummy_basic
+
+      module Peripherals = struct
+        include Peripheral.None
+
+        let prefix = "vga_"
+        let pin_groups = [ "vga", vga_pins ]
+      end
+    end)
+  in
+  let show (module B : Board_intf.S) =
+    print_s
+      [%message
+        ""
+          ~all:(List.map B.Pins.all ~f:Pin.name : string list)
+          ~groups:(List.map B.Pins.groups ~f:fst : string list)]
+  in
+  show (module Dummy_board);
+  show (module Board_with_vga);
+  [%expect
+    {|
+    ((all (clk50)) (groups (core)))
+    ((all (clk50 vga_hs vga_vs)) (groups (core vga)))
+    |}]
+;;
+
+let%expect_test "[primary_clock] must be one of [clocks]" =
+  (match
+     let module _ = Board.Make (struct
+         include Dummy_basic
+
+         let clocks =
+           [ { Clock.name = "clk10"; port = "clk10"; frequency_hz = 10_000_000 } ]
+         ;;
+       end)
+     in
+     ()
+   with
+   | () -> print_endline "no error raised"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    ("Board's [primary_clock] is not one of its [clocks]" (board Dummy)
+     (primary_clock ((name clk50) (port clk50) (frequency_hz 50000000)))
+     (clocks (((name clk10) (port clk10) (frequency_hz 10000000)))))
+    |}]
+;;
+
+let%expect_test "[device] must be a part its [Device] describes" =
+  (match
+     let module _ = Board.Make (struct
+         include Dummy_basic
+
+         let device = "10M50DAF484C7G"
+       end)
+     in
+     ()
+   with
+   | () -> print_endline "no error raised"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    ("Board's [device] is not a part its [Device] describes" (board Dummy)
+     (device 10M50DAF484C7G) (device_module_part 0000))
+    |}]
+;;
+
+let%expect_test "an optional device feature answers at compile time" =
+  let describe = function
+    | None -> "absent"
+    | Some (module Adc : Adc_intf.S) ->
+      Printf.sprintf
+        "%s, %d channels, %d bits"
+        Adc.primitive
+        Adc.num_channels
+        Adc.resolution_bits
+  in
+  print_endline (describe Dummy_board.Device.on_die_adc);
+  print_endline
+    (match Dummy_board.Device.user_flash with
+     | None -> "absent"
+     | Some (module Ufm : Ufm_intf.S) -> Ufm.primitive);
+  [%expect
+    {|
+    altera_modular_adc, 2 channels, 12 bits
+    absent
+    |}]
+;;
+
+(* A peripheral with a real record interface. [Peripheral.None] isn't good enough for
+   this test: its [Interface.Empty] type is concrete, so two sealed copies would compare
+   equal anyway and the test would pass even if sealing were happening. This is what
+   checks that a board's peripherals stay usable once they're filled in. *)
+module Probe_vga = struct
+  module I = struct
+    type 'a t = { hs : 'a } [@@deriving hardcaml]
+  end
+
+  module O = struct
+    type 'a t = { vs : 'a } [@@deriving hardcaml]
+  end
+
+  let prefix = "vga_"
+  let pin_groups = []
+  let sdc_constraints = []
+end
+
+module Probe_board = Board.Make (struct
+    include Dummy_basic
+    module Peripherals = Probe_vga
+  end)
+
+let _peripheral_fields_stay_visible (x : Signal.t Probe_board.Peripherals.I.t) =
+  x.Probe_vga.I.hs
+;;
+
+let _device_identity_survives (x : Probe_board.Device.Pll.t) : Dummy_pll.t = x

@@ -57,11 +57,16 @@ let%expect_test "rounds to nearest, tie breaks away from zero" =
 
 let%expect_test "spans shorter than half a cycle are an error" =
   (* Half of a 50MHz cycle is 10ns; half of a 27MHz cycle is 18.5ns. *)
-  show clk50 (Time_ns.Span.of_ns 10.); (* fine *)
-  show clk50 (Time_ns.Span.of_ns 9.); (* error *)
-  show clk50 Time_ns.Span.zero; (* error *)
-  show clk27 (Time_ns.Span.of_ns 19.); (* fine *)
-  show clk27 (Time_ns.Span.of_ns 18.); (* error *)
+  show clk50 (Time_ns.Span.of_ns 10.);
+  (* fine *)
+  show clk50 (Time_ns.Span.of_ns 9.);
+  (* error *)
+  show clk50 Time_ns.Span.zero;
+  (* error *)
+  show clk27 (Time_ns.Span.of_ns 19.);
+  (* fine *)
+  show clk27 (Time_ns.Span.of_ns 18.);
+  (* error *)
   [%expect
     {|
     10ns -> 1 cycles
