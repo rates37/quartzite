@@ -1,24 +1,26 @@
 (* test_de10_lite.ml *)
+
+(* What is specific to the DE10-Lite.
+
+   The conformance suite that every board has to pass is in [Board_tests], which runs it
+   for this board. Anything that prints board-specific output belongs here instead,
+   because a suite shared between boards can only agree on printing nothing. *)
+
 open! Core
 open Quartzite
 module De10_lite = Quartzite_de10_lite.De10_lite
-module Peripherals = Quartzite_de10_lite.Peripherals
+module Board = Design.Make (De10_lite)
 
-(* The board's .mli already ascribes [Board_intf.S], so this is really just a second
-   opinion. *)
+(* The board's .mli already ascribes [Board_intf.S], so this is a second opinion. *)
 module _ : Board_intf.S = De10_lite
 
 (* Compile-time checks that nothing has been sealed. If either of these stops compiling,
    the board's .mli has started hiding things, and you won't be able to write a design
-   against [De10_lite.Vga.O] or pass a PLL to anything in [Max10].
-
-   Note that the peripheral one is weaker than it looks, because [Peripheral.None]'s
-   [Interface.Empty] type is concrete and would compare equal even through a seal.
-   [Test_board_intf] has the version with a real record. *)
+   against its peripherals or pass a PLL to anything in [Max10]. *)
 let _pll_identity (t : De10_lite.Device.Pll.t) : Quartzite_max10.Pll.t = t
 
-let _peripheral_identity (i : Signal.t De10_lite.Peripherals.I.t)
-  : Signal.t Peripherals.I.t
+let _peripheral_identity (i : Hardcaml.Signal.t De10_lite.Peripherals.I.t)
+  : Hardcaml.Signal.t Quartzite_de10_lite.Peripherals.I.t
   =
   i
 ;;
@@ -36,15 +38,15 @@ let%expect_test "identity and counts" =
       ""
         ~switches:(De10_lite.num_switches : int)
         ~keys:(De10_lite.num_keys : int)
-        ~red_leds:(De10_lite.num_red_leds : int)
+        ~leds:(De10_lite.num_red_leds : int)
         ~seven_segment:(De10_lite.num_seven_segment : int)
         ~keys_active_low:(De10_lite.keys_active_low : bool)
         ~seven_segment_active_low:(De10_lite.seven_segment_active_low : bool)];
   [%expect
     {|
     ((name DE10-Lite) (device 10M50DAF484C7G) (family "MAX 10") (block_ram M9K))
-    ((switches 10) (keys 2) (red_leds 10) (seven_segment 6)
-     (keys_active_low true) (seven_segment_active_low true))
+    ((switches 10) (keys 2) (leds 10) (seven_segment 6) (keys_active_low true)
+     (seven_segment_active_low true))
     |}]
 ;;
 
@@ -62,6 +64,21 @@ let%expect_test "clocks" =
     clk50    clock_50       50000000 Hz  20.0 ns  (primary)
     clk50_2  clock2_50      50000000 Hz  20.0 ns
     adc_clk  clock_adc_10   10000000 Hz  100.0 ns
+    |}]
+;;
+
+let%expect_test "the board's pin groups" =
+  List.iter De10_lite.Pins.groups ~f:(fun (name, pins) ->
+    printf "%-12s %3d\n" name (List.length pins));
+  printf
+    "%-12s %3d of %d transcribed\n"
+    "TOTAL"
+    (List.length De10_lite.Pins.all)
+    (List.length Quartzite_de10_lite.Pins.all);
+  [%expect
+    {|
+    core          73
+    TOTAL         73 of 185 transcribed
     |}]
 ;;
 
@@ -94,9 +111,8 @@ let%expect_test "MAX 10 has both an ADC and user flash" =
 ;;
 
 let%expect_test "unimplemented device features fail loudly rather than silently" =
-  (* This is why the device says [Some (module Adc)] rather than [None]: a design that
-     reaches for the ADC before it's implemented gets an error, instead of a wrong answer
-     about what the hardware has. *)
+  (* Why the device says [Some (module Adc)] rather than [None]: a design reaching for the
+     ADC before it exists gets an error, not a wrong answer about the hardware. *)
   (match
      Quartzite_max10.Pll.create
        ~input:De10_lite.primary_clock
@@ -115,32 +131,6 @@ let%expect_test "unimplemented device features fail loudly rather than silently"
     |}]
 ;;
 
-let%expect_test "the board emits only the pins its peripherals reach" =
-  List.iter De10_lite.Pins.groups ~f:(fun (name, pins) ->
-    printf "%-8s %3d\n" name (List.length pins));
-  printf
-    "%-8s %3d of %d transcribed\n"
-    "TOTAL"
-    (List.length De10_lite.Pins.all)
-    (List.length Quartzite_de10_lite.Pins.all);
-  [%expect
-    {|
-    core      73
-    TOTAL     73 of 185 transcribed
-    |}]
-;;
-
-let%expect_test "every pin the board does emit agrees with Intel's reference" =
-  (* [ignore_missing_from_board] because VGA, SDRAM, GPIO, Arduino and the accelerometer
-     are still [Peripheral.None]. Those 112 assignments turn up with their peripherals. *)
-  Reference_qsf.check
-    ~what:De10_lite.name
-    ~ignore_missing_from_board:true
-    ~reference:"reference/de10_lite.qsf"
-    De10_lite.Pins.all;
-  [%expect {| |}]
-;;
-
 let%expect_test "MAX 10 configuration assignments Cyclone IV has no equivalent of" =
   List.iter De10_lite.extra_global_assignments ~f:print_endline;
   print_s [%sexp (De10_lite.reference_qsf : string option)];
@@ -150,5 +140,22 @@ let%expect_test "MAX 10 configuration assignments Cyclone IV has no equivalent o
     set_global_assignment -name ENABLE_CONFIGURATION_PINS OFF
     set_global_assignment -name ENABLE_BOOT_SEL_PIN OFF
     (Computer_Systems/DE10-Lite/DE10-Lite_Computer/verilog/DE10_Lite_Computer.qsf)
+    |}]
+;;
+
+let%expect_test "the board, drawn" =
+  let sim =
+    Board.Sim.create (fun _scope (i : _ Board.User_application.I.t) ->
+      { Board.User_application.empty_output with leds = i.switches })
+  in
+  Board.Sim.release_reset sim;
+  Board.Sim.set_switches sim 0b0110100110;
+  Board.Sim.press sim 0;
+  Board.Sim.cycles sim 1;
+  print_string (Board.Sim.to_ascii sim);
+  [%expect
+    {|
+    SW    ▼▲▲▼▲▼▼▲▲▼      LEDR  ○●●○●○○●●○
+    KEY   [ ] [*]         HEX   [ ][ ][ ][ ][ ][ ]
     |}]
 ;;

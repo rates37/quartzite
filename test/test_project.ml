@@ -4,82 +4,22 @@ open Hardcaml
 open Quartzite
 module De10_lite = Quartzite_de10_lite.De10_lite
 
-(* Strips the bit index off a Quartus target: "sw[3]" is one bit of the port "sw". *)
-let base_port target =
-  match String.lsplit2 target ~on:'[' with
-  | Some (port, _) -> port
-  | None -> target
-;;
-
-let qsf_ports qsf =
-  String.split_lines qsf
-  |> List.filter_map ~f:(fun line ->
-    match String.split (String.strip line) ~on:' ' with
-    | [ "set_location_assignment"; _; "-to"; target ] -> Some (base_port target)
-    | _ -> None)
-  |> List.sort_and_group ~compare:String.compare
-  |> List.map ~f:(fun group -> List.hd_exn group, List.length group)
-  |> Map.of_alist_exn (module String)
-;;
-
-(* The important consistency check.
-
-   The Verilog port list and the .qsf assignment targets both come out of the same board
-   module, so in principle they can't disagree. In practice that stops being true as soon
-   as someone adds a port on one side and forgets the other, and both failures are quiet:
-   a port with no pin assignment floats, and a pin assigned to a port that doesn't exist
-   is ignored by Quartus without complaint.
-
-   Written over [Board_intf.S] so a later board gets it for free. *)
-let check_board (module B : Board_intf.S) =
-  let module Generator = Rtl_generator.Make (B) in
-  let module Constraints = Constraints.Make (B) in
-  let rtl =
-    (Generator.Top.I.(to_list port_names_and_widths)
-     @ Generator.Top.O.(to_list port_names_and_widths))
-    |> Map.of_alist_exn (module String)
-  in
-  let qsf = qsf_ports (Constraints.qsf ~project:"p" ~top:Generator.top_name) in
-  printf "%s: %d RTL ports, %d assigned ports\n" B.name (Map.length rtl) (Map.length qsf);
-  Map.iter2 rtl qsf ~f:(fun ~key ~data ->
-    match data with
-    | `Left width ->
-      print_s [%message "RTL port has no pin assignment" ~port:key ~(width : int)]
-    | `Right pins ->
-      print_s
-        [%message "Pin assigned to a port the RTL does not have" ~port:key ~(pins : int)]
-    | `Both (width, pins) ->
-      if width <> pins
-      then
-        print_s
-          [%message
-            "Port width does not match its pin count"
-              ~port:key
-              ~rtl_width:(width : int)
-              ~assigned_pins:(pins : int)])
-;;
-
-let%expect_test "the Verilog ports and the .qsf targets are the same set" =
-  check_board (module De10_lite);
-  [%expect {| DE10-Lite: 12 RTL ports, 12 assigned ports |}]
-;;
-
+(* Negative control for the port/pin consistency check that [Board_tests] runs for every
+   board. Renaming the LED port leaves the ten pins on "ledr" while the RTL now calls the
+   port "led", so both halves of the check should fire. *)
 let%expect_test "the check notices a port added on only one side" =
-  (* Negative control. Without it, the empty block above would look the same as a check
-     that compares nothing at all. Renaming the LED port leaves the ten pins on "ledr"
-     while the RTL now calls the port "led", so both halves of the check should fire. *)
   let module Renamed = struct
     include De10_lite
 
     let leds_port = "led"
   end
   in
-  check_board (module Renamed);
+  Board_tests.check_ports_match_pins (module Renamed);
   [%expect
     {|
-    DE10-Lite: 12 RTL ports, 12 assigned ports
-    ("RTL port has no pin assignment" (port led) (width 10))
-    ("Pin assigned to a port the RTL does not have" (port ledr) (pins 10))
+    ("RTL port has no pin assignment" (board DE10-Lite) (port led) (width 10))
+    ("Pin assigned to a port the RTL does not have" (board DE10-Lite) (port ledr)
+     (pins 10))
     |}]
 ;;
 

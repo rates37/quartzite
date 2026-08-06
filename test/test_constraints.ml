@@ -1,4 +1,10 @@
 (* test_constraints.ml *)
+
+(* [Constraints] itself. The board-generic checks - every pin has an I/O standard, the
+   clocks are constrained - live in [Board_tests], which runs them for every board. What is
+   here is the negative controls for those checks, plus the bits that are about the
+   generated text rather than about a board. *)
+
 open! Core
 open Quartzite
 module De10_lite = Quartzite_de10_lite.De10_lite
@@ -8,64 +14,11 @@ let lines_matching text ~substring =
   |> List.count ~f:(fun line -> String.is_substring line ~substring)
 ;;
 
-(* Written over [Board_intf.S] rather than one board, so a board added later gets all of
-   these checks just by calling this with its own module. *)
-let check_board (module B : Board_intf.S) =
-  let module C = Constraints.Make (B) in
-  let qsf = C.qsf ~project:"p" ~top:"t" in
-  let locations = lines_matching qsf ~substring:"set_location_assignment" in
-  let standards = lines_matching qsf ~substring:"-name IO_STANDARD" in
-  printf "%s\n" B.name;
-  printf "  locations=%d standards=%d\n" locations standards;
-  if locations <> standards
-  then
-    print_s
-      [%message
-        "A pin was assigned a location without an I/O standard. This is the \
-         bank-conflict bug: unassigned pins default to 2.5 V, not to the project's 3.3 \
-         V."
-          ~(locations : int)
-          ~(standards : int)];
-  if locations <> List.length B.Pins.all
-  then
-    print_s
-      [%message
-        "Not every pin reached the .qsf"
-          ~emitted:(locations : int)
-          ~declared:(List.length B.Pins.all : int)];
-  (* The backstop globals. They don't replace the per-pin standards checked above, they
-     just cover pins the design never mentions. *)
-  List.iter
-    [ "STRATIX_DEVICE_IO_STANDARD"; "RESERVE_ALL_UNUSED_PINS_WEAK_PULLUP" ]
-    ~f:(fun assignment ->
-      if lines_matching qsf ~substring:assignment <> 1
-      then print_s [%message "Missing or duplicated global" ~_:(assignment : string)]);
-  (* Every clock the board declares needs a constraint. Without one Quartus makes up a
-     default and then reports timing closure that doesn't mean anything. *)
-  let sdc = C.sdc () in
-  List.iter B.clocks ~f:(fun clock ->
-    if
-      not (String.is_substring sdc ~substring:(Printf.sprintf "get_ports %s]" clock.port))
-    then print_s [%message "Clock is not constrained in the .sdc" ~_:(clock : Clock.t)])
-;;
-
-let%expect_test "every assigned pin has an explicit IO_STANDARD" =
-  check_board (module De10_lite);
-  [%expect
-    {|
-    DE10-Lite
-      locations=73 standards=73
-    |}]
-;;
-
 let%expect_test "a pin cannot reach the .qsf without its I/O standard" =
-  (* Negative control for the check above. [Pin.to_qsf_lines] is what makes the counts
-     match in the first place, so the guard is only worth anything if it would actually
-     notice them not matching. *)
-  let qsf =
-    let module C = Constraints.Make (De10_lite) in
-    C.qsf ~project:"p" ~top:"t"
-  in
+  (* Negative control for the check in [Board_tests]. [Pin.to_qsf_lines] is what keeps the
+     counts equal, so the guard is only worth anything if it would notice them differing. *)
+  let module C = Constraints.Make (De10_lite) in
+  let qsf = C.qsf ~project:"p" ~top:"t" in
   let sabotaged =
     String.split_lines qsf
     |> List.filter ~f:(fun line ->
@@ -116,8 +69,7 @@ let%expect_test "asynchronous ports are false-pathed, timed ones are not" =
 ;;
 
 let%expect_test "[write_all] produces the three files" =
-  (* Relative, so this lands in the test's own build directory and doesn't touch
-     anything outside it. *)
+  (* Relative, so this lands in the test's own build directory. *)
   let dir = "write_all_output" in
   (try Stdlib.Sys.mkdir dir 0o755 with
    | Sys_error _ -> ());

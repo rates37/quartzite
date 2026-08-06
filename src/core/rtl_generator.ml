@@ -128,6 +128,16 @@ module Make (B : Board_intf.S) = struct
       if B.seven_segment_active_low then ~:packed else packed
     in
     let { User_application.O.leds; seven_segment; peripherals } = output in
+    (* Without this the mismatch surfaces from deep inside Hardcaml as "length mismatch in
+       map2_exn: 7 <> 6", which says nothing about displays. *)
+    if List.length seven_segment <> B.num_seven_segment
+    then
+      raise_s
+        [%message
+          "A design must return one glyph per display"
+            ~returned:(List.length seven_segment : int)
+            ~expected:(B.num_seven_segment : int)
+            ~hint:"start from [empty_output], or pad with [Seven_segment.none]"];
     { Top.O.leds; seven_segment = List.map seven_segment ~f:pack_display; peripherals }
   ;;
 

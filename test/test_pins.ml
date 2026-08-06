@@ -66,32 +66,10 @@ let%expect_test "[to_qsf_lines]" =
     |}]
 ;;
 
-(* The table gets checked against Intel's own file, rather than against a comment saying
-   somebody checked it once. *)
-
-let vendored = "reference/de10_lite.qsf"
-
-let installed =
-  Reference_qsf.installed_reference
-    ~relative_path:
-      "Computer_Systems/DE10-Lite/DE10-Lite_Computer/verilog/DE10_Lite_Computer.qsf"
-;;
-
-let%expect_test "DE10-Lite pin table agrees with Intel's reference" =
-  Reference_qsf.check ~what:"DE10-Lite" ~reference:vendored De10_lite_pins.all;
-  [%expect {| |}]
-;;
-
-let%expect_test "the vendored copy still agrees with the installed original" =
-  (* Does nothing if Quartus isn't installed, so this is fine on CI. *)
-  Option.iter installed ~f:(fun reference ->
-    Reference_qsf.check ~what:"DE10-Lite" ~reference De10_lite_pins.all);
-  [%expect {| |}]
-;;
-
+(* Checking the table against Intel's reference, and looking for duplicates, is part of
+   [Board_tests] so every board gets it. What stays here is the negative control: without
+   it, an empty expect block would look the same as a checker that compares nothing. *)
 let%expect_test "a seeded mismatch is reported" =
-  (* Negative control. Without it, the empty expect blocks above would look exactly the
-     same as a checker that compares nothing. *)
   let pins =
     match De10_lite_pins.all with
     | wrong_location :: _dropped :: rest ->
@@ -100,7 +78,7 @@ let%expect_test "a seeded mismatch is reported" =
       :: rest
     | _ -> assert false
   in
-  Reference_qsf.check ~what:"DE10-Lite" ~reference:vendored pins;
+  Reference_qsf.check ~what:"DE10-Lite" ~reference:"reference/de10_lite.qsf" pins;
   [%expect
     {|
     ("Missing from the board" (what DE10-Lite) (pin clock2_50))
@@ -108,34 +86,6 @@ let%expect_test "a seeded mismatch is reported" =
      (board ((location PIN_ZZ99) (io_standard Lvttl_3v3)))
      (reference ((location PIN_P11) (io_standard Lvttl_3v3))))
     ("Not in the reference" (what DE10-Lite) (pin not_a_real_port))
-    |}]
-;;
-
-let%expect_test "every group is populated, and nothing is assigned twice" =
-  List.iter De10_lite_pins.groups ~f:(fun (name, pins) ->
-    printf "%-14s %3d\n" name (List.length pins));
-  printf "%-14s %3d\n" "TOTAL" (List.length De10_lite_pins.all);
-  let dup key = List.find_all_dups ~compare:String.compare key in
-  print_s
-    [%message
-      ""
-        ~duplicate_names:(dup (List.map De10_lite_pins.all ~f:Pin.name) : string list)
-        ~duplicate_locations:
-          (dup (List.map De10_lite_pins.all ~f:(fun pin -> pin.location)) : string list)];
-  [%expect
-    {|
-    clocks           3
-    switches        10
-    keys             2
-    leds            10
-    seven_segment   48
-    vga             14
-    sdram           39
-    gpio            36
-    arduino         17
-    accelerometer    6
-    TOTAL          185
-    ((duplicate_names ()) (duplicate_locations ()))
     |}]
 ;;
 
