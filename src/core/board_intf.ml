@@ -1,5 +1,5 @@
 (* board_intf.ml *)
-open! Base
+open! Core
 
 (** What a board has to provide.
 
@@ -150,4 +150,38 @@ module type S = sig
         dropped. *)
     val groups : (string * Pin.t list) list
   end
+end
+
+(** What you can do to a board while it runs.
+
+    Shared so that a test written against a simulation can later be pointed at real
+    hardware without changing: [Board_sim] runs cycles, and a hardware backend would sleep
+    and talk to the board over JTAG.
+
+    Everything here is in the same positive logic a design sees. [press] means the button
+    is down, whatever the board does with the pin, and [displays] gives you the character
+    on the display rather than a bit pattern. *)
+module type Runtime = sig
+  type t
+
+  val set_switch : t -> int -> bool -> unit
+
+  (** Sets every switch at once from a bit pattern, switch 0 being the low bit. *)
+  val set_switches : t -> int -> unit
+
+  val press : t -> int -> unit
+  val release : t -> int -> unit
+
+  (** Lets time pass. A simulation runs the equivalent number of clock cycles; hardware
+      would actually wait. *)
+  val elapse : t -> Time_ns.Span.t -> unit
+
+  val leds : t -> bool array
+
+  (** What each display is showing, decoded back to a character. [None] means the segments
+      spell nothing recognisable, and [Some ' '] means the display is blank
+
+      A test that compares bit patterns passes just as happily when the common-anode
+      inversion is missing. A test that says the display reads '4' does not. *)
+  val displays : t -> char option array
 end

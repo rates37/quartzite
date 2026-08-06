@@ -32,6 +32,9 @@ module Make (B : Board_intf.S) = struct
 
   module Project = Project.Make (B)
 
+  (** Simulates the whole board, pins and everything, etc. *)
+  module Sim = Board_sim.Make (B)
+
   module Utilities = struct
     include Utilities
 

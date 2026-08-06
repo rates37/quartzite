@@ -85,13 +85,17 @@ module Make (B : Board_intf.S) = struct
      This is NOT enough for a clock domain coming off a PLL. Those registers aren't
      clocked at all until the PLL locks, so a reset there needs to be a proper
      synchroniser gated on the PLL's locked output. *)
+  (* Exposed so [Board_sim.release_reset] doesn't have to repeat the number. *)
+  let power_on_reset_cycles = 256
+
   let power_on_reset ~clock =
     let open Signal in
     let spec = Reg_spec.create () ~clock in
     let count =
-      reg_fb spec ~enable:vdd ~width:8 ~f:(fun c -> mux2 (c ==:. 255) c (c +:. 1))
+      reg_fb spec ~enable:vdd ~width:8 ~f:(fun c ->
+        mux2 (c ==:. power_on_reset_cycles - 1) c (c +:. 1))
     in
-    ~:(count ==:. 255)
+    ~:(count ==:. power_on_reset_cycles - 1)
   ;;
 
   let create user_create scope (i : Signal.t Top.I.t) =
