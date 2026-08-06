@@ -1,0 +1,9 @@
+; Inline tests for the example. `dune runtest` picks these up along with the library's
+; own tests, so an example is checked the same way anything else is.
+
+(library
+ (name blinker_test)
+ (inline_tests)
+ (libraries core hardcaml quartzite blinker)
+ (preprocess
+  (pps ppx_jane ppx_expect)))

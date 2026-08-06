@@ -16,7 +16,7 @@
 # Quartus that means a path below /mnt/
 
 ROOT    := $(CURDIR)/../../..
-TARGET  := examples/de10_lite/blinker/blinker.exe
+TARGET  := examples/de10_lite/blinker/main.exe
 BUILD   ?= $(CURDIR)/build
 DUNE    ?= dune
 PROJECT := blinker

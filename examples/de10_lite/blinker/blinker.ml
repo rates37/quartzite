@@ -10,7 +10,10 @@
 
    Note there's no polarity anywhere below. The keys are active low on this board and the
    displays are common anode, but here [buttons] reads 1 when pressed and setting a
-   segment bit lights that segment. [Rtl_generator] does the inverting. *)
+   segment bit lights that segment. [Rtl_generator] does the inverting.
+
+   This is a library rather than the executable itself, so the tests in test/ can simulate
+   it. The executable is main.ml. *)
 
 open! Base
 open Hardcaml
@@ -19,9 +22,11 @@ open Quartzite
 module Board = Design.Make (Quartzite_de10_lite.De10_lite)
 open Board
 
-let create _scope (i : Signal.t User_application.I.t) =
+(* [tick_hz] is a parameter because the tests simulate this design, and one tick at the
+   1Hz the board runs at is 50 million clock cycles. Cyclesim would take minutes. *)
+let create_at ~tick_hz _scope (i : Signal.t User_application.I.t) =
   let spec = Reg_spec.create () ~clock:i.clock ~clear:i.clear in
-  let tick = Utilities.strobe_hz ~clock:i.clock ~clear:i.clear ~hz:1.0 in
+  let tick = Utilities.strobe_hz ~clock:i.clock ~clear:i.clear ~hz:tick_hz in
   let advance = tick &: ~:(i.buttons.:(0)) in
   (* The scanner walks 0 to 9 and back again. [going_up] and [position] each depend on
      the other, so [going_up] gets declared as a wire first  *)
@@ -49,4 +54,5 @@ let create _scope (i : Signal.t User_application.I.t) =
   }
 ;;
 
-let () = main create
+(* The design as it runs on the board. *)
+let create scope input = create_at ~tick_hz:1.0 scope input
