@@ -6,6 +6,9 @@ type t =
   ; version : string
   }
 
+(* Windows tools emit CRLF even when run from WSL. *)
+let strip_lines output = String.split_lines output |> List.map ~f:String.strip
+
 module Cable = struct
   type t =
     { index : int
@@ -14,12 +17,10 @@ module Cable = struct
     }
   [@@deriving sexp_of, equal]
 
-  let lines output = String.split_lines output |> List.map ~f:String.strip
-
   let parse output =
     (* 1) USB-Blaster [USB-0]
          020F30DD   10M50DA(.|ES)/10M50DC *)
-    List.fold (lines output) ~init:[] ~f:(fun cables line ->
+    List.fold (strip_lines output) ~init:[] ~f:(fun cables line ->
       match String.lsplit2 line ~on:')' with
       | Some (index, name) when Option.is_some (Int.of_string_opt (String.strip index)) ->
         { index = Int.of_string (String.strip index)
@@ -49,9 +50,9 @@ let root t = t.root
 let version t = t.version
 
 (* The Stdlib versions of these raise instead of returning false when the process can't
-   stat something, and scanning /mnt on WSL always turns up at least one of those:
-   /mnt/c/DumpStack.log.tmp is permission-denied even to root. If we can't read it, it
-   isn't a Quartus install, so false is the answer we want. *)
+   stat something, e.g. a broken symlink or a permission-denied entry under a directory
+   being searched. If we can't read it, it isn't a Quartus install, so false is the
+   answer we want. *)
 let exists path =
   try Stdlib.Sys.file_exists path with
   | _ -> false
@@ -212,9 +213,6 @@ let find ?hint () =
              ~hint:"set QUARTUS_ROOTDIR, or pass -quartus-root DIR"])
 ;;
 
-(* Windows tools emit CRLF even when run from WSL. *)
-let output_lines output = String.split_lines output |> List.map ~f:String.strip
-
 let run t tool args ~dir =
   let command =
     List.map (bin t tool :: args) ~f:Filename.quote |> String.concat ~sep:" "
@@ -231,7 +229,7 @@ let run t tool args ~dir =
 (* Quartus prints the reason for a failure a long way above its summary, and can exit
    non-zero with nothing obviously wrong near the end of the log. *)
 let diagnostics output =
-  output_lines output
+  strip_lines output
   |> List.filter ~f:(fun line ->
     String.is_prefix line ~prefix:"Error"
     || String.is_prefix line ~prefix:"Critical Warning")
