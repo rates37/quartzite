@@ -1,0 +1,127 @@
+(* test_report.ml *)
+
+(* The report parser, run against trimmed copies of real Quartus 18.1 output so it can be
+   tested without a compile. *)
+
+open! Core
+open Quartzite
+
+let blinker =
+  lazy
+    (Report.of_strings
+       ~timing:(In_channel.read_all "reference/blinker.sta.rpt")
+       ~fitter:(In_channel.read_all "reference/blinker.fit.rpt")
+     |> ok_exn)
+;;
+
+let%expect_test "resources" =
+  print_s [%sexp (Report.resources (force blinker) : Report.resources)];
+  [%expect
+    {|
+    ((logic_elements 113) (registers 47) (memory_bits 0) (multipliers 0)
+     (pins 73) (plls 0))
+    |}]
+;;
+
+let%expect_test "timing, worst case across corners" =
+  List.iter
+    (Report.timing (force blinker))
+    ~f:(fun timing -> print_s [%sexp (timing : Report.timing)]);
+  [%expect
+    {|
+    ((clock clk50) (fmax_mhz 218.25) (restricted_fmax_mhz 218.25)
+     (setup_slack_ns 15.418) (hold_slack_ns 0.152))
+    |}]
+;;
+
+let%expect_test "the whole thing, readably" =
+  print_string (Report.to_string_hum (force blinker));
+  [%expect
+    {|
+    resources
+      logic elements 113
+      registers      47
+      memory bits    0
+      multipliers    0
+      pins           73
+      plls           0
+    timing
+      clk50      fmax 218.25 MHz (restricted 218.25), worst setup 15.418 ns, worst hold 0.152 ns
+        Fast 1200mV 0C         clk50    setup 18.080   hold 0.152
+        Slow 1200mV 0C         clk50    setup 15.761   hold 0.312
+        Slow 1200mV 85C        clk50    setup 15.418   hold 0.347
+    |}]
+;;
+
+let%expect_test "unconstrained paths and warnings" =
+  print_s [%sexp (Report.unconstrained_paths (force blinker) : string list)];
+  print_s [%sexp (Report.critical_warnings (force blinker) : string list)];
+  [%expect
+    {|
+    ()
+    ()
+    |}]
+;;
+
+let%expect_test "[assert_meets_timing] on a design that does" =
+  Report.assert_meets_timing (force blinker);
+  print_endline "passes";
+  [%expect {| passes |}]
+;;
+
+let%expect_test "[assert_meets_timing] raises on negative slack" =
+  (* Negative control. Flip the sign of one slack in the sample and the assertion has to
+     notice; otherwise the test above proves nothing. *)
+  let timing =
+    In_channel.read_all "reference/blinker.sta.rpt"
+    |> String.substr_replace_all ~pattern:"; clk50 ; 0.152 ;" ~with_:"; clk50 ; -0.152 ;"
+  in
+  let report =
+    Report.of_strings ~timing ~fitter:(In_channel.read_all "reference/blinker.fit.rpt")
+    |> ok_exn
+  in
+  printf "worst hold is now %.3f ns\n" (List.hd_exn (Report.timing report)).hold_slack_ns;
+  (match Report.assert_meets_timing report with
+   | () -> print_endline "did not raise"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    worst hold is now -0.152 ns
+    ("Design does not meet timing" ((clk50 hold -0.152))
+     (worst_corner_per_clock
+      (("Fast 1200mV 0C" ((clk50 (18.08) (-0.152))))
+       ("Slow 1200mV 0C" ((clk50 (15.761) (0.312))))
+       ("Slow 1200mV 85C" ((clk50 (15.418) (0.347)))))))
+    |}]
+;;
+
+let%expect_test "[assert_fits_within]" =
+  let report = force blinker in
+  let budget =
+    { Report.logic_elements = 200
+    ; registers = 100
+    ; memory_bits = 0
+    ; multipliers = 0
+    ; pins = 0
+    ; plls = 0
+    }
+  in
+  (* Zero means "no budget for this one", so the design fits. *)
+  Report.assert_fits_within report budget;
+  print_endline "fits";
+  (match Report.assert_fits_within report { budget with logic_elements = 100 } with
+   | () -> print_endline "did not raise"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    fits
+    ("Design does not fit within budget" (("logic elements" 113 100)))
+    |}]
+;;
+
+let%expect_test "a directory with no reports in it" =
+  (match Report.of_output_dir "reference" with
+   | Ok _ -> print_endline "unexpectedly found a report"
+   | Error error -> print_s [%sexp (error : Error.t)]);
+  [%expect {| unexpectedly found a report |}]
+;;

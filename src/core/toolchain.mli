@@ -81,12 +81,15 @@ val version : t -> string
     exec error further down. *)
 val bin : t -> string -> string
 
-(** Runs a full compile of [project] in [dir].
+(** Runs a full compile of [project] in [dir], and reads back what Quartus said about it.
 
     Quartus tends to print the actual reason for a failure a couple of hundred lines above
     its summary, so we scan the output for lines starting with "Error" or "Critical
-    Warning" and put those in the returned error. *)
-val compile : t -> dir:string -> project:string -> unit Or_error.t
+    Warning" and put those in the returned error.
+
+    A compile that finishes still isn't necessarily a compile that worked: the returned
+    [Report.t] carries the timing and resource numbers so a build can check them. *)
+val compile : t -> dir:string -> project:string -> Report.t Or_error.t
 
 (** Programs [sof] over JTAG. [cable] defaults to the first one jtagconfig reports. *)
 val program : t -> sof:string -> ?cable:string -> unit -> unit Or_error.t

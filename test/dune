@@ -3,7 +3,8 @@
  (modules :standard \ gen_golden)
  (inline_tests
   (deps
-   (glob_files reference/*.qsf)))
+   (glob_files reference/*.qsf)
+   (glob_files reference/*.rpt)))
  (libraries
   base
   stdio

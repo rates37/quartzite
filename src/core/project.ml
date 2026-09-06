@@ -112,8 +112,8 @@ module Make (B : Board_intf.S) = struct
         let toolchain = toolchain_exn () in
         match Toolchain.compile toolchain ~dir ~project:!project with
         | Error error -> die error
-        | Ok () ->
-          Stdio.printf "compiled\n%!";
+        | Ok report ->
+          Stdio.printf "compiled\n%s%!" (Report.to_string_hum report);
           if !program
           then (
             let sof =

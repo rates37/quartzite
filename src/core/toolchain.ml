@@ -261,7 +261,12 @@ let check ~what ~tool ~output ~status =
 
 let compile t ~dir ~project =
   let output, status = run t "quartus_sh" [ "--flow"; "compile"; project ] ~dir in
-  check ~what:"Quartus compilation failed" ~tool:"quartus_sh" ~output ~status
+  match check ~what:"Quartus compilation failed" ~tool:"quartus_sh" ~output ~status with
+  | Error _ as error -> error
+  | Ok () ->
+    (* The point of returning the report rather than unit: a compile that "worked" still
+       has to be checked for timing and resources. *)
+    Report.of_output_dir (dir ^/ "output_files")
 ;;
 
 let chain_unreadable output =
