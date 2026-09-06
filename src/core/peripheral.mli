@@ -5,8 +5,8 @@ open Hardcaml
 (** A peripheral bundles its interface together with the pins and timing constraints it
     needs, so turning one on can't leave its pin assignments out of the .qsf.
 
-    Note that [S] seals [I] and [O] to [Interface.S], which hides their record fields. So
-    don't ascribe a concrete peripheral with [:]. Define it transparently and check it
+    [S] seals [I] and [O] to [Interface.S], which hides their record fields, so don't
+    ascribe a concrete peripheral with [:]. Define it transparently and check it
     separately with [module _ : Peripheral.S = Vga], which enforces the contract without
     hiding anything. *)
 

@@ -88,7 +88,8 @@ module Make (B : Board_intf.S) = struct
          | None -> To_channel Stdio.stdout)
     | _ ->
       (* Default to the version that's actually installed, since declaring one you don't
-         have causes its own problems. *)
+         have can cause problems (Quartus may attempt to open it, but it's not guaranteed
+         to recover everything correctly). *)
       let quartus_version =
         match !version with
         | Some version -> version
@@ -103,7 +104,7 @@ module Make (B : Board_intf.S) = struct
                   error
                   ~tag:
                     "Need a version for the .qpf. Either point at a Quartus install with \
-                     -quartus-root, or give the version with -quartus-version"))
+                     -quartus-root, or specify the version with -quartus-version"))
       in
       emit create ~dir ~project:!project ~quartus_version;
       Stdio.printf "emitted %s into %s\n%!" !project dir;

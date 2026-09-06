@@ -17,6 +17,6 @@ val free_running_counter
 
 (** A one-cycle pulse every [cycles] clock cycles. Raises if [cycles] is less than one.
 
-    [cycles = 1] gives you a constant high rather than a pulse, which is what a pulse
-    every single cycle actually is. *)
+    [cycles = 1] gives you a constant high rather than a pulse (which is what a pulse
+    every single cycle actually is). *)
 val strobe : clock:Signal.t -> clear:Signal.t -> cycles:int -> Signal.t

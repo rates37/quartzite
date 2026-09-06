@@ -8,8 +8,8 @@ open Hardcaml
     so nothing can use this yet.
 
     The primitive and the way its parameters are encoded differ by family: altpll on MAX
-    10 and Cyclone IV, altera_pll on Cyclone V. A design just asks for the output
-    frequencies it wants and the device works out how to get there. *)
+    10 and Cyclone IV, altera_pll on Cyclone V. A design specifies the output frequencies
+    and the device works out how to get there. *)
 
 module type S = sig
   (** The megafunction to instantiate in the generated RTL. *)
@@ -44,7 +44,7 @@ module type S = sig
     { clocks : Signal.t list
       (** One clock per requested output, in the order asked for. *)
     ; locked : Signal.t
-      (** Goes high once the PLL has locked. Hold the design in reset until then; the
+      (** Goes high once the PLL has locked. Hold the design in reset until then. The
               output clocks aren't trustworthy before it. *)
     }
 

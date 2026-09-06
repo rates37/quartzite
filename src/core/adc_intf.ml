@@ -2,13 +2,13 @@
 open! Base
 open Hardcaml
 
-(** An on-die analogue-to-digital converter. MAX 10 has one, Cyclone IV E doesn't, so
-    [Device_intf.S] holds this as an option.
+(** An optional on-die analogue-to-digital converter.
+    MAX 10 has one. Cyclone IV E doesn't. so this is an option in [Device_intf.S]
 
-    TODO: interface only so far. [Max10.Adc.create] raises, so nothing can use this yet.
+    TODO: interface only so far. [Max10.Adc.create] raises, so this can't be used yet.
 
-    [I] and [O] are written out as concrete records instead of opaque [Interface.S]
-    modules. You reach this through a first-class module ([(module Adc_intf.S) option]),
+    [I] and [O] are written as concrete records instead of opaque [Interface.S]
+    modules. This is reached through a first-class module ([(module Adc_intf.S) option]),
     if the record fields were sealed the caller couldn't build an input or read a
     result out. *)
 
@@ -29,11 +29,10 @@ module type S = sig
 
   (** Conversions per second across a block, {i shared} between whichever channels are
       active rather than available to each one. There's a single converter behind a
-      multiplexer, so sampling [n] channels gives you about [max_sample_rate_hz / n] each.
-      This is an easy one to misread. *)
+      multiplexer, so sampling [n] channels gives you about [max_sample_rate_hz / n] each. *)
   val max_sample_rate_hz : int
 
-  (** The ADC needs its own clock. Bounds are inclusive; a PLL output is the usual
+  (** The ADC needs its own clock. Bounds are inclusive; a PLL output is typically the
       source. *)
   val clock_range_hz : int * int
 

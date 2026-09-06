@@ -4,12 +4,12 @@ open! Base
 (** A family's dedicated embedded memory block.
 
     The name and the capacity aren't independent facts (an M9K is 9216 bits by
-    definition), so they live in one value rather than as a separate string and int that
-    could disagree.
+    definition).
 
-    For the families we target: MAX 10, Cyclone IV E, Cyclone IV GX and Cyclone 10 LP all
-    use [M9k], and [M10k] is Cyclone V and Arria V. [M512], [M4k] and [M144k] are for
-    older or larger parts and are here for completeness. *)
+    For the families we currently target: MAX 10, Cyclone IV E, Cyclone IV GX and
+    Cyclone 10 LP all use [M9k], and [M10k] is Cyclone V and Arria V. [M512], [M4k]
+    and [M144k] are for older or larger parts and are here for completeness and possibly
+    future support. *)
 
 type t =
   | M512

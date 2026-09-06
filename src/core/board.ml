@@ -4,8 +4,7 @@ open! Base
 module Make (B : Board_intf.Basic) = struct
   include B
 
-  (* Board data is static, so these run as soon as the board is linked. That is a much
-     easier place to notice a bad value than wherever it would otherwise surface. *)
+  (* Board data is static, so these run as soon as the board is linked. *)
   let () =
     if List.is_empty B.clocks
     then raise_s [%message "Board declares no clocks" ~board:(B.name : string)];
@@ -18,8 +17,8 @@ module Make (B : Board_intf.Basic) = struct
             ~primary_clock:(B.primary_clock : Clock.t)
             ~clocks:(B.clocks : Clock.t list)];
     (* Catches a board paired with a device module for a different part. Left alone it
-       would show up much later as wrong flash geometry or the wrong number of ADC
-       blocks. *)
+       would show up much later as something like wrong flash geometry, wrong number of ADC
+       blocks, etc. *)
     if not (String.is_prefix B.device ~prefix:B.Device.part)
     then
       raise_s

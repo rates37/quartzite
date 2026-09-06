@@ -1,8 +1,7 @@
 (* report.mli *)
 open! Core
 
-(** Reads what Quartus wrote about a compile, so a build can be checked rather than just
-    watched.
+(** Reads what Quartus wrote about a compile, so a build can be checked.
 
     Quartus reports everything in the same ASCII table format, so there's one table parser
     here and the rest is looking up rows in it. *)

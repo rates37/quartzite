@@ -41,7 +41,7 @@ let switches =
     ]
 ;;
 
-(** Schmitt-trigger inputs: these are mechanical contacts. *)
+(** Schmitt-trigger inputs: mechanical contacts. *)
 let keys = Pin.bus ~port:"key" ~io_standard:Schmitt_trigger_3v3 [ "PIN_B8"; "PIN_A7" ]
 
 let leds =

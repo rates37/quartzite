@@ -163,8 +163,8 @@ let%expect_test "[hierarchical] gives the design its own module" =
     ~database:(Scope.circuit_database scope)
     Verilog
     circuit;
-  (* Just the structural lines. What matters is that [blinky] comes out as its own
-     module that [top] instantiates, rather than being inlined into it. *)
+  (* Just the structural lines. This checks that [blinky] comes out as its own module
+     that [top] instantiates, rather than being inlined into it. *)
   Buffer.contents buffer
   |> String.split_lines
   |> List.filter ~f:(fun line ->

@@ -30,9 +30,9 @@ module Cable : sig
     }
   [@@deriving sexp_of, equal]
 
-  (** Parses jtagconfig output. This is exposed so it can be tested: the interesting
-      cases (a broken chain, more than one cable) are hard to arrange on demand and you
-      shouldn't need a board plugged in to check the parsing. *)
+  (** Parses jtagconfig output, exposed so it can be tested: the interesting cases (a
+      broken chain, more than one cable) are hard to arrange on demand and you shouldn't
+      need a board plugged in to check the parsing. *)
   val parse : string -> t list
 end
 
@@ -54,9 +54,7 @@ end
     v}
 
     That list is deliberately short and hardcoded. Only the vendor directories themselves
-    are read, never the prefixes, so this doesn't go rummaging through /opt, your home
-    directory or the root of a drive. If your install is somewhere else, say so with
-    QUARTUS_ROOTDIR or -quartus-root.
+    are read. If your install is somewhere else, say so with QUARTUS_ROOTDIR or -quartus-root.
 
     A candidate only counts if quartus_sh is actually under it. A directory named like an
     install doesn't mean there is one: on a machine with both, /mnt/c/intelFPGA/18.1 can
@@ -94,8 +92,8 @@ val compile : t -> dir:string -> project:string -> Report.t Or_error.t
 (** Programs [sof] over JTAG. [cable] defaults to the first one jtagconfig reports. *)
 val program : t -> sof:string -> ?cable:string -> unit -> unit Or_error.t
 
-(** What's on the JTAG chain. An empty list just means nothing is plugged in; jtagconfig
-    exits 4 and says so, which isn't an error worth reporting.
+(** What's on the JTAG chain. An empty list means nothing is plugged in. jtagconfig exits
+    4 and says so, which isn't an error worth reporting.
 
     This retries. jtagconfig fairly often reports "Unable to read device chain - JTAG chain
     broken" on the first call and then enumerates fine on an immediate second one, so a

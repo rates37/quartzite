@@ -14,7 +14,6 @@ module Cable = struct
     }
   [@@deriving sexp_of, equal]
 
-  (* Windows tools emit CRLF even when run from WSL. *)
   let lines output = String.split_lines output |> List.map ~f:String.strip
 
   let parse output =
@@ -279,7 +278,7 @@ let cables t =
   let rec go attempts_left =
     let output, status = run t "jtagconfig" [] ~dir:"." in
     (* jtagconfig exits 4 with this message when nothing is plugged in. That's not a
-       failure, it just means there's no board. *)
+       failure. It only means there's no board. *)
     if String.is_substring output ~substring:"No JTAG hardware available"
     then Ok []
     else if chain_unreadable output && attempts_left > 0

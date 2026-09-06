@@ -12,14 +12,13 @@ open Hardcaml
 
     Everything here is positive logic. Boards disagree about polarity (see
     [keys_active_low] and [seven_segment_active_low]) and none of that shows up in a
-    design: [buttons] reads 1 when a button is pressed, and setting a segment bit lights
+    design: [buttons] reads 1 when a button is pressed, and resetting a segment bit lights
     that segment. [Rtl_generator] does the inverting at the pins.
 
     {2 Which things are plain fields and which are peripherals}
 
     Plain fields are only for what every board we target has. Anything a board might not
-    have goes through [Peripheral.S], because [Peripheral.None] costs nothing whereas a
-    zero-width signal can't be built at all. See [Board_intf.S.Extra]. *)
+    have goes through [Peripheral.S]. See [Board_intf.S.Extra]. *)
 
 module Make (B : Board_intf.S) : sig
   module I : sig

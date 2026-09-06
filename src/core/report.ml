@@ -107,7 +107,7 @@ module Table = struct
   ;;
 end
 
-(* "113 / 49,760 ( < 1 % )" and "47" both mean 113 and 47. *)
+(* "113 / 49,760 ( < 1 % )" and "47" -> 113 and 47 respectively. *)
 let leading_int text =
   let digits =
     String.strip text
@@ -217,7 +217,7 @@ let parse_timing tables =
   in
   let timing =
     List.map clocks ~f:(fun clock ->
-      (* Fmax is quoted at the slow, hot corner by convention; fall back to whatever the
+      (* Fmax is quoted at the slow, hot corner by convention. Fall back to whatever the
          report has if that model is missing. *)
       let for_clock = List.filter fmax ~f:(fun (_, c, _, _) -> String.equal c clock) in
       let chosen =
@@ -343,7 +343,7 @@ let assert_fits_within t budget =
     ; "PLLs", t.resources.plls, budget.plls
     ]
     (* Zero means "no budget given" rather than "must use none of it", so that a caller can
-       specify only the resources it cares about. *)
+       specify only the resources that matter to it. *)
     |> List.filter ~f:(fun (_, used, allowed) -> allowed > 0 && used > allowed)
   in
   if not (List.is_empty over)

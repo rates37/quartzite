@@ -16,8 +16,7 @@ module Make (B : Board_intf.S) = struct
 
   let waveform t = t.waveform
 
-  (* Ports are held as [Bits.t ref], so changing one switch means rebuilding the whole
-     word. Fine at these widths: no board has more than a handful of switches. *)
+  (* Ports are a [Bits.t ref]. Changing one switch means rebuilding the whole word. *)
   let set_bit port ~index ~high =
     let width = Bits.width !port in
     if index < 0 || index >= width
@@ -65,8 +64,8 @@ module Make (B : Board_intf.S) = struct
   let release_reset t = cycles t Generator.power_on_reset_cycles
 
   let elapse t span =
-    (* At 50MHz a whole second is 50 million cycles, which Cyclesim will not enjoy. For
-       runs that long, compile the design with hardcaml_verilator instead. *)
+    (* At 50MHz one second is 50 million cycles. Cyclesim is needlessly slow at that scale,
+       so for runs that long, compile the design with hardcaml_verilator instead. *)
     cycles t (Clock.cycles_of_span_exn B.primary_clock span)
   ;;
 

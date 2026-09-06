@@ -277,8 +277,8 @@ let%expect_test "an optional device feature answers at compile time" =
 
 (* A peripheral with a real record interface. [Peripheral.None] isn't good enough for
    this test: its [Interface.Empty] type is concrete, so two sealed copies would compare
-   equal anyway and the test would pass even if sealing were happening. This is what
-   checks that a board's peripherals stay usable once they're filled in. *)
+   equal anyway and the test would pass even if sealing were happening. This checks that a
+   board's peripherals stay usable once they're filled in. *)
 module Probe_vga = struct
   module I = struct
     type 'a t = { hs : 'a } [@@deriving hardcaml]

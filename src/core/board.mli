@@ -4,8 +4,8 @@ open! Base
 (** Fills in the parts of a board that can be worked out from the rest.
 
     [Pins.all] and [Pins.groups] are built from [Pins.core] and the board's peripherals
-    instead of being written down, so they can't drift: adding a pin to a peripheral gets
-    it into the board's .qsf with nothing else to remember.
+    instead of being written down, so they can't drift. Adding a pin to a peripheral gets
+    it into the board's .qsf without any other changes needed.
 
     The invariants that the type system can't state are checked when the functor is
     applied. Board data is static, so that happens as soon as anything links the board.

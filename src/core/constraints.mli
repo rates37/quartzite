@@ -12,9 +12,9 @@ open! Base
 module Make (_ : Board_intf.S) : sig
   (** Pin and global assignments.
 
-      Every pin gets its own explicit IO_STANDARD line. That isn't just tidiness. A pin
-      you leave alone does not inherit the project-wide 3.3 V setting, it defaults to 2.5
-      V, and a 2.5 V pin sharing an I/O bank with 3.3 V pins makes the design unfittable:
+      Every pin gets its own explicit IO_STANDARD line. A pin you leave alone does not
+      inherit the project-wide 3.3 V setting, it defaults to 2.5 V, and a 2.5 V pin
+      sharing an I/O bank with 3.3 V pins makes the design unfittable:
 
       {v
         Error (169026): Pin hex3[3] with I/O standard assignment 2.5 V is
@@ -30,8 +30,7 @@ module Make (_ : Board_intf.S) : sig
       [asynchronous_outputs] so they can't drift away from the board definition. *)
   val sdc : unit -> string
 
-  (** The project file. [quartus_version] is passed in rather than hardcoded, because
-      declaring a version you don't actually have installed causes its own problems.
+  (** The project file. [quartus_version] is passed in rather than hardcoded.
       [Toolchain.version] is where it normally comes from. *)
   val qpf : project:string -> quartus_version:string -> string
 

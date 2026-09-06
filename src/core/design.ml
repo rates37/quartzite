@@ -15,9 +15,9 @@ open! Hardcaml
       let () = main create
     ]}
 
-    There's deliberately no .mli here. Everything below is an alias to a functor
-    application, and writing those out again in a signature would seal them, which is the
-    same trap that hides peripheral record fields (see [Board_intf]). *)
+    There's no .mli here. Everything below is an alias to a functor application, and
+    writing those out again in a signature would seal them, which is the same trap
+    that hides peripheral record fields (see [Board_intf]). *)
 
 module Make (B : Board_intf.S) = struct
   (** The interface designs are written against: positive logic, widths from the
@@ -38,9 +38,7 @@ module Make (B : Board_intf.S) = struct
   module Utilities = struct
     include Utilities
 
-    (** A one-cycle pulse at [hz], worked out against the board's primary clock. Raises
-        if the period comes to less than a clock cycle instead of quietly rounding to
-        something you didn't ask for. *)
+    (** A one-cycle pulse at [hz], worked out against the board's primary clock. *)
     let strobe_hz ~clock ~clear ~hz =
       let period = Time_ns.Span.of_sec (1.0 /. hz) in
       let cycles = Clock.cycles_of_span_exn B.primary_clock period in

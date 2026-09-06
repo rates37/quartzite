@@ -2,12 +2,12 @@
 open! Base
 
 (** What differs between one FPGA and another. Features a device might not have are
-    [option], so a board gets a compile-time answer to "does my device have an ADC?".
+    [option].
 
     Most of this is family-level: the PLL primitive, the synthesis attributes and the
-    block RAM are shared across a family. Some of it isn't. Flash geometry and the number
-    of ADC blocks vary between parts within a family, which is why [part] is here, and why
-    a device library is expected to build these with a functor over its per-part data. *)
+    block RAM are shared across a family. Flash geometry and the number of ADC blocks
+    vary between parts within a family, which is why [part] is here, and why a device
+    library is expected to build these with a functor over its per-part data. *)
 
 module type S = sig
   val family : Family.t
@@ -21,8 +21,8 @@ module type S = sig
       name and the size can't disagree. *)
   val block_ram : Block_ram.t
 
-  (** The PLL primitive and how its parameters are encoded differ by family: altpll on
-      MAX 10 and Cyclone IV, altera_pll on Cyclone V. *)
+  (** The PLL primitive and how its parameters are encoded differ by family. E.g., altpll
+      on MAX 10 and Cyclone IV, altera_pll on Cyclone V. *)
   module Pll : Pll_intf.S
 
   (** Synthesis attributes. In practice these are the same across Intel families, but

@@ -6,7 +6,7 @@ open Quartzite
    the GPIO header, the Arduino header and the ADXL345 accelerometer.
 
    The board hands all of it to [Board_intf.S] as one [Peripheral.S]. Nothing in core
-   knows any of these names, so filling one in is a change to this directory alone.
+   knows any of these names. Filling one in is just a change to only this directory.
 
    TODO: none of them are wired up yet, so this is [Peripheral.None] and contributes no
    ports, no pins and no timing constraints. The pin assignments already exist in [Pins];

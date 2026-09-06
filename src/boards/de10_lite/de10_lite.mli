@@ -13,8 +13,7 @@ open Quartzite
     module {i alias} declarations below keep every identity intact, which is what lets a
     user write a design against [Vga.O]. [Test_de10_lite] checks both properties.
 
-    Conformance with [Board_intf.S] is enforced by [Board.Make] in the implementation, and
-    asserted again in the tests. *)
+    Conformance with [Board_intf.S] is enforced by [Board.Make] in the implementation. *)
 
 (** {1 Identity} *)
 
@@ -28,7 +27,7 @@ module Device = Quartzite_max10.Device_10m50
 val clocks : Clock.t list
 val primary_clock : Clock.t
 
-(** The 50 MHz oscillator every design runs from. *)
+(** The 50 MHz oscillator. *)
 val clk1 : Clock.t
 
 (** A second 50 MHz oscillator, independent of [clk1]. *)
@@ -61,8 +60,7 @@ val seven_segment_port : string
 (** Switches and keys. They're mechanical, so [Constraints] false-paths them. *)
 val asynchronous_inputs : Pin.t list
 
-(** LEDs and the seven-segment displays. VGA and SDRAM are deliberately left out; their
-    timing actually matters. *)
+(** LEDs and the seven-segment displays. *)
 val asynchronous_outputs : Pin.t list
 
 (** {1 Pins} *)
@@ -72,7 +70,7 @@ module Pins : sig
   val core : Pin.t list
 
   (** [core] plus the pins of every peripheral that is wired up. Derived, so it cannot
-      fall out of step with the peripherals. *)
+      be misaligned with the peripherals. *)
   val all : Pin.t list
 
   (** [all], partitioned for readable [.qsf] output. *)
@@ -82,7 +80,7 @@ end
 (** {1 Peripherals} *)
 
 (** VGA, SDRAM, the GPIO and Arduino headers and the accelerometer, as one interface. See
-    [Peripherals] for what is and isn't wired up. *)
+    [Peripherals]. *)
 module Peripherals = Peripherals
 
 (** {1 Quartus} *)

@@ -17,7 +17,7 @@ let primitive = "altera_modular_adc"
 let resolution_bits = 12
 let max_sample_rate_hz = 1_000_000
 
-(* The modular ADC wants a dedicated 10 MHz clock, which is exactly what the DE10-Lite
+(* The modular ADC requires a dedicated 10 MHz clock, which is exactly what the DE10-Lite
    supplies on its clock_adc_10 pin. *)
 let clock_range_hz = 10_000_000, 10_000_000
 

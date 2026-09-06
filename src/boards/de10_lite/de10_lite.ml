@@ -2,9 +2,8 @@
 open! Base
 open Quartzite
 
-(* Both of these get shadowed further down: [Basic] defines a nested [Pins], and
-   [Board.Make]'s result brings in a [Peripherals]. Alias them here while the names still
-   mean the modules in this directory. *)
+(* [Basic] defines a nested [Pins], and [Board.Make]'s result brings in a [Peripherals].
+   Alias them here while the names still mean the modules in this directory. *)
 module Pin_table = Pins
 module Board_peripherals = Peripherals
 
@@ -45,9 +44,9 @@ module Basic = struct
   let asynchronous_outputs = List.concat [ Pin_table.leds; Pin_table.seven_segment ]
 
   module Pins = struct
-    (* What every design gets. The other groups in [Pin_table] (VGA, SDRAM, GPIO,
-       Arduino, accelerometer) belong to peripherals, and they reach the .qsf once those
-       peripherals stop being [Peripheral.None]. *)
+    (* The other groups in [Pin_table] (VGA, SDRAM, GPIO, Arduino, accelerometer) are
+       peripherals, and they reach the .qsf once those peripherals are not
+       [Peripheral.None]. *)
     let core =
       List.concat
         [ Pin_table.clocks
@@ -61,8 +60,7 @@ module Basic = struct
 
   module Peripherals = Board_peripherals
 
-  (* MAX 10 configuration settings. Cyclone IV has no equivalent of these, which is why
-     they live on the board rather than in [Constraints]. *)
+  (* MAX 10 configuration settings. *)
   let extra_global_assignments =
     [ {|set_global_assignment -name INTERNAL_FLASH_UPDATE_MODE "SINGLE IMAGE WITH ERAM"|}
     ; "set_global_assignment -name ENABLE_CONFIGURATION_PINS OFF"

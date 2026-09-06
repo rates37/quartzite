@@ -8,10 +8,10 @@
    port either works or is shown not to.
 
    Every check prints nothing when the board is fine and complains only when it isn't.
-   That isn't just neatness: ppx_expect keys an expectation to its source location, so a
-   suite inside a functor shares one expect block across every board it's applied to. Two
-   boards printing different output collide with "Test ran multiple times with different
-   test outputs". Silence is the only thing several boards can agree on.
+   ppx_expect keys an expectation to its source location, so a suite inside a functor
+   shares one expect block across every board it's applied to. Two boards printing
+   different output collide with "Test ran multiple times with different test outputs".
+   Silence is the only thing several boards can agree on.
 
    Board-specific output belongs in that board's own test file, where the expect block
    isn't shared. *)
@@ -95,7 +95,7 @@ let check_ports_match_pins (module B : Board_intf.S) =
     |> Map.of_alist_exn (module String)
   in
   (* A port with no pin floats, and a pin assigned to a port that doesn't exist is ignored
-     by Quartus without a word. Both fail quietly, which is why this is worth checking. *)
+     by Quartus without a word. Both fail quietly. *)
   Map.iter2 rtl assigned ~f:(fun ~key ~data ->
     match data with
     | `Left width ->

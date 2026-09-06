@@ -4,9 +4,8 @@ open Hardcaml
 
 (** Simulates a board.
 
-    What gets simulated is [Rtl_generator.Top], the real top level with its physical pins,
-    not the design on its own. That matters: everything between a design and the pins —
-    the key inversion, the way a glyph is packed into a display port, the power-on reset —
+    [Rtl_generator.Top] gets simulated. Everything between a design and the pins (the
+    key inversion, the way a glyph is packed into a display port, the power-on reset)
     only exists in the wrapper, so simulating the design alone would test none of it.
 
     The interface is [Board_intf.Runtime], so it reads like the board rather than like a
@@ -15,11 +14,11 @@ open Hardcaml
 module Make (B : Board_intf.S) : sig
   include Board_intf.Runtime
 
-  (** Nothing has been clocked yet, so the power-on reset is still asserted and the
-      switches are down. Reset is not run for you; a test that wants to watch what happens
+  (** Nothing has been clocked yet so the power-on reset is still asserted and the
+      switches are down. Reset is not run for you; a test that watches what happens
       during reset needs it that way. Call [release_reset] first otherwise.
 
-      [waves] records a waveform, which costs time and memory, so it is off by default. *)
+      [waves] records a waveform, which costs time and memory, so it's off by default. *)
   val create : ?waves:bool -> Rtl_generator.Make(B).User_application.create_fn -> t
 
   val cycles : t -> int -> unit
@@ -42,7 +41,7 @@ module Make (B : Board_intf.S) : sig
   (** [None] unless [create] was passed [~waves:true]. *)
   val waveform : t -> Hardcaml_waveterm_cyclesim.Waveform.t option
 
-  (** The raw pin values, for testing the wrapper itself rather than a design. Everything
+  (** The raw pin values, for testing the wrapper itself. Everything
       here is as driven, so it is active low wherever the board is. *)
   module Physical : sig
     val switches : t -> Bits.t

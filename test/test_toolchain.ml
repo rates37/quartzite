@@ -5,13 +5,13 @@ open Quartzite
 (* These tests touch the machine they run on, where CI has no Quartus, a developer machine
    may have a different version, and a board may or may not be plugged in. So they are
    written to print nothing when everything is as it should be, and to complain only when
-   an invariant is actually violated — the same shape as [Reference_qsf.check].
+   an invariant is actually violated, the same shape as [Reference_qsf.check].
 
    The alternative, printing what was found, makes the expectation a description of one
    machine at one moment: plugging in a DE10-Lite was enough to fail a suite that had
-   passed minutes earlier. Note also that dune will not re-run these when only the
-   hardware changes, since a USB port is not a build dependency — [dune runtest --force]
-   is what exercises them. *)
+   passed minutes earlier. dune also will not re-run these when only the hardware
+   changes, since a USB port is not a build dependency: [dune runtest --force] is what
+   exercises them. *)
 
 let installed = lazy (Toolchain.find ())
 
@@ -76,8 +76,8 @@ let%expect_test "both tool trees are searched" =
    | Error _ -> ()
    | Ok toolchain ->
      (* [elf2flash] is only in ../nios2eds/bin, so resolving it proves that tree is
-        searched. [nios2-terminal], despite the name, is in quartus/bin64 on this install
-        — which is exactly why both directories have to be looked in. *)
+        searched. [nios2-terminal], despite the name, is in quartus/bin64 on this install,
+        which is exactly why both directories have to be looked in. *)
      List.iter
        [ "quartus_sh", "bin64"; "elf2flash", "nios2eds" ]
        ~f:(fun (tool, expected) ->

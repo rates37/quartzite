@@ -2,7 +2,7 @@
 ;
 ; TODO: empty. Seven_segment started here but moved to src/core, because
 ; User_application mentions it and core can't depend on something downstream of it.
-; What belongs here is anything a design uses but the board interface doesn't.
+; Anything a design uses but the board interface doesn't belongs here.
 
 (library
  (public_name quartzite.drivers)

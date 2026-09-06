@@ -2,8 +2,7 @@
 open! Base
 open Hardcaml
 
-(** Quartus synthesis attributes, as [Rtl_attribute.t] values so they attach to signals
-    the same way Hardcaml's built-in Vivado attributes do.
+(** Quartus synthesis attributes, as [Rtl_attribute.t] values so they attach to signals.
 
     These are the same across Intel families apart from that ramstyle names the
     family's own block RAM, i.e. [Block_ram.to_string] of the device's [block_ram]. That
@@ -11,10 +10,10 @@ open Hardcaml
     top-level module.
 
     TODO: these are built but not yet used or tested. [Max10.Attribute] implements the
-    whole signature, and the values it returns are ordinary [Rtl_attribute.t], so
-    attaching one with [Signal.add_attribute] ought to work. Nothing in the library does
-    that yet, and no test checks that an attribute reaches the generated Verilog, so treat
-    it as unverified until something does. *)
+    signature, and the values it returns are ordinary [Rtl_attribute.t], so attaching
+    one with [Signal.add_attribute] ought to work. Nothing in the library does that yet
+    and no test checks that an attribute reaches the generated Verilog, so treat
+    it as unverified for now. *)
 
 module type S = sig
   (** Keep the node and its name through synthesis. Can't be applied to a port. *)
@@ -27,11 +26,11 @@ module type S = sig
   (** Keep a node that drives nothing, which synthesis would otherwise delete. *)
   val noprune : bool -> Rtl_attribute.t
 
-  (** Stop this register being merged with an identical one. Usually you want this on a
+  (** Stop this register being merged with an identical one. Usually used on a
       synchroniser chain, where merging defeats the whole point of the chain. *)
   val dont_merge : bool -> Rtl_attribute.t
 
-  (** Limit fan-out, so the fitter duplicates the driver instead of routing one signal
+  (** Limit fan-out, so the fitter duplicates the driver instead of routing a signal
       everywhere. *)
   val maxfan : int -> Rtl_attribute.t
 

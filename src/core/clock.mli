@@ -19,7 +19,7 @@ val period_ns : t -> float
 (** How many cycles of [t] fit in a wall-clock span, rounded to nearest.
 
     Returns an error if the answer would be zero, i.e. the span is shorter than half a
-    clock period. Silently returning 0 would give you a counter that never ticks. *)
+    clock period. *)
 val cycles_of_span : t -> Time_ns.Span.t -> int Or_error.t
 
 val cycles_of_span_exn : t -> Time_ns.Span.t -> int

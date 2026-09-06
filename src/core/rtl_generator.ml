@@ -6,7 +6,7 @@ module Make (B : Board_intf.S) = struct
   module User_application = User_application.Make (B)
 
   (* The name of the generated module, which is also what the .qsf has to give as
-     TOP_LEVEL_ENTITY. Both read it from here so they can't end up different. *)
+     TOP_LEVEL_ENTITY. *)
   let top_name =
     String.map (String.lowercase B.name) ~f:(fun c ->
       if Char.is_alphanum c then c else '_')
@@ -82,7 +82,7 @@ module Make (B : Board_intf.S) = struct
      pin, no PLL locked signal, and nothing asynchronous involved so no metastability to
      worry about. Held high for 256 cycles, about 5us at 50MHz, then low forever.
 
-     This is NOT enough for a clock domain coming off a PLL. Those registers aren't
+     This is not enough for a clock domain coming off a PLL. Those registers aren't
      clocked at all until the PLL locks, so a reset there needs to be a proper
      synchroniser gated on the PLL's locked output. *)
   (* Exposed so [Board_sim.release_reset] doesn't have to repeat the number. *)
@@ -104,11 +104,10 @@ module Make (B : Board_intf.S) = struct
       match List.findi B.clocks ~f:(fun _ clock -> Clock.equal clock B.primary_clock) with
       | Some (index, _) -> List.nth_exn i.clocks index
       | None ->
-        (* [Board.Make] already rejects this, so we can't get here the normal way. *)
         raise_s [%message "Board's primary clock is not among its clocks"]
     in
     let clear = power_on_reset ~clock in
-    (* Polarity is a board property, and this is the only place it gets applied. *)
+    (* Polarity is a board property. This is the only place it gets applied. *)
     let buttons = if B.keys_active_low then ~:(i.keys) else i.keys in
     let output =
       user_create
@@ -121,8 +120,8 @@ module Make (B : Board_intf.S) = struct
         }
     in
     (* The decimal point is the top bit of the physical port, and the whole lot gets
-       inverted for a common-anode display. [Seven_segment.to_char] decodes exactly this
-       layout, which is how the tests check the inversion instead of assuming it. *)
+       inverted for a common-anode display. [Seven_segment.to_char] decodes this
+       layout, which is how the tests check the inversion. *)
     let pack_display (display : Signal.t Seven_segment.t) =
       let packed = concat_msb [ display.dp; display.segments ] in
       if B.seven_segment_active_low then ~:packed else packed

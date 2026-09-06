@@ -67,8 +67,8 @@ let%expect_test "[to_qsf_lines]" =
 ;;
 
 (* Checking the table against Intel's reference, and looking for duplicates, is part of
-   [Board_tests] so every board gets it. What stays here is the negative control: without
-   it, an empty expect block would look the same as a checker that compares nothing. *)
+   [Board_tests] so every board gets it. The negative control stays here: without it, an
+   empty expect block would look the same as a checker that compares nothing. *)
 let%expect_test "a seeded mismatch is reported" =
   let pins =
     match De10_lite_pins.all with

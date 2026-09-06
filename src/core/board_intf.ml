@@ -17,7 +17,7 @@ open! Core
     ]} *)
 
 (** The parts of a board that are the same whether or not the pin lists have been filled
-    in. You don't write this directly; see [Basic] and [S] below. *)
+    in. Don't write this directly. See [Basic] and [S] below. *)
 module type Without_pins = sig
   (** {1 Identity} *)
 
@@ -45,8 +45,7 @@ module type Without_pins = sig
   (** The main LED bank (LEDR on the DE boards). *)
   val num_red_leds : int
 
-  (** Seven-segment digits. Unlike the counts above, zero is fine here: a list of length
-      zero contributes no ports, whereas there's no such thing as a zero-width signal. *)
+  (** Seven-segment digits. *)
   val num_seven_segment : int
 
   (** {1 Polarity. Varies by board, and users should never see it.} *)
@@ -57,11 +56,11 @@ module type Without_pins = sig
   (** {1 RTL port names}
 
       What the generated top level calls its fixed ports. These have to match the [port]
-      values in the pin table, because [Constraints] assigns pins by name and Quartus just
-      ignores an assignment to a port that doesn't exist. [Test_project] compares the two
-      rather than trusting them to line up.
+      values in the pin table, because [Constraints] assigns pins by name and Quartus
+      ignores an assignment to a port that doesn't exist. [Test_project] compares the
+      two.
 
-      Clock port names aren't here, because they're already in [Clock.port]. *)
+      Clock port names are in [Clock.port]. *)
 
   val switches_port : string
   val keys_port : string
@@ -77,8 +76,8 @@ module type Without_pins = sig
       timing report filling up with meaningless I/O failures on switches and LEDs.
 
       Note this is deliberately not "all inputs" and "all outputs". VGA and SDRAM pins are
-      outputs too, and false-pathing those would throw away analysis that matters. A board
-      should build these lists out of its own pin groups rather than naming ports by hand,
+      outputs, but false-pathing those would discard meaningful analysis. A board
+      should build these lists out of its own pin groups and not name ports by hand,
       so a board with eight displays covers all eight without a second edit. *)
   val asynchronous_inputs : Pin.t list
 
@@ -86,24 +85,20 @@ module type Without_pins = sig
 
   (** {1 Peripherals}
 
-      Everything the board has beyond the switches, keys, LEDs and displays above: VGA and
-      SDRAM on one board, HDMI and Ethernet on another, nothing at all on a third. A board
-      with none of it says [Peripheral.None].
+      Everything the board has beyond the switches, keys, LEDs and displays listed above.
+      E.g., One board may have VGA and SDRAM, while another has HDMI and Ethernet, a third
+      might have none. A board with none says [Peripheral.None].
 
-      Deliberately one slot rather than a field per peripheral. Named fields would mean
-      this signature deciding, on every board's behalf, which peripherals exist: VGA is on
-      the DE10-Lite and the DE2-115 but not on most newer boards, and a slot for it would
+      Deliberately a single slot, not a field per peripheral. Named fields would mean
+      this signature deciding the board's behalf which peripherals exist. E.g., VGA is on
+      the DE10-Lite and the DE2-115 but not on most newer boards. A slot for it would
       force every board without one to write [module Vga = Peripheral.None] just to
       compile. It would also mean nothing in core could be added or removed without
       editing [Board.Make], [Constraints], [Rtl_generator] and [User_application] together.
 
       With one slot, a board composes whatever it has into a single interface, and adding
       a peripheral to a board touches only that board. Nothing in core knows the name of
-      any peripheral.
-
-      Note this is also how anything optional has to be expressed at all. A count of zero
-      has nowhere to go, because Hardcaml has no zero-width signal and [x : 'a [@bits 0]]
-      doesn't compile, whereas [Peripheral.None] costs nothing. *)
+      any peripheral. *)
   module Peripherals : Peripheral.S
 
   (** {1 Quartus global assignments specific to this board or device} *)
@@ -129,7 +124,7 @@ module type Basic = sig
   module Pins : sig
     (** Clocks, switches, keys, LEDs and seven-segment: what every design gets.
 
-        Peripheral pins are deliberately not listed here. They come from the peripherals
+        Peripheral pins are not listed here. They come from the peripherals
         themselves, so turning a peripheral on can't leave its pins out of the .qsf. *)
     val core : Pin.t list
   end
@@ -142,8 +137,7 @@ module type S = sig
   module Pins : sig
     val core : Pin.t list
 
-    (** [core] plus the pins of every peripheral. Derived rather than written down, so it
-        can't fall out of step with the peripherals. *)
+    (** [core] plus the pins of every peripheral. *)
     val all : Pin.t list
 
     (** [all] split up by peripheral, so the generated .qsf is readable. Empty groups are
@@ -172,16 +166,13 @@ module type Runtime = sig
   val press : t -> int -> unit
   val release : t -> int -> unit
 
-  (** Lets time pass. A simulation runs the equivalent number of clock cycles; hardware
+  (** Lets time pass. A simulation runs the equivalent number of clock cycles. Hardware
       would actually wait. *)
   val elapse : t -> Time_ns.Span.t -> unit
 
   val leds : t -> bool array
 
   (** What each display is showing, decoded back to a character. [None] means the segments
-      spell nothing recognisable, and [Some ' '] means the display is blank
-
-      A test that compares bit patterns passes just as happily when the common-anode
-      inversion is missing. A test that says the display reads '4' does not. *)
+      spell nothing recognisable, and [Some ' '] means the display is blank. *)
   val displays : t -> char option array
 end

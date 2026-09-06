@@ -41,8 +41,8 @@ val of_hex_nibble : Signal.t -> Signal.t t
 (** A constant glyph, described by which segments to light: [of_pattern (module Bits)
     "adg"] lights the top, bottom and middle bars.
 
-    Note this takes a list of segment names, not a character to display, so anything
-    outside 'a'..'g' raises. *)
+    Takes a list of segment names, not a character to display, so anything outside
+    'a'..'g' raises. *)
 val of_pattern : (module Comb.S with type t = 'a) -> string -> 'a t
 
 (** Works out which character the physical 8-bit port is showing. Bits 0 to 6 are
@@ -53,7 +53,7 @@ val of_pattern : (module Comb.S with type t = 'a) -> string -> 'a t
     pin low lights the segment. It's a parameter rather than baked in because
     [Board_intf.S] treats display polarity as a per-board property.
 
-    This is mainly here for tests: it lets one assert that the display reads '4' instead
+    This is mainly here for tests. It lets one assert that the display reads '4' instead
     of comparing bit patterns, which is the only way to really check the inversion. *)
 val to_char : ?active_low:bool -> Bits.t -> char option
 
@@ -67,8 +67,8 @@ val all_blank : (module Comb.S with type t = 'a) -> count:int -> 'a t list
       Seven_segment.with_decimal_point (Seven_segment.of_hex_nibble x) vdd
     ]}
 
-    This is just a record update; it's here because it reads better in a pipeline and
-    because otherwise it isn't obvious the decimal point is drivable at all. *)
+    A plain record update, kept here because it reads better in a pipeline and because
+    otherwise it isn't obvious the decimal point is drivable. *)
 val with_decimal_point : 'a t -> 'a -> 'a t
 
 (** Whether the decimal point is lit, read off the same physical port [to_char] takes.
