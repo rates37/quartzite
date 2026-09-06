@@ -103,8 +103,7 @@ module Make (B : Board_intf.S) = struct
     let clock =
       match List.findi B.clocks ~f:(fun _ clock -> Clock.equal clock B.primary_clock) with
       | Some (index, _) -> List.nth_exn i.clocks index
-      | None ->
-        raise_s [%message "Board's primary clock is not among its clocks"]
+      | None -> raise_s [%message "Board's primary clock is not among its clocks"]
     in
     let clear = power_on_reset ~clock in
     (* Polarity is a board property. This is the only place it gets applied. *)
