@@ -37,15 +37,24 @@ module type Without_pins = sig
 
   val primary_clock : Clock.t
 
-  (** {1 Counts. Zero means the board doesn't have any.} *)
+  (** {1 Counts}
 
+      [Board.Make] checks each of these. *)
+
+  (** At least 1. A count of zero can't be expressed: the port is a vector, and Hardcaml
+      has no zero-width signal, so [\[@bits 0\]] is rejected by the ppx. *)
   val num_switches : int
+
+  (** At least 1, for the same reason as [num_switches]. *)
   val num_keys : int
 
-  (** The main LED bank (LEDR on the DE boards). *)
+  (** The main LED bank (LEDR on the DE boards). At least 1 due to the same reason as
+      [num_switches]. *)
   val num_red_leds : int
 
-  (** Seven-segment digits. *)
+  (** Seven-segment digits. The one count where zero is meaningful: the displays are a
+      list carrying [\[@length\]], and a zero-length list contributes no ports rather than
+      a zero-width one. A board with no displays writes 0 here. *)
   val num_seven_segment : int
 
   (** {1 Polarity. Varies by board, and users should never see it.} *)
@@ -57,8 +66,9 @@ module type Without_pins = sig
 
       What the generated top level calls its fixed ports. These have to match the [port]
       values in the pin table, because [Constraints] assigns pins by name and Quartus
-      ignores an assignment to a port that doesn't exist. [Test_project] compares the
-      two.
+      ignores an assignment to a port that doesn't exist. [Board.Make] checks each name
+      against [Pins.core], and [Test_project] compares the two sets after a circuit is
+      built. Derive them from the pin table rather than writing the strings twice.
 
       Clock port names are in [Clock.port]. *)
 

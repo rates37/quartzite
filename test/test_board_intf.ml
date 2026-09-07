@@ -136,9 +136,9 @@ module Dummy_basic = struct
 
   let primary_clock = dummy_clock
   let clocks = [ primary_clock ]
-  let num_switches = 0
-  let num_keys = 0
-  let num_red_leds = 0
+  let num_switches = 1
+  let num_keys = 1
+  let num_red_leds = 1
   let num_seven_segment = 0
   let switches_port = "sw"
   let keys_port = "key"
@@ -150,7 +150,12 @@ module Dummy_basic = struct
   let asynchronous_outputs = []
 
   module Pins = struct
-    let core = [ Pin.scalar ~port:"clk50" ~io_standard:Lvttl_3v3 "PIN_A1" ]
+    let core =
+      [ Pin.scalar ~port:"clk50" ~io_standard:Lvttl_3v3 "PIN_A1" ]
+      @ Pin.bus ~port:"sw" ~io_standard:Lvttl_3v3 [ "PIN_B1" ]
+      @ Pin.bus ~port:"key" ~io_standard:Lvttl_3v3 [ "PIN_C1" ]
+      @ Pin.bus ~port:"ledr" ~io_standard:Lvttl_3v3 [ "PIN_D1" ]
+    ;;
   end
 
   module Peripherals = Peripheral.None
@@ -210,8 +215,8 @@ let%expect_test "derived pin lists follow the peripherals" =
   show (module Board_with_vga);
   [%expect
     {|
-    ((all (clk50)) (groups (core)))
-    ((all (clk50 vga_hs vga_vs)) (groups (core vga)))
+    ((all (clk50 sw[0] key[0] ledr[0])) (groups (core)))
+    ((all (clk50 sw[0] key[0] ledr[0] vga_hs vga_vs)) (groups (core vga)))
     |}]
 ;;
 
@@ -253,6 +258,79 @@ let%expect_test "[device] must be a part its [Device] describes" =
     {|
     ("Board's [device] is not a part its [Device] describes" (board Dummy)
      (device 10M50DAF484C7G) (device_module_part 0000))
+    |}]
+;;
+
+let%expect_test "a fixed peripheral with no bits is rejected, naming the field" =
+  (match
+     let module _ = Board.Make (struct
+         include Dummy_basic
+
+         let num_red_leds = 0
+       end)
+     in
+     ()
+   with
+   | () -> print_endline "no error raised"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    ("Board declares a fixed peripheral with no bits, which has no signal to stand for it"
+     (board Dummy) (field num_red_leds) (count 0)
+     (hint
+      "switches, keys and the LED bank must have at least one bit; a board without one expresses that through [Peripherals]"))
+    |}]
+;;
+
+let%expect_test "an RTL port name that isn't in the pin table is rejected" =
+  (match
+     let module _ = Board.Make (struct
+         include Dummy_basic
+
+         let leds_port = "led"
+       end)
+     in
+     ()
+   with
+   | () -> print_endline "no error raised"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    ("Board's RTL port name is not a port in its own pin table" (board Dummy)
+     (field leds_port) (port led) (pin_table_ports (clk50 key ledr sw))
+     (hint "derive the name from the pin table rather than writing it twice"))
+    |}]
+;;
+
+let%expect_test "declaring more displays than there are hex pins is rejected" =
+  (match
+     let module _ = Board.Make (struct
+         include Dummy_basic
+
+         let num_seven_segment = 6
+
+         module Pins = struct
+           let core =
+             Dummy_basic.Pins.core
+             @ List.concat_mapi
+                 [ "PIN_E1"; "PIN_E2"; "PIN_E3"; "PIN_E4"; "PIN_E5" ]
+                 ~f:(fun index location ->
+                   Pin.bus
+                     ~port:("hex" ^ Int.to_string index)
+                     ~io_standard:Lvttl_3v3
+                     [ location ])
+           ;;
+         end
+       end)
+     in
+     ()
+   with
+   | () -> print_endline "no error raised"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    ("Board has no pins for one of the seven-segment displays it declares"
+     (board Dummy) (num_seven_segment 6) (seven_segment_port hex) (missing hex5))
     |}]
 ;;
 
