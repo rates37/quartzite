@@ -17,6 +17,11 @@ struct
 
   module Pll = Pll
   module Attribute = Attribute
+
+  (* MAX 10 is single-chip: the configuration flash is on the same die, so there is no
+     external serial device. *)
+  let configuration_image = `Pof
+
   module Adc = Adc.Make (P)
   module Ufm = Ufm.Make (P)
 

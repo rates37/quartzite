@@ -29,6 +29,14 @@ module type S = sig
       they go through the device so a future family can differ. *)
   module Attribute : Attribute_intf.S
 
+  (** Which image this device configures itself from at power-up, so a caller can ask for
+      a design that survives a power cycle without needing to know the device. MAX 10 has
+      flash on the same die and takes a .pof. Cyclone loads from an external serial
+      device and takes a .jic, which also has to name that device, e.g. [`Jic "EPCS64"].
+
+      [Toolchain.to_pof] and [Toolchain.to_jic] are what build them. *)
+  val configuration_image : [ `Pof | `Jic of string ]
+
   (** {1 Features a device may not have} *)
 
   val on_die_adc : (module Adc_intf.S) option

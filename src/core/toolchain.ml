@@ -331,14 +331,82 @@ let program t ~sof ?cable () =
   check ~what:"Programming failed" ~tool:"quartus_pgm" ~output ~status ()
 ;;
 
-let to_pof t ~sof ~pof ~device =
+(* Currently verified against Quartus 18.1 and a DE10-Lite:
+
+     quartus_cpf -c blinker.sof blinker.pof
+
+   There is deliberately no -d. That option names a configuration device, and MAX 10
+   holds its configuration on the same die as the logic, so there isn't one: passing the
+   part gives "Error (213035): Configuration device 10M50DAF484 is illegal". The legal
+   values are the EPCS and EPCQ serial devices, which is the Cyclone case that [to_jic]
+   handles. *)
+let to_pof t ~sof ~pof =
+  let dir = Filename.dirname sof in
+  let output, status =
+    run t "quartus_cpf" [ "-c"; Filename.basename sof; Filename.basename pof ] ~dir
+  in
+  check ~what:"Conversion to .pof failed" ~tool:"quartus_cpf" ~output ~status ()
+;;
+
+(* -d is the serial configuration device holding the image, -s the FPGA that loads it.
+
+   TODO: currently half verified. Both names are accepted by quartus_cpf 18.1 
+   (-d EPCS64 -s EP4CE115 gets as far as "Configuration device EPCS64 cannot configure
+   device 10M50DAF484"), but the conversion has never been run on a Cyclone .sof, and
+   the spelling -s wants for a device is not certain: "EP4CE115" works, the full
+   ordering code has not been tried. *)
+let to_jic t ~sof ~jic ~device ~configuration_device =
   let dir = Filename.dirname sof in
   let output, status =
     run
       t
       "quartus_cpf"
-      [ "-c"; "-d"; device; Filename.basename sof; Filename.basename pof ]
+      [ "-c"
+      ; "-d"
+      ; configuration_device
+      ; "-s"
+      ; device
+      ; Filename.basename sof
+      ; Filename.basename jic
+      ]
       ~dir
   in
-  check ~what:"Conversion to .pof failed" ~tool:"quartus_cpf" ~output ~status ()
+  check ~what:"Conversion to .jic failed" ~tool:"quartus_cpf" ~output ~status ()
+;;
+
+let flash_operations image =
+  match snd (Filename.split_extension image) with
+  (* A .pof goes into flash on the FPGA's own die, so programming it is the whole job.
+     A .jic is written through a serial flash loader, a small design that has to be
+     configured into the FPGA first, which is what I does. *)
+  | Some "pof" -> Ok "P"
+  | Some "jic" -> Ok "IPV"
+  | _ ->
+    Or_error.error_s
+      [%message
+        "Not a configuration image"
+          ~_:(image : string)
+          ~expected:"a .pof (MAX 10) or a .jic (an EPCS/EPCQ configuration device)"]
+;;
+
+let program_flash t ~image ?cable ?(device_index = 1) () =
+  let dir = Filename.dirname image in
+  let cable = Option.value cable ~default:"1" in
+  match flash_operations image with
+  | Error _ as error -> error
+  | Ok operations ->
+    let output, status =
+      run
+        t
+        "quartus_pgm"
+        [ "-c"
+        ; cable
+        ; "-m"
+        ; "JTAG"
+        ; "-o"
+        ; Printf.sprintf "%s;%s@%d" operations (Filename.basename image) device_index
+        ]
+        ~dir
+    in
+    check ~what:"Flash programming failed" ~tool:"quartus_pgm" ~output ~status ()
 ;;

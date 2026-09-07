@@ -29,7 +29,7 @@ FLAGS := $(if $(QUARTUS_ROOT),-quartus-root $(QUARTUS_ROOT)) \
 
 RUN := cd $(ROOT) && $(DUNE) exec $(TARGET) --
 
-.PHONY: help verilog project compile program clean
+.PHONY: help verilog project compile program flash clean
 
 help:
 	@echo 'make verilog: print the generated Verilog on stdout (the only target that'
@@ -37,6 +37,8 @@ help:
 	@echo 'make project: write Verilog + .qsf/.sdc/.qpf into $(BUILD)'
 	@echo 'make compile: the above, then run a full Quartus compile'
 	@echo 'make program: the above, then configure the board over JTAG'
+	@echo 'make flash:   the above, but into configuration flash, so the board still'
+	@echo '              runs the design after a power cycle'
 	@echo 'make clean:   remove $(BUILD)'
 	@echo
 	@echo 'Variables: QUARTUS_ROOT=DIR   Quartus install to use, if it is somewhere'
@@ -55,6 +57,9 @@ compile:
 
 program:
 	$(RUN) -project $(PROJECT) -emit-project $(BUILD) -program $(FLAGS)
+
+flash:
+	$(RUN) -project $(PROJECT) -emit-project $(BUILD) -flash $(FLAGS)
 
 clean:
 	rm -rf $(BUILD)

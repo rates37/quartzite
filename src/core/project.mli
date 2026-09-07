@@ -27,12 +27,15 @@ module Make (B : Board_intf.S) : sig
   (** Standard [main] for an example design.
 
       With no arguments it writes Verilog to stdout, which has to work on a machine with
-      no Quartus installed. [-emit-project DIR] adds the three project files; [-compile]
-      runs Quartus over the result; [-program] compiles and then programs the board. Also
-      accepts [-o FILE], [-project NAME], [-quartus-version V] and [-quartus-root DIR].
+      no Quartus installed. [-emit-project DIR] adds the three project files. [-compile]
+      runs Quartus over the result. [-program] compiles and then programs the board.
+      [-flash] compiles and writes the design into configuration flash instead, so the
+      board comes up running it after a power cycle. Which image that takes comes from
+      [B.Device.configuration_image]. Also accepts [-o FILE], [-project NAME],
+      [-quartus-version V] and [-quartus-root DIR].
 
       [-quartus-root] is the escape hatch for an install somewhere [Toolchain.find]
-      doesn't look. Given it, nothing else is searched.
+      doesn't look. Given it, nowhere else is searched.
 
       [quartus_version] defaults to whatever toolchain is actually installed rather than
       to a hardcoded string, since declaring a version you haven't got causes its own

@@ -117,6 +117,9 @@ module Dummy_device = struct
   module Pll = Dummy_pll
   module Attribute = Dummy_attribute
 
+  (* DE10-lite doesn't use this, but still testing, so both arms are compiled. *)
+  let configuration_image = `Jic "EPCS64"
+
   (* Packing a feature module up as a first-class module is the fiddly bit, so exercise
      it here rather than only testing the [None] case. *)
   let on_die_adc = Some (module Dummy_adc : Adc_intf.S)

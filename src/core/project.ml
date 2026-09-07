@@ -34,6 +34,7 @@ module Make (B : Board_intf.S) = struct
     let version = ref quartus_version in
     let compile = ref false in
     let program = ref false in
+    let flash = ref false in
     let quartus_root = ref None in
     let usage =
       Printf.sprintf
@@ -49,6 +50,10 @@ module Make (B : Board_intf.S) = struct
         , Stdlib.Arg.Set compile
         , "  Run a full Quartus compile on the emitted project" )
       ; "-program", Stdlib.Arg.Set program, "  Compile, then program the board over JTAG"
+      ; ( "-flash"
+        , Stdlib.Arg.Set flash
+        , "  Compile, then write the design into configuration flash so it survives a \
+           power cycle" )
       ; ( "-o"
         , Stdlib.Arg.String (fun file -> output_file := Some file)
         , "FILE  Write Verilog to FILE instead of stdout" )
@@ -64,7 +69,7 @@ module Make (B : Board_intf.S) = struct
       ]
       (fun argument -> raise_s [%message "Unexpected argument" ~_:(argument : string)])
       usage;
-    let compile = !compile || !program in
+    let compile = !compile || !program || !flash in
     let dir = Option.value !emit_project ~default:"build" in
     let die error =
       Stdio.prerr_endline (Error.to_string_hum error);
@@ -119,15 +124,41 @@ module Make (B : Board_intf.S) = struct
             match Report.assert_no_unexpected_messages report ~allowed with
             | () -> ()
             | exception exn -> die (Error.of_exn exn));
+          let output_file extension =
+            Stdlib.Filename.concat
+              (Stdlib.Filename.concat dir "output_files")
+              (!project ^ extension)
+          in
           if !program
           then (
-            let sof =
-              Stdlib.Filename.concat
-                (Stdlib.Filename.concat dir "output_files")
-                (!project ^ ".sof")
-            in
+            let sof = output_file ".sof" in
             match Toolchain.program toolchain ~sof () with
             | Error error -> die error
-            | Ok () -> Stdio.printf "programmed %s\n%!" sof))
+            | Ok () -> Stdio.printf "programmed %s\n%!" sof);
+          if !flash
+          then (
+            let sof = output_file ".sof" in
+            let image, convert =
+              match B.Device.configuration_image with
+              | `Pof ->
+                let pof = output_file ".pof" in
+                pof, fun () -> Toolchain.to_pof toolchain ~sof ~pof
+              | `Jic configuration_device ->
+                let jic = output_file ".jic" in
+                ( jic
+                , fun () ->
+                    Toolchain.to_jic
+                      toolchain
+                      ~sof
+                      ~jic
+                      ~device:B.device
+                      ~configuration_device )
+            in
+            match
+              Or_error.bind (convert ()) ~f:(fun () ->
+                Toolchain.program_flash toolchain ~image ())
+            with
+            | Error error -> die error
+            | Ok () -> Stdio.printf "flashed %s\n%!" image))
   ;;
 end

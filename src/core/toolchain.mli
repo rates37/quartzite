@@ -92,7 +92,11 @@ val bin : t -> string -> string
     messages so it can check that no new warning appeared. *)
 val compile : t -> dir:string -> project:string -> Report.t Or_error.t
 
-(** Programs [sof] over JTAG. [cable] defaults to the first one jtagconfig reports. *)
+(** Programs [sof] over JTAG. [cable] defaults to the first one jtagconfig reports.
+
+    This configures the FPGA directly, which takes a second or two and lasts until the
+    board loses power. To make a design survive a power cycle, convert it with
+    [to_pof] or [to_jic] and use [program_flash]. *)
 val program : t -> sof:string -> ?cable:string -> unit -> unit Or_error.t
 
 (** What's on the JTAG chain. An empty list means nothing is plugged in. jtagconfig exits
@@ -103,10 +107,53 @@ val program : t -> sof:string -> ?cable:string -> unit -> unit Or_error.t
     single failed attempt doesn't tell you much. *)
 val cables : t -> Cable.t list Or_error.t
 
-(** Converts a .sof to a .pof for [device], which is what you need to program MAX 10
-    configuration flash. [pof] is taken relative to the .sof's directory.
+(** Converts a .sof to a .pof. the image that gets loaded out of configuration
+    flash at power-up. [pof] is taken relative to the .sof's directory.
 
-    TODO: written but never run. Unlike [compile] and [program], which have been exercised
-    against a real board, nothing calls this yet, so the quartus_cpf arguments are only as
-    good as the --help output they came from. *)
-val to_pof : t -> sof:string -> pof:string -> device:string -> unit Or_error.t
+    A MAX 10 needs no configuration device named: the flash is on the same die, and
+    quartus_cpf rejects the part if you try ("Configuration device 10M50DAF484 is
+    illegal"). A Cyclone loads from an external serial device instead, which is
+    [to_jic]. Which of the two a board wants is [Device_intf.S.configuration_image]. *)
+val to_pof : t -> sof:string -> pof:string -> unit Or_error.t
+
+(** Converts a .sof to a .jic, the image a Cyclone loads from an external EPCS or EPCQ
+    serial configuration device. [configuration_device] is that device, e.g. "EPCS64".
+    [device] is the FPGA that hosts the serial flash loader, e.g. "EP4CE115". [jic] is
+    taken relative to the .sof's directory.
+
+    TODO: half verified. quartus_cpf 18.1 accepts both names, but no Cyclone .sof has
+    been tested yet. *)
+val to_jic
+  :  t
+  -> sof:string
+  -> jic:string
+  -> device:string
+  -> configuration_device:string
+  -> unit Or_error.t
+
+(** Programs a configuration image, a .pof or a .jic, into flash, so the the design
+    still runs after a power cycle.
+
+    Slower than [program]: a .pof for a 10M50 takes about 45 seconds against the second
+    or two a .sof takes. Note: flash has a limited number of program/erase cycles, so
+    this must be explicitly requested, as opposed to happening automatically with 
+    [program].
+
+    [cable] defaults to the first one jtagconfig reports and [device_index] to 1, the
+    first device on the JTAG chain. *)
+val program_flash
+  :  t
+  -> image:string
+  -> ?cable:string
+  -> ?device_index:int
+  -> unit
+  -> unit Or_error.t
+
+(** The quartus_pgm operation letters for a configuration image, chosen from its
+    extension: "P" for a .pof, "IPV" for a .jic. Exposed so it can be tested, since
+    checking the rest of [program_flash] needs a board.
+
+    A .jic needs the extra letters because it is programmed indirectly. I configures the
+    FPGA with a serial flash loader first, and V reads the flash back, which is cheap
+    next to writing it and is the evidence that the loader path actually worked. *)
+val flash_operations : string -> string Or_error.t

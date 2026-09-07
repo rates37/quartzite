@@ -116,9 +116,52 @@ let%expect_test "the JTAG chain enumerates, whether or not a board is attached" 
   [%expect {| |}]
 ;;
 
-(* Parsing, unlike enumeration, is worth showing in full: it is pure, so the expectation
-   is stable everywhere, and the interesting cases are ones a board on the desk cannot be
-   made to produce on demand. *)
+let%expect_test "flash operations follow the image type" =
+  let show image =
+    printf !"%s: %{sexp: string Or_error.t}\n" image (Toolchain.flash_operations image)
+  in
+  show "build/output_files/blinker.pof";
+  show "blinker.jic";
+  show "blinker.sof";
+  show "blinker";
+  [%expect
+    {|
+    build/output_files/blinker.pof: (Ok P)
+    blinker.jic: (Ok IPV)
+    blinker.sof: (Error
+     ("Not a configuration image" blinker.sof
+      (expected "a .pof (MAX 10) or a .jic (an EPCS/EPCQ configuration device)")))
+    blinker: (Error
+     ("Not a configuration image" blinker
+      (expected "a .pof (MAX 10) or a .jic (an EPCS/EPCQ configuration device)")))
+    |}]
+;;
+
+let%expect_test "a conversion that cannot work is reported as an error" =
+  (* quartus_cpf reports the actual reason on a line that doesn't start with "Error", so
+     the check that a failed conversion fails rests on the summary line and the exit
+     status. Feeding it something that is not a .sof exercises that. *)
+  match force installed with
+  | Error _ -> ()
+  | Ok toolchain ->
+    (* Under the current directory, not /tmp. A Windows Quartus run from WSL cannot see
+       the Linux side of the filesystem, and a conversion that failed because the tool
+       never found the file would prove nothing about the error path. *)
+    let dir = Core_unix.mkdtemp "quartus_cpf" in
+    let sof = dir ^/ "not_really.sof" in
+    Out_channel.write_all sof ~data:"this is not a bitstream\n";
+    (match Toolchain.to_pof toolchain ~sof ~pof:(dir ^/ "not_really.pof") with
+     | Ok () -> print_s [%message "Converted a file that is not a .sof"]
+     | Error error ->
+       let message = Error.to_string_hum error in
+       if not (String.is_substring message ~substring:"quartus_cpf")
+       then print_s [%message "Error doesn't name the tool" ~_:(error : Error.t)]);
+    (* quartus_cpf leaves a log behind as well as whatever it wrote. *)
+    Array.iter (Stdlib.Sys.readdir dir) ~f:(fun entry -> Stdlib.Sys.remove (dir ^/ entry));
+    Core_unix.rmdir dir;
+    [%expect {| |}]
+;;
+
 let%expect_test "[jtagconfig] output parses" =
   let module Cable = Toolchain.Cable in
   let show what output =
