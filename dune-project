@@ -19,6 +19,9 @@
   "Write a Hardcaml design against a clean, positive-logic interface whose widths come\nfrom the board. quartzite generates the Verilog top level and the Quartus project\nfiles, finds your Quartus install, compiles, and programs the board. Currently targets\nthe Terasic DE10-Lite (MAX 10).")
  (depends
   (ocaml (>= 5.1.0))
+  (base (and (>= v0.17) (< v0.18~)))
+  (core (and (>= v0.17) (< v0.18~)))
+  (stdio (and (>= v0.17) (< v0.18~)))
   (hardcaml (and (>= v0.17.0) (< v0.18~)))
   (ppx_hardcaml (and (>= v0.17.0) (< v0.18~)))
   (ppx_jane (and (>= v0.17) (< v0.18~)))

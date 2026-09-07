@@ -14,6 +14,9 @@ bug-reports: "https://github.com/rates37/quartzite/issues"
 depends: [
   "dune" {>= "3.11"}
   "ocaml" {>= "5.1.0"}
+  "base" {>= "v0.17" & < "v0.18~"}
+  "core" {>= "v0.17" & < "v0.18~"}
+  "stdio" {>= "v0.17" & < "v0.18~"}
   "hardcaml" {>= "v0.17.0" & < "v0.18~"}
   "ppx_hardcaml" {>= "v0.17.0" & < "v0.18~"}
   "ppx_jane" {>= "v0.17" & < "v0.18~"}
