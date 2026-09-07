@@ -22,11 +22,15 @@ open Quartzite
 module Board = Design.Make (Quartzite_de10_lite.De10_lite)
 open Board
 
-(* [tick_hz] is a parameter because the tests simulate this design, and one tick at the
-   1Hz the board runs at is 50 million clock cycles. Cyclesim would take minutes. *)
-let create_at ~tick_hz _scope (i : Signal.t User_application.I.t) =
+(* [clock_spec] is the clock this design is being built for, and it is a parameter so the
+   design can be tested. It defaults to the board's, where one tick of the 1 Hz counter
+   below is 50 million clock cycles and Cyclesim would take minutes. A test builds the
+   same design against a clock of a hundred hertz, so a tick is a hundred cycles, and runs
+   the simulation at that frequency too. Copy this shape for any design with timing in it:
+   nothing else makes wall-clock behaviour testable. *)
+let create ?(clock_spec = Board.primary_clock) _scope (i : Signal.t User_application.I.t) =
   let spec = Reg_spec.create () ~clock:i.clock ~clear:i.clear in
-  let tick = Utilities.strobe_hz ~clock:i.clock ~clear:i.clear ~hz:tick_hz in
+  let tick = Utilities.strobe_hz ~clock_spec ~clock:i.clock ~clear:i.clear ~hz:1.0 in
   let advance = tick &: ~:(i.buttons.:(0)) in
   (* The scanner walks 0 to 9 and back again. [going_up] and [position] each depend on
      the other, so [going_up] gets declared as a wire first  *)
@@ -53,6 +57,3 @@ let create_at ~tick_hz _scope (i : Signal.t User_application.I.t) =
       ]
   }
 ;;
-
-(* The design as it runs on the board. *)
-let create scope input = create_at ~tick_hz:1.0 scope input

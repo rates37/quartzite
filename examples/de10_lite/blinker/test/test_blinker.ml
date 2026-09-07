@@ -11,13 +11,14 @@ open Hardcaml
 open Blinker
 open Board
 
-(* One tick per 50 clock cycles instead of per 50 million, so a test can watch the counter
-   advance without simulating a whole second. *)
-let ticks_per_second = 1_000_000.0
-let cycles_per_tick = 50
+(* The design ticks once a second. Building it for a 100 Hz clock rather than the board's
+   50 MHz makes that 100 cycles instead of 50 million, so a test can watch the counter
+   advance. The simulation is told the same clock, so [Sim.elapse] agrees with it. *)
+let clock_spec = { Board.primary_clock with frequency_hz = 100 }
+let cycles_per_tick = 100
 
 let start () =
-  let sim = Sim.create (create_at ~tick_hz:ticks_per_second) in
+  let sim = Sim.create ~clock:clock_spec (create ~clock_spec) in
   Sim.release_reset sim;
   sim
 ;;
@@ -135,6 +136,28 @@ let%expect_test "HEX1:HEX0 count up, one per tick" =
     02
     03
     10
+    |}]
+;;
+
+let%expect_test "the counter advances once per second of simulated time" =
+  let sim = start () in
+  let show what =
+    let displays = Sim.displays sim in
+    printf
+      "%-8s %s%s\n"
+      what
+      (Option.value_map displays.(1) ~default:"?" ~f:Char.to_string)
+      (Option.value_map displays.(0) ~default:"?" ~f:Char.to_string)
+  in
+  show "start";
+  List.iter [ 1; 2 ] ~f:(fun second ->
+    Sim.elapse sim (Time_ns.Span.of_sec 1.0);
+    show (Printf.sprintf "%ds" second));
+  [%expect
+    {|
+    start    00
+    1s       01
+    2s       02
     |}]
 ;;
 

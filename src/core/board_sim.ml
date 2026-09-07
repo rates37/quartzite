@@ -12,6 +12,9 @@ module Make (B : Board_intf.S) = struct
     ; inputs : Bits.t ref Generator.Top.I.t
     ; outputs : Bits.t ref Generator.Top.O.t
     ; waveform : Waveform.t option
+    ; (* What [elapse] converts a span against. The board's primary clock unless a test
+         asked for another one. *)
+      clock : Clock.t
     }
 
   let waveform t = t.waveform
@@ -36,7 +39,7 @@ module Make (B : Board_intf.S) = struct
      necessarily zero and the inputs cannot just be left at their initial value. *)
   let key_level ~pressed = if B.keys_active_low then not pressed else pressed
 
-  let create ?(waves = false) design =
+  let create ?(waves = false) ?(clock = B.primary_clock) design =
     let scope = Scope.create ~flatten_design:true () in
     let sim = Sim.create (Generator.create design scope) in
     let waveform, sim =
@@ -47,7 +50,12 @@ module Make (B : Board_intf.S) = struct
       else None, sim
     in
     let t =
-      { sim; inputs = Cyclesim.inputs sim; outputs = Cyclesim.outputs sim; waveform }
+      { sim
+      ; inputs = Cyclesim.inputs sim
+      ; outputs = Cyclesim.outputs sim
+      ; waveform
+      ; clock
+      }
     in
     for index = 0 to B.num_keys - 1 do
       set_bit t.inputs.keys ~index ~high:(key_level ~pressed:false)
@@ -65,12 +73,27 @@ module Make (B : Board_intf.S) = struct
 
   let elapse t span =
     (* At 50MHz one second is 50 million cycles. Cyclesim is needlessly slow at that scale,
-       so for runs that long, compile the design with hardcaml_verilator instead. *)
-    cycles t (Clock.cycles_of_span_exn B.primary_clock span)
+       so for runs that long, compile the design with hardcaml_verilator instead. A design
+       written to take its clock as a parameter can be built and simulated at a lower
+       frequency, which is what [~clock] is for. *)
+    cycles t (Clock.cycles_of_span_exn t.clock span)
   ;;
 
   let set_switch t index high = set_bit t.inputs.switches ~index ~high
-  let set_switches t value = t.inputs.switches := Bits.of_int ~width:B.num_switches value
+
+  let set_switches t value =
+    (* note: [Bits.of_int] truncates. *)
+    if value < 0 || value >= 1 lsl B.num_switches
+    then
+      raise_s
+        [%message
+          "Switch value does not fit this board"
+            ~(value : int)
+            ~switches:(B.num_switches : int)
+            ~largest:((1 lsl B.num_switches) - 1 : int)];
+    t.inputs.switches := Bits.of_int ~width:B.num_switches value
+  ;;
+
   let press t index = set_bit t.inputs.keys ~index ~high:(key_level ~pressed:true)
   let release t index = set_bit t.inputs.keys ~index ~high:(key_level ~pressed:false)
 

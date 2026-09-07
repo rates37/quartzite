@@ -136,6 +136,53 @@ let%expect_test "[elapse] converts time to cycles against the board clock" =
   [%expect {| after 1us: leds = 51 |}]
 ;;
 
+let%expect_test "[create ~clock] is what [elapse] counts in" =
+  (* The board's clock is 50 MHz, so a second of simulated time is 50 million cycles and
+     no test can run it in a reasonable duration. A design built for a slower clock is
+     simulated with that clock, and a second becomes a few hundred cycles. *)
+  let counter _scope (i : Signal.t User_application.I.t) =
+    { User_application.empty_output with
+      leds =
+        Utilities.free_running_counter
+          ~clock:i.clock
+          ~clear:i.clear
+          ~enable:Signal.vdd
+          ~width:De10_lite.num_red_leds
+    }
+  in
+  let slow = { Board.primary_clock with frequency_hz = 200 } in
+  let sim = Sim.create ~clock:slow counter in
+  Sim.release_reset sim;
+  Sim.elapse sim (Time_ns.Span.of_sec 1.0);
+  printf
+    "after 1s at %d Hz: leds = %d\n"
+    slow.frequency_hz
+    (Bits.to_int (Sim.Physical.leds sim));
+  [%expect {| after 1s at 200 Hz: leds = 201 |}]
+;;
+
+let%expect_test "[set_switches] refuses a value that does not fit" =
+  let sim = Sim.create switches_to_leds in
+  Sim.release_reset sim;
+  (* The largest value this board can hold, and the first one it cannot. *)
+  List.iter [ 0b1111111111; 0b10000000000; -1 ] ~f:(fun value ->
+    match Sim.set_switches sim value with
+    | () ->
+      printf
+        "%d: accepted, switches now %s\n"
+        value
+        (Bits.to_bstr (Sim.Physical.switches sim))
+    | exception exn -> printf "%d: %s\n" value (Exn.to_string exn));
+  [%expect
+    {|
+    1023: accepted, switches now 1111111111
+    1024: ("Switch value does not fit this board" (value 1024) (switches 10)
+      (largest 1023))
+    -1: ("Switch value does not fit this board" (value -1) (switches 10)
+      (largest 1023))
+    |}]
+;;
+
 let%expect_test "the decimal point survives the round trip" =
   let with_point _scope (i : Signal.t User_application.I.t) =
     let glyph =

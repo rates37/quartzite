@@ -18,8 +18,19 @@ module Make (B : Board_intf.S) : sig
       switches are down. Reset is not run for you; a test that watches what happens
       during reset needs it that way. Call [release_reset] first otherwise.
 
-      [waves] records a waveform, which costs time and memory, so it's off by default. *)
-  val create : ?waves:bool -> Rtl_generator.Make(B).User_application.create_fn -> t
+      [waves] records a waveform, which costs time and memory, so it's off by default.
+
+      [clock] is what [elapse] converts a span against, and defaults to the board's
+      primary clock. Pass a slower one to test a design built against a slower one: at
+      50 MHz a second of simulated time is 50 million cycles, which is more than Cyclesim
+      can do in a test. The frequency the design was elaborated with and the frequency the
+      simulation counts in have to move together, so this is the second half of a design
+      taking its clock as a parameter. *)
+  val create
+    :  ?waves:bool
+    -> ?clock:Clock.t
+    -> Rtl_generator.Make(B).User_application.create_fn
+    -> t
 
   val cycles : t -> int -> unit
 

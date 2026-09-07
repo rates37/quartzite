@@ -1,5 +1,5 @@
 (* utilities.ml *)
-open! Base
+open! Core
 open Hardcaml
 open Signal
 
@@ -22,4 +22,9 @@ let strobe ~clock ~clear ~cycles =
         mux2 (count ==:. cycles - 1) (zero width) (count +:. 1))
     in
     count ==:. cycles - 1)
+;;
+
+let strobe_hz ~clock_spec ~clock ~clear ~hz =
+  let period = Time_ns.Span.of_sec (1.0 /. hz) in
+  strobe ~clock ~clear ~cycles:(Clock.cycles_of_span_exn clock_spec period)
 ;;

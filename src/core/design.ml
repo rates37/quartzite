@@ -35,16 +35,24 @@ module Make (B : Board_intf.S) = struct
   (** Simulates the whole board, pins and everything, etc. *)
   module Sim = Board_sim.Make (B)
 
-  module Utilities = struct
-    include Utilities
+  (** Helpers that take the clock they run against as [clock_spec], so pass
+      [primary_clock] below, or whatever a design was built for. *)
+  module Utilities = Utilities
 
-    (** A one-cycle pulse at [hz], worked out against the board's primary clock. *)
-    let strobe_hz ~clock ~clear ~hz =
-      let period = Time_ns.Span.of_sec (1.0 /. hz) in
-      let cycles = Clock.cycles_of_span_exn B.primary_clock period in
-      strobe ~clock ~clear ~cycles
-    ;;
-  end
+  (** The board's own clocks. A design takes [?clock_spec] and defaults it to
+      [primary_clock], which makes it testable against a slower clock
+
+      {[
+        let create ?(clock_spec = Board.primary_clock) _scope i =
+          let tick = Utilities.strobe_hz ~clock_spec ~clock:i.clock ~clear:i.clear ~hz:1.0 in
+          ...
+      ]}
+
+      Re-exported here so that reads as written, rather than needing the board module by
+      name a second time. *)
+  let clocks = B.clocks
+
+  let primary_clock = B.primary_clock
 
   (** The usual entry point for an example; see [Project.main]. *)
   let main = Project.main
