@@ -35,7 +35,48 @@ type timing =
   }
 [@@deriving sexp_of, equal]
 
+(** One timing path, as the .sta.rpt reports: a register or port at each end, and the
+    slack at one corner. The node names are the ones in the post-fit netlist, so an
+    unnamed Hardcaml signal will show as something like [_74[6]]. *)
+type path =
+  { clock : string
+  ; corner : string (** e.g. "Slow 1200mV 85C". A path is reported once per corner. *)
+  ; kind : [ `Setup | `Hold ]
+  ; from_ : string
+  ; to_ : string
+  ; slack_ns : float
+  }
+[@@deriving sexp_of, equal]
+
+(** What one module in the hierarchy cost from the synthesis report. The numbers include
+    everything below the entity, so the top level's figures are the whole design's. *)
+type entity_usage =
+  { entity : string (** The full hierarchy name, "|de10_lite_top|blinker:blinker". *)
+  ; logic_elements : int
+  ; registers : int
+  ; memory_bits : int
+  }
+[@@deriving sexp_of, equal]
+
+(** One line of the .pin file, which is Quartus' record of what every pin of the package
+    ended up as. Unused, reserved and dedicated pins are in there too. [user_assigned]
+    separates these. *)
+type pin_assignment =
+  { name : string (** "ledr[0]", or "RESERVED_INPUT" for a pin the design does not use. *)
+  ; location : string (** "A8". The .pin file writes no "PIN_" prefix, unlike the .qsf. *)
+  ; direction : string (** "input", "output", "bidir", "power", "gnd", or empty. *)
+  ; io_standard : Io_standard.t option (** Absent for a pin carrying no signal. *)
+  ; io_bank : string option
+    (** A bank is not always a number: MAX 10 has banks 1A and 1B. *)
+  ; user_assigned : bool (** The file's "User Assignment" column. *)
+  }
+[@@deriving sexp_of, equal]
+
 (** Reads the .sta.rpt and .fit.rpt out of a Quartus output_files directory.
+
+    The .map.rpt and the .pin file are read from the same directory when they are there.
+    They are what [usage_by_entity] and [pin_assignments] come from, and both are empty
+    when the directory has only what the timing analyser and the fitter wrote.
 
     Structured messages are written to the project's [db/] directory rather than in
     [output_files/], so they are only read when [db_dir] says where that is. Without it
@@ -44,12 +85,37 @@ type timing =
 val of_output_dir : ?db_dir:string -> ?project:string -> string -> t Or_error.t
 
 (** For testing a parser change against a report you already have. *)
-val of_strings : timing:string -> fitter:string -> t Or_error.t
+val of_strings
+  :  ?map:string
+  -> ?pin:string
+  -> timing:string
+  -> fitter:string
+  -> unit
+  -> t Or_error.t
 
 val resources : t -> resources
 
 (** One entry per clock. Empty if the design has no clocked logic. *)
 val timing : t -> timing list
+
+(** The [count] tightest paths in the report, worst first, across every clock, corner and
+    kind. Defaults to five, because the full list on a real design runs to thousands and
+    the first few are the ones anyone acts on.
+
+    Empty unless the .sta.rpt carried the per-path panels. Quartus writes those only when
+    TIMEQUEST_REPORT_WORST_CASE_TIMING_PATHS is on, which [Constraints.qsf] sets. *)
+val worst_paths : ?count:int -> t -> path list
+
+(** Logic and registers per module from the .map.rpt. One entry per node of the
+    compilation hierarchy in report order, so the top level comes first.
+
+    A design synthesised as a single module has one entry. Wrap a design in
+    [User_application.hierarchical] to see its parts separately. *)
+val usage_by_entity : t -> entity_usage list
+
+(** Every pin of the package as per .pin file, including the unused and reserved ones
+    in file order. *)
+val pin_assignments : t -> pin_assignment list
 
 (** Anything the timing analyser did not check, as "property (setup n, hold n)".
 
@@ -81,8 +147,20 @@ val messages_at_least : t -> Quartus_message.severity -> Quartus_message.t list
     check anything. *)
 val assert_no_unexpected_messages : t -> allowed:int list -> unit
 
-(** Raises if any clock has negative setup or hold slack, naming the clock and which. *)
+(** Raises if any clock has negative setup or hold slack, naming the clock and which. The
+    error carries the failing paths as well when the report has them. *)
 val assert_meets_timing : t -> unit
+
+(** Checks the placement Quartus actually made against the assignments a board asked for:
+    each pin present, at the location it named, with the I/O standard it named, and marked
+    as a user assignment. Raises naming every pin that differs and how.
+
+    Pass the pins whose ports the top level actually has, which for a board with no
+    peripherals is [Pins.all]. A pin's [location] may be written either way round,
+    "PIN_A8" or "A8".
+
+    Raises if no .pin file was read, rather than passing on an empty comparison. *)
+val assert_pins_honoured : t -> Pin.t list -> unit
 
 (** Raises if the design used more of anything than [budget] allows. A field of zero in
     [budget] means "don't care" rather than "must be zero". *)

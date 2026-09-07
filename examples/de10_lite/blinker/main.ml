@@ -18,7 +18,8 @@ let allowed_message_codes =
   ; 18236 (* NUM_PARALLEL_PROCESSORS is not set in the .qsf. *)
   ; 21074 (* The header for 15610. *)
   ; 169177 (* AN 447, the 3.3 V interface note every DE10-Lite design emits. *)
-  ; 292013 (* LogicLock is a licensed feature and development done with Quartus Prime Lite. *)
+  ; 292013
+    (* LogicLock is a licensed feature and development done with Quartus Prime Lite. *)
   ]
 ;;
 

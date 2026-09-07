@@ -20,9 +20,40 @@ type timing =
   }
 [@@deriving sexp_of, equal]
 
+type path =
+  { clock : string
+  ; corner : string
+  ; kind : [ `Setup | `Hold ]
+  ; from_ : string
+  ; to_ : string
+  ; slack_ns : float
+  }
+[@@deriving sexp_of, equal]
+
+type entity_usage =
+  { entity : string
+  ; logic_elements : int
+  ; registers : int
+  ; memory_bits : int
+  }
+[@@deriving sexp_of, equal]
+
+type pin_assignment =
+  { name : string
+  ; location : string
+  ; direction : string
+  ; io_standard : Io_standard.t option
+  ; io_bank : string option
+  ; user_assigned : bool
+  }
+[@@deriving sexp_of, equal]
+
 type t =
   { resources : resources
   ; timing : timing list
+  ; paths : path list
+  ; usage_by_entity : entity_usage list
+  ; pin_assignments : pin_assignment list
   ; unconstrained_paths : string list
   ; critical_warnings : string list
   ; (* Kept so [to_string_hum] can show which corner a slack came from. The [timing]
@@ -31,11 +62,21 @@ type t =
   ; messages : Quartus_message.t list
   }
 
+(* A large design has thousands of paths in the report and it's unlikely to read
+   past the first few. *)
+let default_path_count = 5
 let resources t = t.resources
 let timing t = t.timing
+let usage_by_entity t = t.usage_by_entity
+let pin_assignments t = t.pin_assignments
 let unconstrained_paths t = t.unconstrained_paths
 let critical_warnings t = t.critical_warnings
 let messages t = t.messages
+
+let worst_paths ?(count = default_path_count) t =
+  List.sort t.paths ~compare:(fun a b -> Float.compare a.slack_ns b.slack_ns)
+  |> fun paths -> List.take paths count
+;;
 
 let messages_at_least t severity =
   List.filter t.messages ~f:(fun message ->
@@ -256,6 +297,117 @@ let parse_timing tables =
   timing, corners
 ;;
 
+(* Path detail is reported one table per corner, per clock, per kind, titled
+   "Slow 1200mV 85C Model Setup: 'clk50'". Quartus writes these only when
+   TIMEQUEST_REPORT_WORST_CASE_TIMING_PATHS is on, which the generated .qsf
+   must set. *)
+let path_table_title title =
+  let title = String.strip title in
+  List.find_map
+    [ `Setup, " Model Setup: "; `Hold, " Model Hold: " ]
+    ~f:(fun (kind, marker) ->
+      match String.substr_index title ~pattern:marker with
+      | None -> None
+      | Some index ->
+        let corner = String.prefix title index in
+        let clock =
+          String.drop_prefix title (index + String.length marker)
+          |> String.strip
+          |> String.strip ~drop:(Char.equal '\'')
+        in
+        Some (corner, kind, clock))
+;;
+
+let parse_paths tables =
+  List.concat_map tables ~f:(fun (table : Table.t) ->
+    match path_table_title table.title with
+    | None -> []
+    | Some (corner, kind, clock) ->
+      List.filter_map table.rows ~f:(fun row ->
+        match
+          ( column table.headers row ~name:"Slack"
+          , column table.headers row ~name:"From Node"
+          , column table.headers row ~name:"To Node" )
+        with
+        | Some slack, Some from_, Some to_ ->
+          leading_float slack
+          |> Option.map ~f:(fun slack_ns -> { clock; corner; kind; from_; to_; slack_ns })
+        | _ -> None))
+;;
+
+let parse_usage_by_entity tables =
+  match
+    Table.find tables ~title:"Analysis & Synthesis Resource Utilization by Entity"
+  with
+  | None -> []
+  | Some table ->
+    List.filter_map table.rows ~f:(fun row ->
+      let get names =
+        List.find_map names ~f:(fun name -> column table.headers row ~name)
+        |> Option.bind ~f:leading_int
+        |> Option.value ~default:0
+      in
+      let entity =
+        match column table.headers row ~name:"Full Hierarchy Name" with
+        | Some name when not (String.is_empty (String.strip name)) ->
+          Some (String.strip name)
+        | _ ->
+          (* The node column is indented to show depth and ends in a bar. A family whose
+             report has no full-hierarchy column leaves this as the only name. *)
+          column table.headers row ~name:"Compilation Hierarchy Node"
+          |> Option.map ~f:(fun node ->
+            String.strip node |> String.strip ~drop:(Char.equal '|'))
+      in
+      Option.map entity ~f:(fun entity ->
+        { entity
+        ; (* Families disagree on what to call the basic logic unit, as they do in the
+             fitter summary. *)
+          logic_elements =
+            get [ "Combinational ALUTs"; "Logic Cells"; "Combinational Functions" ]
+        ; registers = get [ "Dedicated Logic Registers"; "LC Registers"; "Registers" ]
+        ; memory_bits = get [ "Memory Bits"; "M9K Bits" ]
+        }))
+;;
+
+(* The .pin file is fixed columns separated by colons under a single header line, so
+   it gets its own parser. *)
+let parse_pin_file text =
+  let lines = String.split_lines text in
+  let fields line = String.split line ~on:':' |> List.map ~f:String.strip in
+  match
+    List.findi lines ~f:(fun _ line ->
+      String.is_prefix (String.strip line) ~prefix:"Pin Name/Usage")
+  with
+  | None -> []
+  | Some (header_index, header) ->
+    let headers = fields header in
+    let width = List.length headers in
+    let get row ~name =
+      match column headers row ~name with
+      | None -> None
+      | Some value -> if String.is_empty value then None else Some value
+    in
+    List.drop lines (header_index + 1)
+    |> List.filter_map ~f:(fun line ->
+      let row = fields line in
+      if List.length row <> width
+      then None
+      else
+        get row ~name:"Pin Name/Usage"
+        |> Option.map ~f:(fun name ->
+          { name
+          ; location = Option.value (get row ~name:"Location") ~default:""
+          ; direction = Option.value (get row ~name:"Dir.") ~default:""
+          ; io_standard =
+              get row ~name:"I/O Standard" |> Option.map ~f:Io_standard.of_qsf_string
+          ; io_bank = get row ~name:"I/O Bank"
+          ; user_assigned =
+              (match get row ~name:"User Assignment" with
+               | Some value -> String.Caseless.equal value "Y"
+               | None -> false)
+          }))
+;;
+
 let parse_unconstrained tables =
   match Table.find tables ~title:"Unconstrained Paths Summary" with
   | None -> []
@@ -277,13 +429,18 @@ let parse_critical_warnings text =
   |> List.dedup_and_sort ~compare:String.compare
 ;;
 
-let of_strings ~timing:timing_text ~fitter =
+let of_strings ?map ?pin ~timing:timing_text ~fitter () =
   let open Or_error.Let_syntax in
   let timing_tables = Table.parse timing_text in
   let%map resources = parse_resources (Table.parse fitter) in
   let timing, slacks_by_corner = parse_timing timing_tables in
   { resources
   ; timing
+  ; paths = parse_paths timing_tables
+  ; usage_by_entity =
+      Option.value_map map ~default:[] ~f:(fun map ->
+        parse_usage_by_entity (Table.parse map))
+  ; pin_assignments = Option.value_map pin ~default:[] ~f:parse_pin_file
   ; unconstrained_paths = parse_unconstrained timing_tables
   ; critical_warnings =
       parse_critical_warnings timing_text @ parse_critical_warnings fitter
@@ -319,8 +476,18 @@ let of_output_dir ?db_dir ?project dir =
   let open Or_error.Let_syntax in
   let%bind timing = find_report dir ~suffix:".sta.rpt" in
   let%bind fitter = find_report dir ~suffix:".fit.rpt" in
+  (* The synthesis report and the pin-out file are not required. A directory holding only
+     what the timing analyser and the fitter wrote still parses. *)
+  let optional suffix =
+    find_report dir ~suffix |> Or_error.ok |> Option.map ~f:In_channel.read_all
+  in
   let%bind t =
-    of_strings ~timing:(In_channel.read_all timing) ~fitter:(In_channel.read_all fitter)
+    of_strings
+      ?map:(optional ".map.rpt")
+      ?pin:(optional ".pin")
+      ~timing:(In_channel.read_all timing)
+      ~fitter:(In_channel.read_all fitter)
+      ()
   in
   match db_dir with
   | None -> return t
@@ -339,14 +506,29 @@ let assert_meets_timing t =
           Option.some_if (Float.is_negative slack) (timing.clock, kind, slack)))
   in
   if not (List.is_empty failures)
-  then
+  then (
+    let field name sexp = Sexp.List [ Sexp.Atom name; sexp ] in
+    let violating =
+      List.filter t.paths ~f:(fun path -> Float.is_negative path.slack_ns)
+      |> List.sort ~compare:(fun a b -> Float.compare a.slack_ns b.slack_ns)
+      |> fun paths -> List.take paths default_path_count
+    in
     raise_s
-      [%message
-        "Design does not meet timing"
-          ~_:(failures : (string * string * float) list)
-          ~worst_corner_per_clock:
-            (t.slacks_by_corner
-             : (string * (string * float option * float option) list) list)]
+      (Sexp.List
+         ([ Sexp.Atom "Design does not meet timing"
+          ; [%sexp (failures : (string * string * float) list)]
+          ]
+          (* The paths are only there if the report carried the per-path panels, so the
+             field is left out rather than shown empty. *)
+          @ (match violating with
+             | [] -> []
+             | paths -> [ field "worst_paths" [%sexp (paths : path list)] ])
+          @ [ field
+                "worst_corner_per_clock"
+                [%sexp
+                  (t.slacks_by_corner
+                   : (string * (string * float option * float option) list) list)]
+            ])))
 ;;
 
 let assert_no_unexpected_messages t ~allowed =
@@ -371,7 +553,7 @@ let assert_no_unexpected_messages t ~allowed =
              add the code to [~allowed] with a comment saying why it is acceptable"]
 ;;
 
-let assert_fits_within t budget =
+let assert_fits_within t (budget : resources) =
   let over =
     [ "logic elements", t.resources.logic_elements, budget.logic_elements
     ; "registers", t.resources.registers, budget.registers
@@ -388,6 +570,77 @@ let assert_fits_within t budget =
   then
     raise_s
       [%message "Design does not fit within budget" ~_:(over : (string * int * int) list)]
+;;
+
+(* The .qsf spells a location like "PIN_A8" and the .pin file spells the same pin as "A8". *)
+let normalise_location location =
+  let location = String.strip location |> String.uppercase in
+  Option.value (String.chop_prefix location ~prefix:"PIN_") ~default:location
+;;
+
+type pin_problem =
+  | Not_assigned
+  | Placed_elsewhere of
+      { asked : string
+      ; placed : string
+      }
+  | Wrong_io_standard of
+      { asked : Io_standard.t
+      ; placed : Io_standard.t option
+      }
+[@@deriving sexp_of]
+
+let assert_pins_honoured t pins =
+  if List.is_empty t.pin_assignments
+  then
+    raise_s
+      [%message
+        "No pin-out file was read, so nothing about the placement can be checked"
+          ~hint:
+            "point [of_output_dir] at an output directory containing <project>.pin, or \
+             pass ~pin to [of_strings]"];
+  let placed =
+    List.filter_map t.pin_assignments ~f:(fun assignment ->
+      Option.some_if
+        assignment.user_assigned
+        (String.lowercase assignment.name, assignment))
+    |> String.Map.of_alist_reduce ~f:(fun _ later -> later)
+  in
+  let problems =
+    List.filter_map pins ~f:(fun (pin : Pin.t) ->
+      let name = Pin.name pin in
+      let problem =
+        match Map.find placed (String.lowercase name) with
+        | None -> Some Not_assigned
+        | Some assignment ->
+          let asked = normalise_location pin.location in
+          let placed = normalise_location assignment.location in
+          if not (String.equal asked placed)
+          then Some (Placed_elsewhere { asked; placed })
+          else if
+            not
+              (Option.value_map
+                 assignment.io_standard
+                 ~default:false
+                 ~f:(Io_standard.equal pin.io_standard))
+          then
+            Some
+              (Wrong_io_standard
+                 { asked = pin.io_standard; placed = assignment.io_standard })
+          else None
+      in
+      Option.map problem ~f:(fun problem -> name, problem))
+  in
+  if not (List.is_empty problems)
+  then
+    raise_s
+      [%message
+        "Quartus did not honour every pin assignment"
+          ~_:(problems : (string * pin_problem) list)
+          ~hint:
+            "a pin reported as [Not_assigned] names a port that is not in the generated \
+             Verilog, either because the design does not drive it or because the name \
+             differs"]
 ;;
 
 let to_string_hum t =
@@ -415,6 +668,32 @@ let to_string_hum t =
       List.iter clocks ~f:(fun (clock, setup, hold) ->
         let show = Option.value_map ~default:"-" ~f:(Printf.sprintf "%.3f") in
         line "    %-22s %-8s setup %-8s hold %s\n" corner clock (show setup) (show hold))));
+  (match worst_paths t with
+   | [] -> ()
+   | paths ->
+     line "worst paths\n";
+     List.iter paths ~f:(fun path ->
+       line
+         "  %-5s %-8s %8.3f ns  %s -> %s  (%s)\n"
+         (match path.kind with
+          | `Setup -> "setup"
+          | `Hold -> "hold")
+         path.clock
+         path.slack_ns
+         path.from_
+         path.to_
+         path.corner));
+  (match t.usage_by_entity with
+   | [] -> ()
+   | entities ->
+     line "area by entity\n";
+     List.iter entities ~f:(fun entity ->
+       line
+         "  %-40s %5d logic, %5d registers, %6d memory bits\n"
+         entity.entity
+         entity.logic_elements
+         entity.registers
+         entity.memory_bits));
   if not (List.is_empty t.unconstrained_paths)
   then (
     line "unconstrained\n";

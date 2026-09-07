@@ -5,6 +5,7 @@
   (deps
    (glob_files reference/*.qsf)
    (glob_files reference/*.rpt)
+   (glob_files reference/*.pin)
    (glob_files reference/*.qmsg)))
  (libraries
   base

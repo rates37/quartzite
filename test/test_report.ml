@@ -9,8 +9,11 @@ open Quartzite
 let blinker =
   lazy
     (Report.of_strings
+       ~map:(In_channel.read_all "reference/blinker.map.rpt")
+       ~pin:(In_channel.read_all "reference/blinker.pin")
        ~timing:(In_channel.read_all "reference/blinker.sta.rpt")
        ~fitter:(In_channel.read_all "reference/blinker.fit.rpt")
+       ()
      |> ok_exn)
 ;;
 
@@ -50,6 +53,15 @@ let%expect_test "the whole thing, readably" =
         Fast 1200mV 0C         clk50    setup 18.080   hold 0.152
         Slow 1200mV 0C         clk50    setup 15.761   hold 0.312
         Slow 1200mV 85C        clk50    setup 15.418   hold 0.347
+    worst paths
+      hold  clk50       0.152 ns  _144 -> _144  (Fast 1200mV 0C)
+      hold  clk50       0.152 ns  _137[3] -> _137[3]  (Fast 1200mV 0C)
+      hold  clk50       0.152 ns  _137[1] -> _137[1]  (Fast 1200mV 0C)
+      hold  clk50       0.153 ns  _137[0] -> _137[0]  (Fast 1200mV 0C)
+      hold  clk50       0.157 ns  _67[0] -> _67[0]  (Fast 1200mV 0C)
+    area by entity
+      |de10_lite_top                             112 logic,    47 registers,      0 memory bits
+      |de10_lite_top|blinker:blinker             101 logic,    39 registers,      0 memory bits
     |}]
 ;;
 
@@ -70,14 +82,16 @@ let%expect_test "[assert_meets_timing] on a design that does" =
 ;;
 
 let%expect_test "[assert_meets_timing] raises on negative slack" =
-  (* Negative control. Flip the sign of one slack in the sample and the assertion has to
-     notice; otherwise the test above proves nothing. *)
+  (* Negative control. Flip the sign of one slack in the sample and check the assertion
+     notices. The same slack appears in the fast corner's hold summary and in its path
+     panel, so one replacement flips both and the error carries the paths as well as
+     the number. *)
   let timing =
     In_channel.read_all "reference/blinker.sta.rpt"
-    |> String.substr_replace_all ~pattern:"; clk50 ; 0.152 ;" ~with_:"; clk50 ; -0.152 ;"
+    |> String.substr_replace_all ~pattern:"; 0.152 ;" ~with_:"; -0.152 ;"
   in
   let report =
-    Report.of_strings ~timing ~fitter:(In_channel.read_all "reference/blinker.fit.rpt")
+    Report.of_strings ~timing ~fitter:(In_channel.read_all "reference/blinker.fit.rpt") ()
     |> ok_exn
   in
   printf "worst hold is now %.3f ns\n" (List.hd_exn (Report.timing report)).hold_slack_ns;
@@ -88,6 +102,13 @@ let%expect_test "[assert_meets_timing] raises on negative slack" =
     {|
     worst hold is now -0.152 ns
     ("Design does not meet timing" ((clk50 hold -0.152))
+     (worst_paths
+      (((clock clk50) (corner "Fast 1200mV 0C") (kind Hold) (from_ _144)
+        (to_ _144) (slack_ns -0.152))
+       ((clock clk50) (corner "Fast 1200mV 0C") (kind Hold) (from_ _137[3])
+        (to_ _137[3]) (slack_ns -0.152))
+       ((clock clk50) (corner "Fast 1200mV 0C") (kind Hold) (from_ _137[1])
+        (to_ _137[1]) (slack_ns -0.152))))
      (worst_corner_per_clock
       (("Fast 1200mV 0C" ((clk50 (18.08) (-0.152))))
        ("Slow 1200mV 0C" ((clk50 (15.761) (0.312))))
@@ -97,8 +118,8 @@ let%expect_test "[assert_meets_timing] raises on negative slack" =
 
 let%expect_test "[assert_fits_within]" =
   let report = force blinker in
-  let budget =
-    { Report.logic_elements = 200
+  let budget : Report.resources =
+    { logic_elements = 200
     ; registers = 100
     ; memory_bits = 0
     ; multipliers = 0
@@ -171,4 +192,118 @@ let%expect_test "messages_at_least is inclusive of the severity it is given" =
   in
   printf "info %d, warning %d, error %d\n" (count Info) (count Warning) (count Error);
   [%expect {| info 230, warning 31, error 0 |}]
+;;
+
+let%expect_test "worst paths" =
+  List.iter
+    (Report.worst_paths ~count:3 (force blinker))
+    ~f:(fun path -> print_s [%sexp (path : Report.path)]);
+  [%expect
+    {|
+    ((clock clk50) (corner "Fast 1200mV 0C") (kind Hold) (from_ _144) (to_ _144)
+     (slack_ns 0.152))
+    ((clock clk50) (corner "Fast 1200mV 0C") (kind Hold) (from_ _137[3])
+     (to_ _137[3]) (slack_ns 0.152))
+    ((clock clk50) (corner "Fast 1200mV 0C") (kind Hold) (from_ _137[1])
+     (to_ _137[1]) (slack_ns 0.152))
+    |}]
+;;
+
+let%expect_test "area by entity" =
+  List.iter
+    (Report.usage_by_entity (force blinker))
+    ~f:(fun entity -> print_s [%sexp (entity : Report.entity_usage)]);
+  [%expect
+    {|
+    ((entity |de10_lite_top) (logic_elements 112) (registers 47) (memory_bits 0))
+    ((entity |de10_lite_top|blinker:blinker) (logic_elements 101) (registers 39)
+     (memory_bits 0))
+    |}]
+;;
+
+let%expect_test "the pin-out file" =
+  let assignments = Report.pin_assignments (force blinker) in
+  printf
+    "%d rows, %d of them user assignments\n"
+    (List.length assignments)
+    (List.count assignments ~f:(fun assignment -> assignment.user_assigned));
+  List.filter assignments ~f:(fun assignment ->
+    List.mem
+      [ "ledr[0]"; "key[1]"; "RESERVED_INPUT"; "~ALTERA_TDO~" ]
+      assignment.name
+      ~equal:String.equal)
+  |> List.iter ~f:(fun assignment -> print_s [%sexp (assignment : Report.pin_assignment)]);
+  [%expect
+    {|
+    77 rows, 73 of them user assignments
+    ((name key[1]) (location A7) (direction input)
+     (io_standard (Schmitt_trigger_3v3)) (io_bank (7)) (user_assigned true))
+    ((name ledr[0]) (location A8) (direction output) (io_standard (Lvttl_3v3))
+     (io_bank (7)) (user_assigned true))
+    ((name RESERVED_INPUT) (location A2) (direction "") (io_standard ())
+     (io_bank (8)) (user_assigned false))
+    ((name ~ALTERA_TDO~) (location M5) (direction output)
+     (io_standard (Lvttl_3v3)) (io_bank (1B)) (user_assigned false))
+    |}]
+;;
+
+let%expect_test "[assert_pins_honoured] against the board's own table" =
+  Report.assert_pins_honoured (force blinker) Quartzite_de10_lite.De10_lite.Pins.all;
+  print_endline "every pin went where the board asked";
+  (* The .pin file writes "A8" where the board writes "PIN_A8", so the same pin has to
+     match whichever way round its location is spelled. *)
+  Report.assert_pins_honoured
+    (force blinker)
+    [ Pin.scalar ~port:"clock_50" ~io_standard:Lvttl_3v3 "P11" ];
+  print_endline "and matches a location written without the PIN_ prefix";
+  [%expect
+    {|
+    every pin went where the board asked
+    and matches a location written without the PIN_ prefix
+    |}]
+;;
+
+let%expect_test "[assert_pins_honoured] names every pin Quartus placed differently" =
+  (* Negative control, one break of each kind: 
+      * a location the fitter did not use
+      * an I/O standard it did not use
+      * a port that is not in the design at all. *)
+  let broken =
+    Pin.scalar ~port:"clock_50" ~io_standard:Lvttl_3v3 "PIN_B8"
+    :: Pin.scalar ~port:"dram_cke" ~io_standard:Lvttl_3v3 "PIN_L14"
+    :: Pin.bus ~port:"ledr" ~io_standard:Volts_2v5 [ "PIN_A8" ]
+  in
+  (match Report.assert_pins_honoured (force blinker) broken with
+   | () -> print_endline "did not raise"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    ("Quartus did not honour every pin assignment"
+     ((clock_50 (Placed_elsewhere (asked B8) (placed P11)))
+      (dram_cke Not_assigned)
+      (ledr[0] (Wrong_io_standard (asked Volts_2v5) (placed (Lvttl_3v3)))))
+     (hint
+      "a pin reported as [Not_assigned] names a port that is not in the generated Verilog, either because the design does not drive it or because the name differs"))
+    |}]
+;;
+
+let%expect_test "[assert_pins_honoured] with no .pin file says so" =
+  let no_pin_file =
+    Report.of_strings
+      ~timing:(In_channel.read_all "reference/blinker.sta.rpt")
+      ~fitter:(In_channel.read_all "reference/blinker.fit.rpt")
+      ()
+    |> ok_exn
+  in
+  (match
+     Report.assert_pins_honoured no_pin_file Quartzite_de10_lite.De10_lite.Pins.all
+   with
+   | () -> print_endline "unexpectedly passed on an empty comparison"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    ("No pin-out file was read, so nothing about the placement can be checked"
+     (hint
+      "point [of_output_dir] at an output directory containing <project>.pin, or pass ~pin to [of_strings]"))
+    |}]
 ;;

@@ -31,6 +31,13 @@ module Make (B : Board_intf.S) = struct
         ; global "STRATIX_DEVICE_IO_STANDARD" (quoted "3.3-V LVTTL")
         ; global "RESERVE_ALL_UNUSED_PINS_WEAK_PULLUP" (quoted "AS INPUT TRI-STATED")
         ; ""
+          (* Without these the .sta.rpt has one slack number per clock but nothing about
+             where it came from. With them the timing analyser writes a panel per clock
+             and corner listing the tightest paths, which is what [Report.worst_paths]
+             reads. *)
+        ; global "TIMEQUEST_REPORT_WORST_CASE_TIMING_PATHS" "ON"
+        ; global "TIMEQUEST_REPORT_NUM_WORST_CASE_TIMING_PATHS" "20"
+        ; ""
         ; global "VERILOG_FILE" (top ^ ".v")
         ; global "SDC_FILE" (project ^ ".sdc")
         ; ""

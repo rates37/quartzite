@@ -74,6 +74,7 @@ examples/**/build/
 # the generator
 !test/reference/*.qsf
 !test/reference/*.rpt
+!test/reference/*.pin
 !test/golden/*.qsf
 !test/golden/*.sdc
 !test/golden/*.qpf

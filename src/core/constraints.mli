@@ -23,7 +23,12 @@ module Make (_ : Board_intf.S) : sig
 
       We do also emit a global STRATIX_DEVICE_IO_STANDARD, but that's only a backstop for
       pins the design never mentions. [Test_constraints] checks that the number of
-      IO_STANDARD lines matches the number of location assignments. *)
+      IO_STANDARD lines matches the number of location assignments.
+
+      The file also turns on TIMEQUEST_REPORT_WORST_CASE_TIMING_PATHS, so that the timing
+      analyser records the tightest paths per clock and corner instead of only their
+      slack. [Report.worst_paths] reads them, and without the assignment there is nothing
+      to read. *)
   val qsf : project:string -> top:string -> string
 
   (** Timing constraints, built from the board's [clocks], [asynchronous_inputs] and
