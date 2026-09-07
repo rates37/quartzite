@@ -21,15 +21,18 @@ type resources =
   }
 [@@deriving sexp_of, equal]
 
+(** What the analyser said about a clock. Every figure is an option. [None] means
+    the report carried no such summary. A missing slack indicates the timing of the
+    design was never analysed, and [assert_meets_timing] will treat it as a failure. *)
 type timing =
   { clock : string
-  ; fmax_mhz : float
-  ; restricted_fmax_mhz : float
+  ; fmax_mhz : float option
+  ; restricted_fmax_mhz : float option
     (** Fmax with device limits applied. This is the honest number: plain [fmax_mhz] can
           claim a speed the part isn't rated for. *)
-  ; setup_slack_ns : float
+  ; setup_slack_ns : float option
     (** The worst across every corner in the report, not just the slow one. *)
-  ; hold_slack_ns : float
+  ; hold_slack_ns : float option
     (** Likewise. Hold violations usually show up at the fast corner, so checking the
           slow model alone would miss them. *)
   }
@@ -147,9 +150,19 @@ val messages_at_least : t -> Quartus_message.severity -> Quartus_message.t list
     check anything. *)
 val assert_no_unexpected_messages : t -> allowed:int list -> unit
 
-(** Raises if any clock has negative setup or hold slack, naming the clock and which. The
-    error carries the failing paths as well when the report has them. *)
+(** Raises if the design does not meet timing, or if the report is in no position to say
+    that it does. Three separate failures, with a message each:
+
+    - the report names no clocks at all, so nothing was analysed
+    - a clock has no setup or hold summary, so that check was never made
+    - a slack is negative, naming the clock and which check. The error carries the failing
+      paths as well when the report has them *)
 val assert_meets_timing : t -> unit
+
+(** Raises if [unconstrained_paths] is non-empty, listing them.
+
+    Deliberately separate from [assert_meets_timing]. *)
+val assert_fully_constrained : t -> unit
 
 (** Checks the placement Quartus actually made against the assignments a board asked for:
     each pin present, at the location it named, with the I/O standard it named, and marked

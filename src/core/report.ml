@@ -13,10 +13,10 @@ type resources =
 
 type timing =
   { clock : string
-  ; fmax_mhz : float
-  ; restricted_fmax_mhz : float
-  ; setup_slack_ns : float
-  ; hold_slack_ns : float
+  ; fmax_mhz : float option
+  ; restricted_fmax_mhz : float option
+  ; setup_slack_ns : float option
+  ; hold_slack_ns : float option
   }
 [@@deriving sexp_of, equal]
 
@@ -60,6 +60,9 @@ type t =
        records above only carry the worst. *)
     slacks_by_corner : (string * (string * float option * float option) list) list
   ; messages : Quartus_message.t list
+  ; (* Where the report came from, so an assertion about something the report does not
+       contain can say which files were checked. *)
+    sources : string list
   }
 
 (* A large design has thousands of paths in the report and it's unlikely to read
@@ -274,11 +277,10 @@ let parse_timing tables =
         |> Option.first_some (List.hd for_clock)
       in
       { clock
-      ; fmax_mhz = Option.value_map chosen ~default:Float.nan ~f:(fun (_, _, f, _) -> f)
-      ; restricted_fmax_mhz =
-          Option.value_map chosen ~default:Float.nan ~f:(fun (_, _, _, r) -> r)
-      ; setup_slack_ns = Option.value (worst setup clock) ~default:Float.nan
-      ; hold_slack_ns = Option.value (worst hold clock) ~default:Float.nan
+      ; fmax_mhz = Option.map chosen ~f:(fun (_, _, f, _) -> f)
+      ; restricted_fmax_mhz = Option.map chosen ~f:(fun (_, _, _, r) -> r)
+      ; setup_slack_ns = worst setup clock
+      ; hold_slack_ns = worst hold clock
       })
   in
   let corners =
@@ -448,6 +450,7 @@ let of_strings ?map ?pin ~timing:timing_text ~fitter () =
   ; slacks_by_corner
   ; (* Messages come from the .qmsg files, which [of_strings] has not been given. *)
     messages = []
+  ; sources = [ "the strings passed to [of_strings]" ]
   }
 ;;
 
@@ -489,6 +492,7 @@ let of_output_dir ?db_dir ?project dir =
       ~fitter:(In_channel.read_all fitter)
       ()
   in
+  let t = { t with sources = [ timing; fitter ] } in
   match db_dir with
   | None -> return t
   | Some db_dir ->
@@ -496,14 +500,43 @@ let of_output_dir ?db_dir ?project dir =
     { t with messages }
 ;;
 
+(* An analysis that produced nothing passes every check made of its results, which is the
+   failure this module exists to catch. *)
 let assert_meets_timing t =
+  if List.is_empty t.timing
+  then
+    raise_s
+      [%message
+        "The timing report has no clocks in it, so nothing was analysed"
+          ~read:(t.sources : string list)
+          ~hint:
+            "check that the .sdc constrains a clock the design actually has, and that \
+             the timing analyser ran to completion"];
+  let slacks timing = [ "setup", timing.setup_slack_ns; "hold", timing.hold_slack_ns ] in
+  let missing =
+    List.concat_map t.timing ~f:(fun timing ->
+      slacks timing
+      |> List.filter_map ~f:(fun (kind, slack) ->
+        Option.some_if (Option.is_none slack) (timing.clock, kind)))
+  in
+  if not (List.is_empty missing)
+  then
+    raise_s
+      [%message
+        "The timing report has a clock with no slack summary, so that check was never \
+         made"
+          ~(missing : (string * string) list)
+          ~read:(t.sources : string list)
+          ~hint:
+            "the analyser reports a clock without a summary when it found no path to \
+             analyse for that check"];
   let failures =
     List.concat_map t.timing ~f:(fun timing ->
-      List.filter_map
-        [ "setup", timing.setup_slack_ns; "hold", timing.hold_slack_ns ]
-        ~f:(fun (kind, slack) ->
-          (* NaN means the report had no such summary, which is not a violation. *)
-          Option.some_if (Float.is_negative slack) (timing.clock, kind, slack)))
+      slacks timing
+      |> List.filter_map ~f:(fun (kind, slack) ->
+        match slack with
+        | Some slack when Float.is_negative slack -> Some (timing.clock, kind, slack)
+        | _ -> None))
   in
   if not (List.is_empty failures)
   then (
@@ -529,6 +562,19 @@ let assert_meets_timing t =
                   (t.slacks_by_corner
                    : (string * (string * float option * float option) list) list)]
             ])))
+;;
+
+let assert_fully_constrained t =
+  if not (List.is_empty t.unconstrained_paths)
+  then
+    raise_s
+      [%message
+        "The timing analyser left part of the design unconstrained"
+          ~_:(t.unconstrained_paths : string list)
+          ~read:(t.sources : string list)
+          ~hint:
+            "an unconstrained path is not analysed at all, so timing closure says \
+             nothing about it; constrain it in the .sdc or false-path it deliberately"]
 ;;
 
 let assert_no_unexpected_messages t ~allowed =
@@ -653,20 +699,23 @@ let to_string_hum t =
   line "  multipliers    %d\n" t.resources.multipliers;
   line "  pins           %d\n" t.resources.pins;
   line "  plls           %d\n" t.resources.plls;
+  let show ~decimals =
+    Option.value_map ~default:"-" ~f:(Printf.sprintf "%.*f" decimals)
+  in
   if not (List.is_empty t.timing)
   then (
     line "timing\n";
     List.iter t.timing ~f:(fun timing ->
       line
-        "  %-10s fmax %.2f MHz (restricted %.2f), worst setup %.3f ns, worst hold %.3f ns\n"
+        "  %-10s fmax %s MHz (restricted %s), worst setup %s ns, worst hold %s ns\n"
         timing.clock
-        timing.fmax_mhz
-        timing.restricted_fmax_mhz
-        timing.setup_slack_ns
-        timing.hold_slack_ns);
+        (show ~decimals:2 timing.fmax_mhz)
+        (show ~decimals:2 timing.restricted_fmax_mhz)
+        (show ~decimals:3 timing.setup_slack_ns)
+        (show ~decimals:3 timing.hold_slack_ns));
     List.iter t.slacks_by_corner ~f:(fun (corner, clocks) ->
       List.iter clocks ~f:(fun (clock, setup, hold) ->
-        let show = Option.value_map ~default:"-" ~f:(Printf.sprintf "%.3f") in
+        let show = show ~decimals:3 in
         line "    %-22s %-8s setup %-8s hold %s\n" corner clock (show setup) (show hold))));
   (match worst_paths t with
    | [] -> ()

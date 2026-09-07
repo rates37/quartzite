@@ -32,8 +32,8 @@ let%expect_test "timing, worst case across corners" =
     ~f:(fun timing -> print_s [%sexp (timing : Report.timing)]);
   [%expect
     {|
-    ((clock clk50) (fmax_mhz 218.25) (restricted_fmax_mhz 218.25)
-     (setup_slack_ns 15.418) (hold_slack_ns 0.152))
+    ((clock clk50) (fmax_mhz (218.25)) (restricted_fmax_mhz (218.25))
+     (setup_slack_ns (15.418)) (hold_slack_ns (0.152)))
     |}]
 ;;
 
@@ -94,13 +94,16 @@ let%expect_test "[assert_meets_timing] raises on negative slack" =
     Report.of_strings ~timing ~fitter:(In_channel.read_all "reference/blinker.fit.rpt") ()
     |> ok_exn
   in
-  printf "worst hold is now %.3f ns\n" (List.hd_exn (Report.timing report)).hold_slack_ns;
+  print_s
+    [%message
+      "worst hold, ns"
+        ~_:((List.hd_exn (Report.timing report)).hold_slack_ns : float option)];
   (match Report.assert_meets_timing report with
    | () -> print_endline "did not raise"
    | exception exn -> print_s [%sexp (exn : exn)]);
   [%expect
     {|
-    worst hold is now -0.152 ns
+    ("worst hold, ns" (-0.152))
     ("Design does not meet timing" ((clk50 hold -0.152))
      (worst_paths
       (((clock clk50) (corner "Fast 1200mV 0C") (kind Hold) (from_ _144)
@@ -113,6 +116,111 @@ let%expect_test "[assert_meets_timing] raises on negative slack" =
       (("Fast 1200mV 0C" ((clk50 (18.08) (-0.152))))
        ("Slow 1200mV 0C" ((clk50 (15.761) (0.312))))
        ("Slow 1200mV 85C" ((clk50 (15.418) (0.347)))))))
+    |}]
+;;
+
+(* A compile where the analyser produced nothing: the fitter ran and placed the design, and
+   the .sta.rpt has no Fmax, setup or hold summary in it at all. Every assertion made of
+   an empty result passes, which is why this is a committed fixture rather than a string
+   built in the test. *)
+let unanalysed =
+  lazy
+    (Report.of_strings
+       ~timing:(In_channel.read_all "reference/unanalysed.sta.rpt")
+       ~fitter:(In_channel.read_all "reference/blinker.fit.rpt")
+       ()
+     |> ok_exn)
+;;
+
+let%expect_test "a report with no timing tables still parses, and reports no timing" =
+  let report = force unanalysed in
+  print_s [%sexp (Report.resources report : Report.resources)];
+  print_s [%sexp (Report.timing report : Report.timing list)];
+  [%expect
+    {|
+    ((logic_elements 113) (registers 47) (memory_bits 0) (multipliers 0)
+     (pins 73) (plls 0))
+    ()
+    |}]
+;;
+
+let%expect_test "[assert_meets_timing] raises on a report with no timing at all" =
+  (match Report.assert_meets_timing (force unanalysed) with
+   | () -> print_endline "did not raise"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    ("The timing report has no clocks in it, so nothing was analysed"
+     (read ("the strings passed to [of_strings]"))
+     (hint
+      "check that the .sdc constrains a clock the design actually has, and that the timing analyser ran to completion"))
+    |}]
+;;
+
+let%expect_test "[assert_meets_timing] raises on a clock with no slack summary" =
+  (* An Fmax summary but nothing else in output. The analyser found the clock, so it
+     appears in [timing], but neither check was made of it. *)
+  let timing =
+    {|
++--------------------------------------------------+
+; Slow 1200mV 85C Model Fmax Summary               ;
++------------+-----------------+------------+------+
+; Fmax       ; Restricted Fmax ; Clock Name ; Note ;
++------------+-----------------+------------+------+
+; 218.25 MHz ; 218.25 MHz      ; clk50      ;      ;
++------------+-----------------+------------+------+
+|}
+  in
+  let report =
+    Report.of_strings ~timing ~fitter:(In_channel.read_all "reference/blinker.fit.rpt") ()
+    |> ok_exn
+  in
+  print_s [%sexp (Report.timing report : Report.timing list)];
+  (* A missing figure prints as a dash. *)
+  print_string (Report.to_string_hum report);
+  (match Report.assert_meets_timing report with
+   | () -> print_endline "did not raise"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    (((clock clk50) (fmax_mhz (218.25)) (restricted_fmax_mhz (218.25))
+      (setup_slack_ns ()) (hold_slack_ns ())))
+    resources
+      logic elements 113
+      registers      47
+      memory bits    0
+      multipliers    0
+      pins           73
+      plls           0
+    timing
+      clk50      fmax 218.25 MHz (restricted 218.25), worst setup - ns, worst hold - ns
+    ("The timing report has a clock with no slack summary, so that check was never made"
+     (missing ((clk50 setup) (clk50 hold)))
+     (read ("the strings passed to [of_strings]"))
+     (hint
+      "the analyser reports a clock without a summary when it found no path to analyse for that check"))
+    |}]
+;;
+
+let%expect_test "[assert_fully_constrained]" =
+  (* The blinker constrains everything it has, so it passes. *)
+  Report.assert_fully_constrained (force blinker);
+  print_endline "fully constrained";
+  (match Report.assert_fully_constrained (force unanalysed) with
+   | () -> print_endline "did not raise"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    fully constrained
+    ("The timing analyser left part of the design unconstrained"
+     ("Unconstrained Clocks (setup 1, hold 1)"
+      "Unconstrained Input Ports (setup 12, hold 12)"
+      "Unconstrained Input Port Paths (setup 47, hold 47)"
+      "Unconstrained Output Ports (setup 61, hold 61)"
+      "Unconstrained Output Port Paths (setup 61, hold 61)")
+     (read ("the strings passed to [of_strings]"))
+     (hint
+      "an unconstrained path is not analysed at all, so timing closure says nothing about it; constrain it in the .sdc or false-path it deliberately"))
     |}]
 ;;
 

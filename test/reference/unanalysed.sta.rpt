@@ -1,0 +1,45 @@
+# A timing report from a run where the analyser produced nothing: no clock was
+# constrained, so there is no Fmax, Setup or Hold summary to read and every path in the
+# design went unanalysed. Quartus still writes the report, and it still parses.
+#
+# Unlike the blinker fixtures beside it, this file is written by hand to the shape of a
+# real report rather than trimmed from one: producing it needs a compile with a .sdc that
+# constrains nothing. What the test depends on is only that no table here has a title
+# ending "Model Fmax Summary", "Model Setup Summary" or "Model Hold Summary", which is
+# what the parser reads timing out of.
+#
+# This is the report a .sdc naming a port the fitter optimised away leaves behind, and the
+# reason [assert_meets_timing] fails on a report with no timing rather than passing it.
+
++----------------------------------------------------------------------------+
+; Timing Analyzer Summary                                                     ;
++---------------------+------------------------------------------------------+
+; Quartus Prime Version ; Version 18.1.0 Build 625 09/12/2018 SJ Lite Edition ;
+; Revision Name         ; blinker                                             ;
+; Device                ; 10M50DAF484C7G                                      ;
+; Timing Models         ; Final                                               ;
++---------------------+------------------------------------------------------+
+
+
++-------------------------------------------------+
+; Clocks                                          ;
++------------+------+--------+-------+------------+
+; Clock Name ; Type ; Period ; Waveform ; Targets ;
++------------+------+--------+-------+------------+
++------------+------+--------+-------+------------+
+No clocks were found in the design. The Timing Analyzer reports no Fmax, setup or hold
+summary when there is nothing to report them for.
+
+
++------------------------------------------------+
+; Unconstrained Paths Summary                    ;
++---------------------------------+-------+------+
+; Property                        ; Setup ; Hold ;
++---------------------------------+-------+------+
+; Illegal Clocks                  ; 0     ; 0    ;
+; Unconstrained Clocks            ; 1     ; 1    ;
+; Unconstrained Input Ports       ; 12    ; 12   ;
+; Unconstrained Input Port Paths  ; 47    ; 47   ;
+; Unconstrained Output Ports      ; 61    ; 61   ;
+; Unconstrained Output Port Paths ; 61    ; 61   ;
++---------------------------------+-------+------+
