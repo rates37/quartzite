@@ -28,12 +28,19 @@ type t =
   ; (* Kept so [to_string_hum] can show which corner a slack came from. The [timing]
        records above only carry the worst. *)
     slacks_by_corner : (string * (string * float option * float option) list) list
+  ; messages : Quartus_message.t list
   }
 
 let resources t = t.resources
 let timing t = t.timing
 let unconstrained_paths t = t.unconstrained_paths
 let critical_warnings t = t.critical_warnings
+let messages t = t.messages
+
+let messages_at_least t severity =
+  List.filter t.messages ~f:(fun message ->
+    Quartus_message.compare_severity message.severity severity >= 0)
+;;
 
 (* Every Quartus report is made of tables that look like
 
@@ -282,6 +289,8 @@ let of_strings ~timing:timing_text ~fitter =
       parse_critical_warnings timing_text @ parse_critical_warnings fitter
       |> List.dedup_and_sort ~compare:String.compare
   ; slacks_by_corner
+  ; (* Messages come from the .qmsg files, which [of_strings] has not been given. *)
+    messages = []
   }
 ;;
 
@@ -306,11 +315,18 @@ let find_report dir ~suffix =
              ~hint:"has the project been compiled?"])
 ;;
 
-let of_output_dir dir =
+let of_output_dir ?db_dir ?project dir =
   let open Or_error.Let_syntax in
   let%bind timing = find_report dir ~suffix:".sta.rpt" in
   let%bind fitter = find_report dir ~suffix:".fit.rpt" in
-  of_strings ~timing:(In_channel.read_all timing) ~fitter:(In_channel.read_all fitter)
+  let%bind t =
+    of_strings ~timing:(In_channel.read_all timing) ~fitter:(In_channel.read_all fitter)
+  in
+  match db_dir with
+  | None -> return t
+  | Some db_dir ->
+    let%map messages = Quartus_message.of_db_dir ?project db_dir in
+    { t with messages }
 ;;
 
 let assert_meets_timing t =
@@ -331,6 +347,28 @@ let assert_meets_timing t =
           ~worst_corner_per_clock:
             (t.slacks_by_corner
              : (string * (string * float option * float option) list) list)]
+;;
+
+let assert_no_unexpected_messages t ~allowed =
+  let allowed = Int.Set.of_list allowed in
+  let unexpected =
+    messages_at_least t Warning
+    |> List.filter ~f:(fun (message : Quartus_message.t) ->
+      not (Set.mem allowed message.code))
+  in
+  if not (List.is_empty unexpected)
+  then
+    raise_s
+      [%message
+        "Quartus produced warnings that are not in the allowlist"
+          ~_:(unexpected : Quartus_message.t list)
+          ~codes:
+            (List.map unexpected ~f:(fun message -> message.code)
+             |> List.dedup_and_sort ~compare:Int.compare
+             : int list)
+          ~hint:
+            "look each code up in Intel's message list, then either fix the design or \
+             add the code to [~allowed] with a comment saying why it is acceptable"]
 ;;
 
 let assert_fits_within t budget =
@@ -385,5 +423,11 @@ let to_string_hum t =
   then (
     line "critical warnings\n";
     List.iter t.critical_warnings ~f:(fun warning -> line "  %s\n" warning));
+  let warnings = messages_at_least t Warning in
+  if not (List.is_empty warnings)
+  then (
+    line "messages\n";
+    List.iter warnings ~f:(fun message ->
+      line "  %s\n" (Quartus_message.to_string_hum message)));
   Buffer.contents buffer
 ;;

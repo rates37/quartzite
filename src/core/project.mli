@@ -36,9 +36,14 @@ module Make (B : Board_intf.S) : sig
 
       [quartus_version] defaults to whatever toolchain is actually installed rather than
       to a hardcoded string, since declaring a version you haven't got causes its own
-      problems. *)
+      problems.
+
+      [allowed_message_codes] turns a compile's warnings into build failures: any
+          message of warning severity or worse whose code is not listed exits non-zero,
+          naming what was not allowed. *)
   val main
     :  ?quartus_version:string
+    -> ?allowed_message_codes:int list
     -> Rtl_generator.Make(B).User_application.create_fn
     -> unit
 end

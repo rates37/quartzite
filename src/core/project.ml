@@ -27,7 +27,7 @@ module Make (B : Board_intf.S) = struct
     Constraints.write_all ~dir ~project ~top:top_name ~quartus_version
   ;;
 
-  let main ?quartus_version create =
+  let main ?quartus_version ?allowed_message_codes create =
     let emit_project = ref None in
     let output_file = ref None in
     let project = ref default_project_name in
@@ -115,6 +115,10 @@ module Make (B : Board_intf.S) = struct
         | Error error -> die error
         | Ok report ->
           Stdio.printf "compiled\n%s%!" (Report.to_string_hum report);
+          Option.iter allowed_message_codes ~f:(fun allowed ->
+            match Report.assert_no_unexpected_messages report ~allowed with
+            | () -> ()
+            | exception exn -> die (Error.of_exn exn));
           if !program
           then (
             let sof =

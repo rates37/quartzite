@@ -235,8 +235,23 @@ let diagnostics output =
     || String.is_prefix line ~prefix:"Critical Warning")
 ;;
 
-let check ~what ~tool ~output ~status =
-  let diagnostics = diagnostics output in
+(* The structured messages Quartus wrote for the stages that ran. A compile
+   that died before writing any .qmsg falls back to scanning stdout. *)
+let structured_diagnostics ~dir ~project =
+  match Quartus_message.of_db_dir ~project (dir ^/ "db") with
+  | Error _ -> []
+  | Ok messages ->
+    List.filter messages ~f:(fun message ->
+      Quartus_message.compare_severity message.severity Critical_warning >= 0)
+    |> List.map ~f:Quartus_message.to_string_hum
+;;
+
+let check ?(structured = []) ~what ~tool ~output ~status () =
+  let diagnostics =
+    match structured with
+    | [] -> diagnostics output
+    | structured -> structured
+  in
   let failed_outright =
     match status with
     | Ok () -> false
@@ -258,12 +273,20 @@ let check ~what ~tool ~output ~status =
 
 let compile t ~dir ~project =
   let output, status = run t "quartus_sh" [ "--flow"; "compile"; project ] ~dir in
-  match check ~what:"Quartus compilation failed" ~tool:"quartus_sh" ~output ~status with
+  match
+    check
+      ~structured:(structured_diagnostics ~dir ~project)
+      ~what:"Quartus compilation failed"
+      ~tool:"quartus_sh"
+      ~output
+      ~status
+      ()
+  with
   | Error _ as error -> error
   | Ok () ->
     (* The point of returning the report rather than unit: a compile that "worked" still
-       has to be checked for timing and resources. *)
-    Report.of_output_dir (dir ^/ "output_files")
+       has to be checked for timing, resources and warnings nobody has looked at. *)
+    Report.of_output_dir ~db_dir:(dir ^/ "db") ~project (dir ^/ "output_files")
 ;;
 
 let chain_unreadable output =
@@ -284,7 +307,7 @@ let cables t =
       pause ();
       go (attempts_left - 1))
     else (
-      match check ~what:"jtagconfig failed" ~tool:"jtagconfig" ~output ~status with
+      match check ~what:"jtagconfig failed" ~tool:"jtagconfig" ~output ~status () with
       | Ok () -> Ok (Cable.parse output)
       | Error _ as error when attempts_left <= 0 -> error
       | Error _ ->
@@ -305,7 +328,7 @@ let program t ~sof ?cable () =
       [ "-c"; cable; "-m"; "JTAG"; "-o"; Printf.sprintf "P;%s@1" (Filename.basename sof) ]
       ~dir
   in
-  check ~what:"Programming failed" ~tool:"quartus_pgm" ~output ~status
+  check ~what:"Programming failed" ~tool:"quartus_pgm" ~output ~status ()
 ;;
 
 let to_pof t ~sof ~pof ~device =
@@ -317,5 +340,5 @@ let to_pof t ~sof ~pof ~device =
       [ "-c"; "-d"; device; Filename.basename sof; Filename.basename pof ]
       ~dir
   in
-  check ~what:"Conversion to .pof failed" ~tool:"quartus_cpf" ~output ~status
+  check ~what:"Conversion to .pof failed" ~tool:"quartus_cpf" ~output ~status ()
 ;;

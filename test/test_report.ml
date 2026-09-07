@@ -125,3 +125,50 @@ let%expect_test "a directory with no reports in it" =
    | Error error -> print_s [%sexp (error : Error.t)]);
   [%expect {| unexpectedly found a report |}]
 ;;
+
+let with_messages =
+  lazy (Report.of_output_dir ~db_dir:"reference" ~project:"blinker" "reference" |> ok_exn)
+;;
+
+let%expect_test "the allowlist accepts exactly the codes it is given" =
+  let allowed =
+    [ 13024 (* Output pins stuck at VCC or GND: the unused HEX segments. *)
+    ; 13410 (* The individual stuck pins under it. *)
+    ; 15610 (* clock2_50 and clock_adc_10 drive nothing in this design. *)
+    ; 15714 (* Incomplete I/O assignments, from the pins Quartus adds itself. *)
+    ; 18236 (* NUM_PARALLEL_PROCESSORS unset. *)
+    ; 21074 (* The two input pins behind 15610. *)
+    ; 169177 (* AN 447: the 3.3 V interface note every DE10-Lite design emits. *)
+    ; 292013 (* LogicLock needs a subscription licence. *)
+    ]
+  in
+  Report.assert_no_unexpected_messages (force with_messages) ~allowed;
+  print_endline "no unexpected messages";
+  (* Drop one code from the list, and that warning has to be named. *)
+  (match
+     Report.assert_no_unexpected_messages
+       (force with_messages)
+       ~allowed:(List.filter allowed ~f:(fun code -> code <> 169177))
+   with
+   | () -> print_endline "unexpectedly passed"
+   | exception exn ->
+     let message = Exn.to_string exn in
+     printf
+       "names the code: %b\nnames the text: %b\n"
+       (String.is_substring message ~substring:"169177")
+       (String.is_substring message ~substring:"AN 447"));
+  [%expect
+    {|
+    no unexpected messages
+    names the code: true
+    names the text: true
+    |}]
+;;
+
+let%expect_test "messages_at_least is inclusive of the severity it is given" =
+  let count severity =
+    List.length (Report.messages_at_least (force with_messages) severity)
+  in
+  printf "info %d, warning %d, error %d\n" (count Info) (count Warning) (count Error);
+  [%expect {| info 230, warning 31, error 0 |}]
+;;

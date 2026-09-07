@@ -82,11 +82,14 @@ val bin : t -> string -> string
 (** Runs a full compile of [project] in [dir], and reads back what Quartus said about it.
 
     Quartus tends to print the actual reason for a failure a couple of hundred lines above
-    its summary, so we scan the output for lines starting with "Error" or "Critical
-    Warning" and put those in the returned error.
+    its summary. A failed compile's error therefore carries the critical warnings and
+    errors from the structured [db/*.qmsg] files, falling back to a scan of the output for
+    lines starting with "Error" or "Critical Warning" when a stage died before writing
+    any.
 
-    A compile that finishes still isn't necessarily a compile that worked: the returned
-    [Report.t] carries the timing and resource numbers so a build can check them. *)
+    A compile that finishes still isn't necessarily a compile that worked. The returned
+    [Report.t] carries the timing and resource numbers so a build can check them, and the
+    messages so it can check that no new warning appeared. *)
 val compile : t -> dir:string -> project:string -> Report.t Or_error.t
 
 (** Programs [sof] over JTAG. [cable] defaults to the first one jtagconfig reports. *)
