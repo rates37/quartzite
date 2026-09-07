@@ -213,7 +213,37 @@ let find ?hint () =
              ~hint:"set QUARTUS_ROOTDIR, or pass -quartus-root DIR"])
 ;;
 
-let run t tool args ~dir =
+(* A Windows install run from WSL, as opposed to a Linux one. *)
+let is_windows_install t = String.is_prefix t.root ~prefix:"/mnt/"
+
+let check_build_directory t ~dir =
+  if not (is_windows_install t)
+  then Ok ()
+  else (
+    let resolved =
+      match Filename_unix.realpath dir with
+      | path -> path
+      (* The directory does not exist, or cannot be read. Whatever runs next reports that
+         better than a guess here would. *)
+      | exception _ -> dir
+    in
+    if String.is_prefix resolved ~prefix:"/mnt/"
+    then Ok ()
+    else
+      Or_error.error_s
+        [%message
+          "A Windows Quartus install cannot build in a directory Windows cannot see"
+            ~quartus:(t.root : string)
+            ~(dir : string)
+            ~(resolved : string)
+            ~hint:
+              "put the project under /mnt/c/... . From the Linux side of WSL the fitter \
+               fails on a path it cannot open, several hundred lines into its log"])
+;;
+
+(* [on_output] is called with each line as it is read, which keeps a compile from
+   being a silent long pause. *)
+let run ?on_output t tool args ~dir =
   let command =
     List.map (bin t tool :: args) ~f:Filename.quote |> String.concat ~sep:" "
   in
@@ -221,10 +251,30 @@ let run t tool args ~dir =
     Core_unix.open_process_in
       (Printf.sprintf "cd %s && %s 2>&1" (Filename.quote dir) command)
   in
-  let output = In_channel.input_all channel in
+  let output =
+    match on_output with
+    | None -> In_channel.input_all channel
+    | Some on_output ->
+      let lines = Buffer.create 4096 in
+      let rec read () =
+        match In_channel.input_line channel with
+        | None -> ()
+        | Some line ->
+          Buffer.add_string lines line;
+          Buffer.add_char lines '\n';
+          on_output line;
+          read ()
+      in
+      read ();
+      Buffer.contents lines
+  in
   let status = Core_unix.close_process_in channel in
   output, status
 ;;
+
+(* Quartus writes progress to stdout, so a long-running tool goes to stderr here. That
+   keeps it clear of anything the program prints for its own output. *)
+let echo line = Out_channel.fprintf Out_channel.stderr "%s\n%!" line
 
 (* Quartus prints the reason for a failure a long way above its summary, and can exit
    non-zero with nothing obviously wrong near the end of the log. *)
@@ -271,8 +321,12 @@ let check ?(structured = []) ~what ~tool ~output ~status () =
           ~(diagnostics : string list)]
 ;;
 
-let compile t ~dir ~project =
-  let output, status = run t "quartus_sh" [ "--flow"; "compile"; project ] ~dir in
+let compile ?(on_output = echo) t ~dir ~project =
+  let open Or_error.Let_syntax in
+  let%bind () = check_build_directory t ~dir in
+  let output, status =
+    run ~on_output t "quartus_sh" [ "--flow"; "compile"; project ] ~dir
+  in
   match
     check
       ~structured:(structured_diagnostics ~dir ~project)
@@ -319,7 +373,9 @@ let cables t =
 ;;
 
 let program t ~sof ?cable ?(device_index = 1) () =
+  let open Or_error.Let_syntax in
   let dir = Filename.dirname sof in
+  let%bind () = check_build_directory t ~dir in
   let cable = Option.value cable ~default:"1" in
   let output, status =
     run
@@ -358,7 +414,9 @@ let program t ~sof ?cable ?(device_index = 1) () =
    values are the EPCS and EPCQ serial devices, which is the Cyclone case that [to_jic]
    handles. *)
 let to_pof t ~sof ~pof =
+  let open Or_error.Let_syntax in
   let dir = Filename.dirname sof in
+  let%bind () = check_build_directory t ~dir in
   let output, status =
     run t "quartus_cpf" [ "-c"; Filename.basename sof; Filename.basename pof ] ~dir
   in
@@ -373,7 +431,9 @@ let to_pof t ~sof ~pof =
    the spelling -s wants for a device is not certain: "EP4CE115" works, the full
    ordering code has not been tried. *)
 let to_jic t ~sof ~jic ~device ~configuration_device =
+  let open Or_error.Let_syntax in
   let dir = Filename.dirname sof in
+  let%bind () = check_build_directory t ~dir in
   let output, status =
     run
       t
@@ -406,14 +466,17 @@ let flash_operations image =
           ~expected:"a .pof (MAX 10) or a .jic (an EPCS/EPCQ configuration device)"]
 ;;
 
-let program_flash t ~image ?cable ?(device_index = 1) () =
+let program_flash ?(on_output = echo) t ~image ?cable ?(device_index = 1) () =
+  let open Or_error.Let_syntax in
   let dir = Filename.dirname image in
+  let%bind () = check_build_directory t ~dir in
   let cable = Option.value cable ~default:"1" in
   match flash_operations image with
   | Error _ as error -> error
   | Ok operations ->
     let output, status =
       run
+        ~on_output
         t
         "quartus_pgm"
         [ "-c"

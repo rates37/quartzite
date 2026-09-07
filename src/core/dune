@@ -1,6 +1,13 @@
 (library
  (public_name quartzite)
  (name quartzite)
- (libraries base core core_unix stdio hardcaml hardcaml_waveterm.cyclesim)
+ (libraries
+  base
+  core
+  core_unix
+  core_unix.filename_unix
+  stdio
+  hardcaml
+  hardcaml_waveterm.cyclesim)
  (preprocess
   (pps ppx_hardcaml ppx_jane)))

@@ -79,7 +79,12 @@ val version : t -> string
     exec error further down. *)
 val bin : t -> string -> string
 
-(** Runs a full compile of [project] in [dir], and reads back what Quartus said about it.
+(** Runs a full compile of [project] in [dir], and reads back what Quartus reported on it.
+
+    A compile takes minutes, so [on_output] is called with each line as Quartus writes it
+    rather than at the end. It defaults to echoing to stderr, which is what makes a slow
+    compile distinguishable from a hung one. Pass your own to send it somewhere else, and
+    [~on_output:ignore] for silence.
 
     Quartus tends to print the actual reason for a failure a couple of hundred lines above
     its summary. A failed compile's error therefore carries the critical warnings and
@@ -90,7 +95,25 @@ val bin : t -> string -> string
     A compile that finishes still isn't necessarily a compile that worked. The returned
     [Report.t] carries the timing and resource numbers so a build can check them, and the
     messages so it can check that no new warning appeared. *)
-val compile : t -> dir:string -> project:string -> Report.t Or_error.t
+val compile
+  :  ?on_output:(string -> unit)
+  -> t
+  -> dir:string
+  -> project:string
+  -> Report.t Or_error.t
+
+(** Checks that a Windows Quartus install can open files in [dir], resolving symlinks
+    first. Every function below that hands Quartus a directory calls this before running
+    anything.
+
+    A Windows install cannot build on the Linux side of WSL. The working directory a
+    Windows executable inherits there is a \\wsl$\... path, and the failure surfaces as a
+    Quartus error about a path a few hundred lines into the fitter log. A Linux install
+    has no such restriction, so this passes for one.
+
+    Exposed so a CLI can check before doing minutes of work, and so it can be tested
+    without a compile. *)
+val check_build_directory : t -> dir:string -> unit Or_error.t
 
 (** Programs [sof] over JTAG. [cable] defaults to the first one jtagconfig reports.
 
@@ -154,9 +177,10 @@ val to_jic
     [program].
 
     [cable] defaults to the first one jtagconfig reports and [device_index] to 1, the
-    first device on the JTAG chain. *)
+    first device on the JTAG chain. [on_output] works as it does for [compile]. *)
 val program_flash
-  :  t
+  :  ?on_output:(string -> unit)
+  -> t
   -> image:string
   -> ?cable:string
   -> ?device_index:int

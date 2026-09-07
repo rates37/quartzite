@@ -116,6 +116,46 @@ let%expect_test "the JTAG chain enumerates, whether or not a board is attached" 
   [%expect {| |}]
 ;;
 
+let%expect_test "a Windows install refuses a Linux-side build directory" =
+  (match force installed with
+   | Error _ -> ()
+   | Ok toolchain ->
+     let windows_install = String.is_prefix (Toolchain.root toolchain) ~prefix:"/mnt/" in
+     (* A Linux install doesn't have this restriction. *)
+     if windows_install
+     then (
+       (* /tmp is on the Linux side of WSL, where a Windows executable cannot open files. *)
+       let linux_side = Core_unix.mkdtemp "/tmp/quartzite_visibility" in
+       (match Toolchain.check_build_directory toolchain ~dir:linux_side with
+        | Ok () ->
+          print_s [%message "Accepted a directory Windows cannot see" ~linux_side]
+        | Error error ->
+          let message = Error.to_string_hum error in
+          if not (String.is_substring message ~substring:"/mnt/c")
+          then
+            print_s
+              [%message
+                "Error does not say where to move the project" ~_:(error : Error.t)]);
+       Core_unix.rmdir linux_side;
+       (* A symlink from a Windows-visible path to a Linux-side one has to be resolved,
+          or it slips past the check. *)
+       let linux_side = Core_unix.mkdtemp "/tmp/quartzite_visibility" in
+       let link = Core_unix.mkdtemp "quartzite_link" in
+       Core_unix.rmdir link;
+       Core_unix.symlink ~target:linux_side ~link_name:link;
+       (match Toolchain.check_build_directory toolchain ~dir:link with
+        | Ok () -> print_s [%message "A symlink got past the check" ~link ~linux_side]
+        | Error _ -> ());
+       Core_unix.unlink link;
+       Core_unix.rmdir linux_side;
+       (* The directory this test runs in is under /mnt/, so it has to pass. *)
+       match Toolchain.check_build_directory toolchain ~dir:"." with
+       | Ok () -> ()
+       | Error error ->
+         print_s [%message "Refused a directory Windows can see" ~_:(error : Error.t)]));
+  [%expect {| |}]
+;;
+
 let%expect_test "flash operations follow the image type" =
   let show image =
     printf !"%s: %{sexp: string Or_error.t}\n" image (Toolchain.flash_operations image)
