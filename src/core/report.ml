@@ -454,29 +454,49 @@ let of_strings ?map ?pin ~timing:timing_text ~fitter () =
   }
 ;;
 
-let find_report dir ~suffix =
+let find_report ?project dir ~suffix =
   match Stdlib.Sys.readdir dir with
   | exception exn ->
     Or_error.error_s
       [%message "Cannot read the output directory" ~dir ~_:(Exn.to_string exn : string)]
   | entries ->
-    (match
-       Array.to_list entries
-       |> List.filter ~f:(fun entry -> String.is_suffix entry ~suffix)
-       |> List.sort ~compare:String.compare
-     with
-     | file :: _ -> Ok (Stdlib.Filename.concat dir file)
-     | [] ->
-       Or_error.error_s
-         [%message
-           "No such report in the output directory"
-             ~dir
-             ~looked_for:(suffix : string)
-             ~hint:"has the project been compiled?"])
+    let found =
+      Array.to_list entries
+      |> List.filter ~f:(fun entry -> String.is_suffix entry ~suffix)
+      |> List.sort ~compare:String.compare
+    in
+    let missing ~looked_for =
+      Or_error.error_s
+        [%message
+          "No such report in the output directory"
+            ~dir
+            ~(looked_for : string)
+            ~(found : string list)
+            ~hint:"has the project been compiled?"]
+    in
+    (match project with
+     | Some project ->
+       let wanted = project ^ suffix in
+       if List.mem found wanted ~equal:String.equal
+       then Ok (Stdlib.Filename.concat dir wanted)
+       else missing ~looked_for:wanted
+     | None ->
+       (match found with
+        | [ file ] -> Ok (Stdlib.Filename.concat dir file)
+        | [] -> missing ~looked_for:("*" ^ suffix)
+        | several ->
+          Or_error.error_s
+            [%message
+              "More than one project has written this report to the output directory"
+                ~dir
+                ~looked_for:("*" ^ suffix : string)
+                ~found:(several : string list)
+                ~hint:"pass [~project] to say which one to read"]))
 ;;
 
 let of_output_dir ?db_dir ?project dir =
   let open Or_error.Let_syntax in
+  let find_report = find_report ?project in
   let%bind timing = find_report dir ~suffix:".sta.rpt" in
   let%bind fitter = find_report dir ~suffix:".fit.rpt" in
   (* The synthesis report and the pin-out file are not required. A directory holding only

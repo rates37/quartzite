@@ -248,11 +248,44 @@ let%expect_test "[assert_fits_within]" =
     |}]
 ;;
 
-let%expect_test "a directory with no reports in it" =
+(* The fixture directory holds two projects' timing reports. *)
+
+let%expect_test "a directory holding two projects' reports errors rather than picking one"
+  =
   (match Report.of_output_dir "reference" with
-   | Ok _ -> print_endline "unexpectedly found a report"
+   | Ok _ -> print_endline "unexpectedly read one of them"
    | Error error -> print_s [%sexp (error : Error.t)]);
-  [%expect {| unexpectedly found a report |}]
+  [%expect
+    {|
+    ("More than one project has written this report to the output directory"
+     (dir reference) (looked_for *.sta.rpt)
+     (found (blinker.sta.rpt unanalysed.sta.rpt))
+     (hint "pass [~project] to say which one to read"))
+    |}]
+;;
+
+let%expect_test "[~project] reads that project's reports" =
+  (match Report.of_output_dir ~project:"blinker" "reference" with
+   | Ok report -> print_s [%sexp (Report.resources report : Report.resources)]
+   | Error error -> print_s [%sexp (error : Error.t)]);
+  [%expect
+    {|
+    ((logic_elements 113) (registers 47) (memory_bits 0) (multipliers 0)
+     (pins 73) (plls 0))
+    |}]
+;;
+
+let%expect_test "[~project] names the report it could not find" =
+  (* The unanalysed timing report has no fitter report beside it. *)
+  (match Report.of_output_dir ~project:"unanalysed" "reference" with
+   | Ok _ -> print_endline "unexpectedly found a fitter report"
+   | Error error -> print_s [%sexp (error : Error.t)]);
+  [%expect
+    {|
+    ("No such report in the output directory" (dir reference)
+     (looked_for unanalysed.fit.rpt) (found (blinker.fit.rpt))
+     (hint "has the project been compiled?"))
+    |}]
 ;;
 
 let with_messages =

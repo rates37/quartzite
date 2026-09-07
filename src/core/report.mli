@@ -81,10 +81,12 @@ type pin_assignment =
     They are what [usage_by_entity] and [pin_assignments] come from, and both are empty
     when the directory has only what the timing analyser and the fitter wrote.
 
+    [project] selects which reports to read: exactly [<project>.sta.rpt] and
+    [<project>.fit.rpt], with an error naming the file if it is absent.
+
     Structured messages are written to the project's [db/] directory rather than in
     [output_files/], so they are only read when [db_dir] says where that is. Without it
-    [messages] is empty. [project] is passed on to [Quartus_message.of_db_dir] to pick out
-    one project's .qmsg files. *)
+    [messages] is empty. [project] also picks out one project's .qmsg files there. *)
 val of_output_dir : ?db_dir:string -> ?project:string -> string -> t Or_error.t
 
 (** For testing a parser change against a report you already have. *)

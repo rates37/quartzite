@@ -94,10 +94,24 @@ val compile : t -> dir:string -> project:string -> Report.t Or_error.t
 
 (** Programs [sof] over JTAG. [cable] defaults to the first one jtagconfig reports.
 
+    [device_index] is a position on the JTAG chain, the number [cables] reports against
+    each device. It defaults to 1, the first device on the chain. A board with another
+    device ahead of the FPGA, or a chain with two boards on it, needs the right position
+    passed.
+
+    A failure carries what [cables] says about the chain, since that is usually where the
+    reason is.
+
     This configures the FPGA directly, which takes a second or two and lasts until the
     board loses power. To make a design survive a power cycle, convert it with
     [to_pof] or [to_jic] and use [program_flash]. *)
-val program : t -> sof:string -> ?cable:string -> unit -> unit Or_error.t
+val program
+  :  t
+  -> sof:string
+  -> ?cable:string
+  -> ?device_index:int
+  -> unit
+  -> unit Or_error.t
 
 (** What's on the JTAG chain. An empty list means nothing is plugged in. jtagconfig exits
     4 and says so, which isn't an error worth reporting.

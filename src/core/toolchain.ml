@@ -318,17 +318,34 @@ let cables t =
   go 2
 ;;
 
-let program t ~sof ?cable () =
+let program t ~sof ?cable ?(device_index = 1) () =
   let dir = Filename.dirname sof in
   let cable = Option.value cable ~default:"1" in
   let output, status =
     run
       t
       "quartus_pgm"
-      [ "-c"; cable; "-m"; "JTAG"; "-o"; Printf.sprintf "P;%s@1" (Filename.basename sof) ]
+      [ "-c"
+      ; cable
+      ; "-m"
+      ; "JTAG"
+      ; "-o"
+      ; Printf.sprintf "P;%s@%d" (Filename.basename sof) device_index
+      ]
       ~dir
   in
-  check ~what:"Programming failed" ~tool:"quartus_pgm" ~output ~status ()
+  match check ~what:"Programming failed" ~tool:"quartus_pgm" ~output ~status () with
+  | Ok () -> Ok ()
+  | Error error ->
+    (* Most of what goes wrong here is the chain rather than the file: no board, a second
+       cable, an FPGA that is not at [device_index], etc. *)
+    let chain =
+      match cables t with
+      | Ok [] -> [%message "jtagconfig found no cables"]
+      | Ok cables -> [%sexp (cables : Cable.t list)]
+      | Error error -> [%message "jtagconfig failed as well" ~_:(error : Error.t)]
+    in
+    Error (Error.tag_arg error "JTAG chain" chain [%sexp_of: Sexp.t])
 ;;
 
 (* Currently verified against Quartus 18.1 and a DE10-Lite:
