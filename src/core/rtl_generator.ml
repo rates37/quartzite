@@ -25,7 +25,7 @@ module Make (B : Board_intf.S) = struct
         { clocks : 'a list [@length num_clocks]
         ; switches : 'a [@bits B.num_switches]
         ; keys : 'a [@bits B.num_keys]
-        ; peripherals : 'a B.Peripherals.I.t [@rtlprefix B.Peripherals.prefix]
+        ; peripherals : 'a B.Peripherals.I.t
         }
       [@@deriving sexp_of, hardcaml]
     end
@@ -34,7 +34,7 @@ module Make (B : Board_intf.S) = struct
       type 'a t =
         { leds : 'a [@bits B.num_red_leds]
         ; seven_segment : 'a list [@length B.num_seven_segment] [@bits 8]
-        ; peripherals : 'a B.Peripherals.O.t [@rtlprefix B.Peripherals.prefix]
+        ; peripherals : 'a B.Peripherals.O.t
         }
       [@@deriving sexp_of, hardcaml]
     end

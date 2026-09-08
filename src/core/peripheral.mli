@@ -8,7 +8,28 @@ open Hardcaml
     [S] seals [I] and [O] to [Interface.S], which hides their record fields, so don't
     ascribe a concrete peripheral with [:]. Define it transparently and check it
     separately with [module _ : Peripheral.S = Vga], which enforces the contract without
-    hiding anything. *)
+    hiding anything.
+
+    {2 Port names}
+
+    A peripheral names its own RTL ports, and they have to match the [port] values in
+    [pin_groups]: [Constraints] assigns pins by name. Quartus drops an assignment to a
+    port that does not exist. Core adds nothing to the names, so either call the record
+    fields what the pins are called, or put [\[@rtlprefix\]] on the nested field:
+
+    {[
+      module I = struct
+        type 'a t = { vga : 'a Vga.I.t [@rtlprefix "vga_"] } [@@deriving hardcaml]
+      end
+    ]}
+
+    A nested interface without one flattens to bare field names, which collide as soon as
+    two peripherals both have a [clock]. The prefix belongs next to the interface it
+    applies to rather than in a separate field, where it would be a second statement of
+    the same fact with nothing keeping the two in step. The "Verilog ports and the
+    .qsf targets are the same set" check in [Board_tests] compares the generated ports
+    against the generated assignments, so a name that does not line up fails there for
+    every board. *)
 
 module type S = sig
   (** Signals from the board into the user design. *)
@@ -16,14 +37,6 @@ module type S = sig
 
   (** Signals from the user design out to the board. *)
   module O : Interface.S
-
-  (** RTL port name prefix applied to the whole interface, e.g. "vga_". A bundle of
-      several peripherals usually leaves this empty and lets each part carry its own.
-
-      TODO: this should agree with the port names in [pin_groups], but nothing checks it.
-      Such a check needs a peripheral that actually has pins, and every peripheral is
-      [Peripheral.None] so far. Worth adding alongside the first real one. *)
-  val prefix : string
 
   (** The pin assignments this peripheral needs, in named groups.
 

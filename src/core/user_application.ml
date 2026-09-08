@@ -9,7 +9,7 @@ module Make (B : Board_intf.S) = struct
       ; clear : 'a
       ; switches : 'a [@bits B.num_switches]
       ; buttons : 'a [@bits B.num_keys]
-      ; peripherals : 'a B.Peripherals.I.t [@rtlprefix B.Peripherals.prefix]
+      ; peripherals : 'a B.Peripherals.I.t
       }
     [@@deriving sexp_of, hardcaml]
   end
@@ -19,7 +19,7 @@ module Make (B : Board_intf.S) = struct
       { leds : 'a [@bits B.num_red_leds]
       ; seven_segment : 'a Seven_segment.t list
             [@length B.num_seven_segment] [@rtlprefix "hex_"]
-      ; peripherals : 'a B.Peripherals.O.t [@rtlprefix B.Peripherals.prefix]
+      ; peripherals : 'a B.Peripherals.O.t
       }
     [@@deriving sexp_of, hardcaml]
   end

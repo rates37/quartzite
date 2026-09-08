@@ -199,7 +199,6 @@ let%expect_test "derived pin lists follow the peripherals" =
       module Peripherals = struct
         include Peripheral.None
 
-        let prefix = "vga_"
         let pin_groups = [ "vga", vga_pins ]
       end
     end)
@@ -369,7 +368,6 @@ module Probe_vga = struct
     type 'a t = { vs : 'a } [@@deriving hardcaml]
   end
 
-  let prefix = "vga_"
   let pin_groups = []
   let sdc_constraints = []
 end
@@ -384,3 +382,112 @@ let _peripheral_fields_stay_visible (x : Signal.t Probe_board.Peripherals.I.t) =
 ;;
 
 let _device_identity_survives (x : Probe_board.Device.Pll.t) : Dummy_pll.t = x
+
+(* A peripheral that has pins, but no board has yet. Core adds nothing to a peripheral's
+   port names, so the names come from the peripheral: here from [@rtlprefix] on the
+   nested field, matching the "vga_" its pin table uses. *)
+module Vga = struct
+  module I = struct
+    type 'a t =
+      { hs : 'a
+      ; vs : 'a
+      }
+    [@@deriving hardcaml]
+  end
+
+  module O = struct
+    type 'a t = { r : 'a [@bits 4] } [@@deriving hardcaml]
+  end
+end
+
+module Vga_peripheral = struct
+  module I = struct
+    type 'a t = { vga : 'a Vga.I.t [@rtlprefix "vga_"] } [@@deriving hardcaml]
+  end
+
+  module O = struct
+    type 'a t = { vga : 'a Vga.O.t [@rtlprefix "vga_"] } [@@deriving hardcaml]
+  end
+
+  let pin_groups =
+    [ ( "vga"
+      , [ Pin.scalar ~port:"vga_hs" ~io_standard:Lvttl_3v3 "PIN_N3"
+        ; Pin.scalar ~port:"vga_vs" ~io_standard:Lvttl_3v3 "PIN_N1"
+        ]
+        @ Pin.bus
+            ~port:"vga_r"
+            ~io_standard:Lvttl_3v3
+            [ "PIN_A9"; "PIN_B10"; "PIN_C9"; "PIN_A5" ] )
+    ]
+  ;;
+
+  let sdc_constraints = []
+end
+
+module _ : Peripheral.S = Vga_peripheral
+
+let%expect_test "a peripheral's own port names reach the RTL and the .qsf together" =
+  let module Board_with_vga = Board.Make (struct
+      include Dummy_basic
+      module Peripherals = Vga_peripheral
+    end)
+  in
+  let module Generator = Rtl_generator.Make (Board_with_vga) in
+  List.iter
+    Generator.Top.I.(to_list port_names_and_widths)
+    ~f:(fun (name, width) -> printf "input  %s[%d]\n" name width);
+  List.iter
+    Generator.Top.O.(to_list port_names_and_widths)
+    ~f:(fun (name, width) -> printf "output %s[%d]\n" name width);
+  (* Check: every port has a pin and every pin has a port. Nothing declares
+     the prefix twice, so only one source of truth. *)
+  Board_tests.check_ports_match_pins (module Board_with_vga);
+  [%expect
+    {|
+    input  clk50[1]
+    input  sw[1]
+    input  key[1]
+    input  vga_hs[1]
+    input  vga_vs[1]
+    output ledr[1]
+    output vga_r[4]
+    |}]
+;;
+
+let%expect_test "a peripheral whose pins don't match its ports is caught" =
+  (* Negative control. The interface says "vga_hs" and the pin table says "hs", which is
+     the mistake a separate [prefix] field was meant to prevent and did not. *)
+  let module Board_with_bad_vga = Board.Make (struct
+      include Dummy_basic
+
+      module Peripherals = struct
+        include Vga_peripheral
+
+        let pin_groups =
+          [ ( "vga"
+            , [ Pin.scalar ~port:"hs" ~io_standard:Lvttl_3v3 "PIN_N3"
+              ; Pin.scalar ~port:"vs" ~io_standard:Lvttl_3v3 "PIN_N1"
+              ]
+              @ Pin.bus
+                  ~port:"r"
+                  ~io_standard:Lvttl_3v3
+                  [ "PIN_A9"; "PIN_B10"; "PIN_C9"; "PIN_A5" ] )
+          ]
+        ;;
+      end
+    end)
+  in
+  Board_tests.check_ports_match_pins (module Board_with_bad_vga);
+  [%expect
+    {|
+    ("Pin assigned to a port the RTL does not have" (board Dummy) (port hs)
+     (pins 1))
+    ("Pin assigned to a port the RTL does not have" (board Dummy) (port r)
+     (pins 4))
+    ("RTL port has no pin assignment" (board Dummy) (port vga_hs) (width 1))
+    ("RTL port has no pin assignment" (board Dummy) (port vga_r) (width 4))
+    ("RTL port has no pin assignment" (board Dummy) (port vga_vs) (width 1))
+    ("Pin assigned to a port the RTL does not have" (board Dummy) (port vs)
+     (pins 1))
+    |}]
+;;
