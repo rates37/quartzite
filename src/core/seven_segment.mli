@@ -61,6 +61,15 @@ val to_char : ?active_low:bool -> Bits.t -> char option
     the board has. *)
 val all_blank : (module Comb.S with type t = 'a) -> count:int -> 'a t list
 
+(** [digits] glyphs showing [value] in hexadecimal, least significant digit first, in the
+    order the board's display list is in. [Displays.of_alist] puts them somewhere.
+
+    A digit past the top of [value] reads zero, so 0x05 across four digits reads "0005".
+
+    Hexadecimal input because it uses no logic since each nibble indexes the glyph table
+    directly. *)
+val display_hex : digits:int -> Signal.t -> Signal.t t list
+
 (** Lights or clears the decimal point on a glyph, e.g.
 
     {[

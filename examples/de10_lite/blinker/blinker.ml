@@ -54,12 +54,11 @@ let create ?(clock_spec = primary_clock) (i : Signal.t I.t) =
   { empty_output with
     leds = mux2 i.buttons.:(1) (zero num_leds) (mux2 i.switches.:(0) scanner i.switches)
   ; seven_segment =
-      [ Seven_segment.of_hex_nibble counter.:[3, 0]
-      ; Seven_segment.of_hex_nibble counter.:[7, 4]
-      ; Seven_segment.none (module Signal)
-      ; Seven_segment.none (module Signal)
-      ; Seven_segment.of_hex_nibble i.switches.:[3, 0]
-      ; Seven_segment.of_hex_nibble i.switches.:[7, 4]
-      ]
+      Displays.of_alist
+        (module Signal)
+        ~count:num_seven_segment
+        [ 0, Seven_segment.display_hex ~digits:2 counter
+        ; 4, Seven_segment.display_hex ~digits:2 i.switches.:[7, 0]
+        ]
   }
 ;;

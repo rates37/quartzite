@@ -69,6 +69,20 @@ let of_hex_nibble nibble =
   }
 ;;
 
+let display_hex ~digits value =
+  if digits < 1
+  then raise_s [%message "[display_hex] needs at least one digit" ~_:(digits : int)];
+  let total = digits * 4 in
+  let width = Signal.width value in
+  let padded =
+    if width >= total
+    then Signal.select value (total - 1) 0
+    else Signal.uresize value total
+  in
+  List.init digits ~f:(fun index ->
+    of_hex_nibble (Signal.select padded ((index * 4) + 3) (index * 4)))
+;;
+
 (* Both decoders take the physical port, so they share the width check and the inversion. *)
 let lit_segments ?(active_low = true) port =
   if Bits.width port <> 8
