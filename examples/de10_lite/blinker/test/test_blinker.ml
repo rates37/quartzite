@@ -18,7 +18,7 @@ let clock_spec = { Board.primary_clock with frequency_hz = 100 }
 let cycles_per_tick = 100
 
 let start () =
-  let sim = Sim.create ~clock:clock_spec (create ~clock_spec) in
+  let sim = Sim.create_simple ~clock:clock_spec (create ~clock_spec) in
   Sim.release_reset sim;
   sim
 ;;

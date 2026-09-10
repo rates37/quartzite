@@ -23,4 +23,4 @@ let allowed_message_codes =
   ]
 ;;
 
-let () = Blinker.Board.main ~allowed_message_codes Blinker.create
+let () = Blinker.Board.main_simple ~allowed_message_codes Blinker.create

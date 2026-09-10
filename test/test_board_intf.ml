@@ -138,7 +138,7 @@ module Dummy_basic = struct
   let clocks = [ primary_clock ]
   let num_switches = 1
   let num_keys = 1
-  let num_red_leds = 1
+  let num_leds = 1
   let num_seven_segment = 0
   let switches_port = "sw"
   let keys_port = "key"
@@ -265,7 +265,7 @@ let%expect_test "a fixed peripheral with no bits is rejected, naming the field" 
      let module _ = Board.Make (struct
          include Dummy_basic
 
-         let num_red_leds = 0
+         let num_leds = 0
        end)
      in
      ()
@@ -275,7 +275,7 @@ let%expect_test "a fixed peripheral with no bits is rejected, naming the field" 
   [%expect
     {|
     ("Board declares a fixed peripheral with no bits, which has no signal to stand for it"
-     (board Dummy) (field num_red_leds) (count 0)
+     (board Dummy) (field num_leds) (count 0)
      (hint
       "switches, keys and the LED bank must have at least one bit; a board without one expresses that through [Peripherals]"))
     |}]

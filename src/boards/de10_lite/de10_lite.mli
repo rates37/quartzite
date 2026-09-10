@@ -40,7 +40,7 @@ val adc_clk : Clock.t
 
 val num_switches : int
 val num_keys : int
-val num_red_leds : int
+val num_leds : int
 val num_seven_segment : int
 
 (** {1 Polarity. Handled by the drivers; users see active-high.} *)

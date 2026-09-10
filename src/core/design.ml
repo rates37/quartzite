@@ -8,11 +8,9 @@ open! Hardcaml
       module Board = Design.Make (Quartzite_de10_lite.De10_lite)
       open Board
 
-      let create _scope (i : Signal.t User_application.I.t) =
-        { User_application.empty_output with leds = i.switches }
-      ;;
+      let create (i : Signal.t I.t) = { empty_output with leds = i.switches }
 
-      let () = main create
+      let () = main_simple create
     ]}
 
     There's no .mli here. Everything below is an alias to a functor application, and
@@ -20,6 +18,11 @@ open! Hardcaml
     that hides peripheral record fields (see [Board_intf]). *)
 
 module Make (B : Board_intf.S) = struct
+  (** The board itself: [num_leds], [num_switches], [primary_clock], the polarity flags
+      and the pin lists. A design that says [zero num_leds] rather than [zero 10] takes
+      its widths from the board, which is the point of the library. *)
+  include B
+
   (** The interface designs are written against: positive logic, widths from the
       board. *)
   module User_application = User_application.Make (B)
@@ -35,25 +38,22 @@ module Make (B : Board_intf.S) = struct
   (** Simulates the whole board, pins and everything, etc. *)
   module Sim = Board_sim.Make (B)
 
-  (** Helpers that take the clock they run against as [clock_spec], so pass
-      [primary_clock] below, or whatever a design was built for. *)
+  (** Helpers that take the clock they run against as [clock_spec]. Pass
+      [primary_clock], or whatever clock a design was built for. *)
   module Utilities = Utilities
 
-  (** The board's own clocks. A design takes [?clock_spec] and defaults it to
-      [primary_clock], which makes it testable against a slower clock
+  (** [User_application.I] and [O] under the names a design types. The full names stay
+      available for anything that wants to be explicit. *)
+  module I = User_application.I
 
-      {[
-        let create ?(clock_spec = Board.primary_clock) _scope i =
-          let tick = Utilities.strobe_hz ~clock_spec ~clock:i.clock ~clear:i.clear ~hz:1.0 in
-          ...
-      ]}
+  module O = User_application.O
 
-      Re-exported here so that reads as written, rather than needing the board module by
-      name a second time. *)
-  let clocks = B.clocks
+  (** Every output at its correct width, to override with [{ empty_output with ... }].
+      Only the fields a design drives have to be named. *)
+  let empty_output = User_application.empty_output
 
-  let primary_clock = B.primary_clock
+  (** The usual entry point for an example; see [Project.main_simple] and [Project.main]. *)
+  let main_simple = Project.main_simple
 
-  (** The usual entry point for an example; see [Project.main]. *)
   let main = Project.main
 end

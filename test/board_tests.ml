@@ -166,11 +166,9 @@ module Make (B : Board_intf.S) = struct
     (* The physical pin reads low when a key is pressed on a board wired that way, and the
        design sees a 1 regardless. That asymmetry is the whole point. *)
     let create _scope (i : Signal.t User_application.I.t) =
-      { User_application.empty_output with
-        leds = Signal.uresize i.buttons B.num_red_leds
-      }
+      { User_application.empty_output with leds = Signal.uresize i.buttons B.num_leds }
     in
-    if B.num_keys > B.num_red_leds
+    if B.num_keys > B.num_leds
     then
       print_s [%message "This board has more keys than LEDs; the check needs rewriting"]
     else (
@@ -303,7 +301,7 @@ module Make (B : Board_intf.S) = struct
             ~clock:i.clock
             ~clear:i.clear
             ~enable:Signal.vdd
-            ~width:B.num_red_leds
+            ~width:B.num_leds
       }
     in
     let running sim = Bits.to_int (Sim.Physical.leds sim) <> 0 in
@@ -335,7 +333,7 @@ module Make (B : Board_intf.S) = struct
     let first = ref None in
     let restarted = ref false in
     let previous = ref 0 in
-    let wrap = (1 lsl B.num_red_leds) - 1 in
+    let wrap = (1 lsl B.num_leds) - 1 in
     for cycle = 1 to 3 * Board.Rtl_generator.power_on_reset_cycles do
       Sim.cycles sim 1;
       let value = Bits.to_int (Sim.Physical.leds sim) in
@@ -362,7 +360,7 @@ module Make (B : Board_intf.S) = struct
 
   let%expect_test "a design driving a wrong-width output is rejected, naming the port" =
     let create _scope _i =
-      { User_application.empty_output with leds = Signal.zero (B.num_red_leds + 1) }
+      { User_application.empty_output with leds = Signal.zero (B.num_leds + 1) }
     in
     (match Sim.create create with
      | _ -> print_s [%message "A wrong width was accepted" ~board:B.name]

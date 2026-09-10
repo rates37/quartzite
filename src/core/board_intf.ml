@@ -50,7 +50,7 @@ module type Without_pins = sig
 
   (** The main LED bank (LEDR on the DE boards). At least 1 due to the same reason as
       [num_switches]. *)
-  val num_red_leds : int
+  val num_leds : int
 
   (** Seven-segment digits. The one count where zero is meaningful: the displays are a
       list carrying [\[@length\]], and a zero-length list contributes no ports rather than

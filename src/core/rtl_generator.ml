@@ -32,7 +32,7 @@ module Make (B : Board_intf.S) = struct
 
     module Pre_o = struct
       type 'a t =
-        { leds : 'a [@bits B.num_red_leds]
+        { leds : 'a [@bits B.num_leds]
         ; seven_segment : 'a list [@length B.num_seven_segment] [@bits 8]
         ; peripherals : 'a B.Peripherals.O.t
         }
@@ -65,7 +65,7 @@ module Make (B : Board_intf.S) = struct
           (Pre_o)
           (struct
             let port_names_and_widths =
-              { Pre_o.leds = B.leds_port, B.num_red_leds
+              { Pre_o.leds = B.leds_port, B.num_leds
               ; seven_segment =
                   List.init B.num_seven_segment ~f:(fun i ->
                     Printf.sprintf "%s%d" B.seven_segment_port i, 8)

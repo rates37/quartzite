@@ -16,7 +16,7 @@ module Make (B : Board_intf.S) = struct
 
   module O = struct
     type 'a t =
-      { leds : 'a [@bits B.num_red_leds]
+      { leds : 'a [@bits B.num_leds]
       ; seven_segment : 'a Seven_segment.t list
             [@length B.num_seven_segment] [@rtlprefix "hex_"]
       ; peripherals : 'a B.Peripherals.O.t

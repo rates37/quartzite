@@ -31,10 +31,7 @@ module Make (B : Board_intf.Basic) = struct
        a width error naming nothing the board author wrote. [num_seven_segment] is the one
        count that may be zero, because its ports come from [@length] on a list. *)
     List.iter
-      [ "num_switches", B.num_switches
-      ; "num_keys", B.num_keys
-      ; "num_red_leds", B.num_red_leds
-      ]
+      [ "num_switches", B.num_switches; "num_keys", B.num_keys; "num_leds", B.num_leds ]
       ~f:(fun (field, count) ->
         if count < 1
         then

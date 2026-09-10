@@ -63,6 +63,10 @@ module Make (B : Board_intf.S) = struct
     t
   ;;
 
+  let create_simple ?waves ?clock design =
+    create ?waves ?clock (fun _scope input -> design input)
+  ;;
+
   let cycles t n =
     for _ = 1 to n do
       Cyclesim.cycle t.sim
@@ -114,7 +118,7 @@ module Make (B : Board_intf.S) = struct
     ;;
   end
 
-  let leds t = Array.init B.num_red_leds ~f:(fun index -> get_bit t.outputs.leds ~index)
+  let leds t = Array.init B.num_leds ~f:(fun index -> get_bit t.outputs.leds ~index)
 
   let displays t =
     Array.init B.num_seven_segment ~f:(fun index ->

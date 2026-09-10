@@ -38,7 +38,7 @@ let%expect_test "identity and counts" =
       ""
         ~switches:(De10_lite.num_switches : int)
         ~keys:(De10_lite.num_keys : int)
-        ~leds:(De10_lite.num_red_leds : int)
+        ~leds:(De10_lite.num_leds : int)
         ~seven_segment:(De10_lite.num_seven_segment : int)
         ~keys_active_low:(De10_lite.keys_active_low : bool)
         ~seven_segment_active_low:(De10_lite.seven_segment_active_low : bool)];

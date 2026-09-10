@@ -49,4 +49,20 @@ module Make (B : Board_intf.S) : sig
     -> ?allowed_message_codes:int list
     -> Rtl_generator.Make(B).User_application.create_fn
     -> unit
+
+  (** [main] for a design that takes no [Scope.t].
+
+      A [create_fn] takes a scope because [User_application.hierarchical] needs one: a
+      hierarchical module is registered in a scope so it comes out of synthesis as its own
+      entity rather than inlined, and the area report can then account for it separately.
+      A design that never calls [hierarchical] has no use for the parameter, and writing
+      [_scope] in every signature to ignore it is noise.
+
+      Use this one unless you build hierarchy; the scope is still there under [main]. *)
+  val main_simple
+    :  ?quartus_version:string
+    -> ?allowed_message_codes:int list
+    -> (Hardcaml.Signal.t Rtl_generator.Make(B).User_application.I.t
+        -> Hardcaml.Signal.t Rtl_generator.Make(B).User_application.O.t)
+    -> unit
 end

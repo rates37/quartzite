@@ -23,7 +23,7 @@ module Basic = struct
   let primary_clock = clk1
   let num_switches = 10
   let num_keys = 2
-  let num_red_leds = 10
+  let num_leds = 10
   let num_seven_segment = 6
 
   (* Taken from the pin table, so renaming a port there can't leave these behind. *)

@@ -161,4 +161,8 @@ module Make (B : Board_intf.S) = struct
             | Error error -> die error
             | Ok () -> Stdio.printf "flashed %s\n%!" image))
   ;;
+
+  let main_simple ?quartus_version ?allowed_message_codes create =
+    main ?quartus_version ?allowed_message_codes (fun _scope input -> create input)
+  ;;
 end

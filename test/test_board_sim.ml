@@ -8,19 +8,15 @@ open Board
 
 (* Two small designs to drive the simulation with. *)
 
-let switches_to_leds _scope (i : Signal.t User_application.I.t) =
-  { User_application.empty_output with leds = i.switches }
-;;
+let switches_to_leds (i : Signal.t I.t) = { empty_output with leds = i.switches }
 
-let switches_to_display _scope (i : Signal.t User_application.I.t) =
+let switches_to_display (i : Signal.t I.t) =
   let glyph = Seven_segment.of_hex_nibble (Signal.select i.switches 3 0) in
-  { User_application.empty_output with
-    seven_segment = glyph :: List.tl_exn User_application.empty_output.seven_segment
-  }
+  { empty_output with seven_segment = glyph :: List.tl_exn empty_output.seven_segment }
 ;;
 
 let%expect_test "switches drive the LEDs" =
-  let sim = Sim.create switches_to_leds in
+  let sim = Sim.create_simple switches_to_leds in
   Sim.release_reset sim;
   Sim.set_switches sim 0b0101010101;
   Sim.cycles sim 1;
@@ -33,7 +29,7 @@ let%expect_test "switches drive the LEDs" =
 ;;
 
 let%expect_test "a display reads back as a character" =
-  let sim = Sim.create switches_to_display in
+  let sim = Sim.create_simple switches_to_display in
   Sim.release_reset sim;
   List.iter [ 0x0; 0x4; 0x9; 0xF ] ~f:(fun value ->
     Sim.set_switches sim value;
@@ -57,7 +53,7 @@ let%expect_test "a display reads back as a character" =
 ;;
 
 let%expect_test "keys read as pressed whatever the board's wiring does" =
-  let sim = Sim.create switches_to_leds in
+  let sim = Sim.create_simple switches_to_leds in
   Sim.release_reset sim;
   let show what =
     printf "%-16s physical key = 0b%s\n" what (Bits.to_bstr (Sim.Physical.keys sim))
@@ -89,17 +85,17 @@ let%expect_test "keys read as pressed whatever the board's wiring does" =
 let%expect_test "reset is not run for you" =
   (* A design that counts should not have counted anything until reset lets go, and
      [create] must not quietly run those cycles or a test could never observe reset. *)
-  let counter _scope (i : Signal.t User_application.I.t) =
+  let counter (i : Signal.t I.t) =
     let count =
       Utilities.free_running_counter
         ~clock:i.clock
         ~clear:i.clear
         ~enable:Signal.vdd
-        ~width:De10_lite.num_red_leds
+        ~width:num_leds
     in
-    { User_application.empty_output with leds = count }
+    { empty_output with leds = count }
   in
-  let sim = Sim.create counter in
+  let sim = Sim.create_simple counter in
   let show what =
     printf "%-22s leds = 0b%s\n" what (Bits.to_bstr (Sim.Physical.leds sim))
   in
@@ -118,17 +114,17 @@ let%expect_test "reset is not run for you" =
 ;;
 
 let%expect_test "[elapse] converts time to cycles against the board clock" =
-  let counter _scope (i : Signal.t User_application.I.t) =
-    { User_application.empty_output with
+  let counter (i : Signal.t I.t) =
+    { empty_output with
       leds =
         Utilities.free_running_counter
           ~clock:i.clock
           ~clear:i.clear
           ~enable:Signal.vdd
-          ~width:De10_lite.num_red_leds
+          ~width:num_leds
     }
   in
-  let sim = Sim.create counter in
+  let sim = Sim.create_simple counter in
   Sim.release_reset sim;
   (* 20ns is one cycle of the 50MHz clock, so a microsecond is fifty of them. *)
   Sim.elapse sim (Time_ns.Span.of_us 1.0);
@@ -140,18 +136,18 @@ let%expect_test "[create ~clock] is what [elapse] counts in" =
   (* The board's clock is 50 MHz, so a second of simulated time is 50 million cycles and
      no test can run it in a reasonable duration. A design built for a slower clock is
      simulated with that clock, and a second becomes a few hundred cycles. *)
-  let counter _scope (i : Signal.t User_application.I.t) =
-    { User_application.empty_output with
+  let counter (i : Signal.t I.t) =
+    { empty_output with
       leds =
         Utilities.free_running_counter
           ~clock:i.clock
           ~clear:i.clear
           ~enable:Signal.vdd
-          ~width:De10_lite.num_red_leds
+          ~width:num_leds
     }
   in
-  let slow = { Board.primary_clock with frequency_hz = 200 } in
-  let sim = Sim.create ~clock:slow counter in
+  let slow = { primary_clock with frequency_hz = 200 } in
+  let sim = Sim.create_simple ~clock:slow counter in
   Sim.release_reset sim;
   Sim.elapse sim (Time_ns.Span.of_sec 1.0);
   printf
@@ -162,7 +158,7 @@ let%expect_test "[create ~clock] is what [elapse] counts in" =
 ;;
 
 let%expect_test "[set_switches] refuses a value that does not fit" =
-  let sim = Sim.create switches_to_leds in
+  let sim = Sim.create_simple switches_to_leds in
   Sim.release_reset sim;
   (* The largest value this board can hold, and the first one it cannot. *)
   List.iter [ 0b1111111111; 0b10000000000; -1 ] ~f:(fun value ->
@@ -184,17 +180,15 @@ let%expect_test "[set_switches] refuses a value that does not fit" =
 ;;
 
 let%expect_test "the decimal point survives the round trip" =
-  let with_point _scope (i : Signal.t User_application.I.t) =
+  let with_point (i : Signal.t I.t) =
     let glyph =
       Seven_segment.with_decimal_point
         (Seven_segment.of_hex_nibble (Signal.select i.switches 3 0))
         (Signal.select i.switches 9 9)
     in
-    { User_application.empty_output with
-      seven_segment = glyph :: List.tl_exn User_application.empty_output.seven_segment
-    }
+    { empty_output with seven_segment = glyph :: List.tl_exn empty_output.seven_segment }
   in
-  let sim = Sim.create with_point in
+  let sim = Sim.create_simple with_point in
   Sim.release_reset sim;
   List.iter [ false; true ] ~f:(fun point ->
     Sim.set_switches sim (0x4 lor if point then 1 lsl 9 else 0);
@@ -215,7 +209,7 @@ let%expect_test "the decimal point survives the round trip" =
 ;;
 
 let%expect_test "asking for a switch or display the board hasn't got" =
-  let sim = Sim.create switches_to_leds in
+  let sim = Sim.create_simple switches_to_leds in
   List.iter
     [ ("switch 10", fun () -> Sim.set_switch sim 10 true)
     ; ("display 6", fun () -> ignore (Sim.Physical.display sim 6 : Bits.t))
@@ -232,8 +226,8 @@ let%expect_test "asking for a switch or display the board hasn't got" =
 ;;
 
 let%expect_test "a waveform is recorded only when asked for" =
-  let without = Sim.create switches_to_leds in
-  let with_waves = Sim.create ~waves:true switches_to_leds in
+  let without = Sim.create_simple switches_to_leds in
+  let with_waves = Sim.create_simple ~waves:true switches_to_leds in
   Sim.cycles with_waves 2;
   printf "default: %b\n" (Option.is_some (Sim.waveform without));
   printf "~waves:true: %b\n" (Option.is_some (Sim.waveform with_waves));

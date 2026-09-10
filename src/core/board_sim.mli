@@ -32,6 +32,15 @@ module Make (B : Board_intf.S) : sig
     -> Rtl_generator.Make(B).User_application.create_fn
     -> t
 
+  (** [create] for a design that takes no [Scope.t], the counterpart to
+      [Project.main_simple]. *)
+  val create_simple
+    :  ?waves:bool
+    -> ?clock:Clock.t
+    -> (Signal.t Rtl_generator.Make(B).User_application.I.t
+        -> Signal.t Rtl_generator.Make(B).User_application.O.t)
+    -> t
+
   val cycles : t -> int -> unit
 
   (** Runs just enough cycles for the power-on reset to finish. *)

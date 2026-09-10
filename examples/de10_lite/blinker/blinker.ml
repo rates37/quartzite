@@ -12,6 +12,9 @@
    displays are common anode, but here [buttons] reads 1 when pressed and setting a
    segment bit lights that segment. [Rtl_generator] does the inverting.
 
+   There are no widths written down either. [num_leds] comes from the board through
+   [Design.Make], so the scanner is as wide as the board's LED bank.
+
    This is a library rather than the executable itself, so the tests in test/ can simulate
    it. The executable is main.ml. *)
 
@@ -28,25 +31,28 @@ open Board
    same design against a clock of a hundred hertz, so a tick is a hundred cycles, and runs
    the simulation at that frequency too. Copy this shape for any design with timing in it:
    nothing else makes wall-clock behaviour testable. *)
-let create ?(clock_spec = Board.primary_clock) _scope (i : Signal.t User_application.I.t) =
+let create ?(clock_spec = primary_clock) (i : Signal.t I.t) =
   let spec = Reg_spec.create () ~clock:i.clock ~clear:i.clear in
   let tick = Utilities.strobe_hz ~clock_spec ~clock:i.clock ~clear:i.clear ~hz:1.0 in
   let advance = tick &: ~:(i.buttons.:(0)) in
-  (* The scanner walks 0 to 9 and back again. [going_up] and [position] each depend on
-     the other, so [going_up] gets declared as a wire first  *)
+  (* The scanner walks from one end of the LED bank to the other and back. [going_up] and
+     [position] each depend on the other, so [going_up] gets declared as a wire first. *)
   let going_up = wire 1 in
   let position =
-    reg_fb spec ~enable:advance ~width:4 ~f:(fun p -> mux2 going_up (p +:. 1) (p -:. 1))
+    reg_fb spec ~enable:advance ~width:(Int.ceil_log2 num_leds) ~f:(fun p ->
+      mux2 going_up (p +:. 1) (p -:. 1))
   in
   going_up
   <== reg_fb spec ~enable:vdd ~width:1 ~f:(fun direction ->
-    mux2 (position ==:. 9) gnd (mux2 (position ==:. 0) vdd direction));
-  let scanner = mux position (List.init 10 ~f:(fun k -> of_int ~width:10 (1 lsl k))) in
+    mux2 (position ==:. num_leds - 1) gnd (mux2 (position ==:. 0) vdd direction));
+  let scanner =
+    mux position (List.init num_leds ~f:(fun k -> of_int ~width:num_leds (1 lsl k)))
+  in
   let counter =
     Utilities.free_running_counter ~clock:i.clock ~clear:i.clear ~enable:tick ~width:8
   in
-  { User_application.empty_output with
-    leds = mux2 i.buttons.:(1) (zero 10) (mux2 i.switches.:(0) scanner i.switches)
+  { empty_output with
+    leds = mux2 i.buttons.:(1) (zero num_leds) (mux2 i.switches.:(0) scanner i.switches)
   ; seven_segment =
       [ Seven_segment.of_hex_nibble counter.:[3, 0]
       ; Seven_segment.of_hex_nibble counter.:[7, 4]
