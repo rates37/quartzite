@@ -50,41 +50,25 @@ module Make (B : Board_intf.S) = struct
     |> String.concat_lines
   ;;
 
+  (* A blank line between one group of constraints and the next, and none inside a
+     group. Nothing is emitted for a group whose constraints all produce no lines, which
+     is what a false path over an empty pin list does. *)
   let sdc () =
-    let false_path_from_ports pins =
-      match Pin.port_patterns pins with
-      | [] -> []
-      | patterns ->
-        [ Printf.sprintf
-            "set_false_path -from [get_ports {%s}] -to [all_registers]"
-            (String.concat ~sep:" " patterns)
+    let constraints =
+      List.concat
+        [ List.map B.clocks ~f:(fun clock -> Sdc.Create_clock clock)
+        ; [ Sdc.Derive_clock_uncertainty ]
+        ; B.sdc_constraints
+        ; B.Peripherals.sdc_constraints
         ]
+      |> Sdc.sort
     in
-    let false_path_to_ports pins =
-      match Pin.port_patterns pins with
-      | [] -> []
-      | patterns ->
-        [ Printf.sprintf
-            "set_false_path -from * -to [get_ports {%s}]"
-            (String.concat ~sep:" " patterns)
-        ]
+    let groups =
+      List.group constraints ~break:(fun left right -> Sdc.group left <> Sdc.group right)
+      |> List.map ~f:(List.concat_map ~f:Sdc.to_lines)
+      |> List.filter ~f:(Fn.non List.is_empty)
     in
-    let peripheral_constraints = B.Peripherals.sdc_constraints in
-    List.concat
-      [ header "Timing constraints"
-      ; List.map B.clocks ~f:(fun clock ->
-          Printf.sprintf
-            "create_clock -name %s -period %.3f [get_ports %s]"
-            clock.name
-            (Clock.period_ns clock)
-            clock.port)
-      ; [ "derive_clock_uncertainty"; "" ]
-      ; false_path_from_ports B.asynchronous_inputs
-      ; false_path_to_ports B.asynchronous_outputs
-      ; (match peripheral_constraints with
-         | [] -> []
-         | constraints -> "" :: constraints)
-      ]
+    header "Timing constraints" @ List.concat (List.intersperse groups ~sep:[ "" ])
     |> String.concat_lines
   ;;
 

@@ -57,11 +57,9 @@ val seven_segment_port : string
 
 (** {1 Timing} *)
 
-(** Switches and keys. They're mechanical, so [Constraints] false-paths them. *)
-val asynchronous_inputs : Pin.t list
-
-(** LEDs and the seven-segment displays. *)
-val asynchronous_outputs : Pin.t list
+(** False paths for the switches and keys, which are mechanical, and for the LEDs and
+    displays, which a human looks at. *)
+val sdc_constraints : Sdc.t list
 
 (** {1 Pins} *)
 

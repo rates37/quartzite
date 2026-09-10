@@ -7,7 +7,7 @@ module type S = sig
   module O : Interface.S
 
   val pin_groups : (string * Pin.t list) list
-  val sdc_constraints : string list
+  val sdc_constraints : Sdc.t list
 end
 
 module None = struct

@@ -45,10 +45,13 @@ module type S = sig
       several gives one per part. *)
   val pin_groups : (string * Pin.t list) list
 
-  (** Extra timing constraints to append to the generated .sdc. [Constraints] does collect
-      these, but every peripheral is [Peripheral.None] so far, so in practice the list has
-      always been empty. *)
-  val sdc_constraints : string list
+  (** The timing constraints this peripheral needs. [Constraints] merges them with the
+      board's and sorts the result, so a peripheral does not have to know where its
+      constraints land in the file.
+
+      Every peripheral is [Peripheral.None] so far, so in practice the list has always
+      been empty. *)
+  val sdc_constraints : Sdc.t list
 end
 
 (** A peripheral the board doesn't have: no ports, no pins, no constraints. Built on

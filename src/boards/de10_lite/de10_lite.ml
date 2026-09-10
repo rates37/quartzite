@@ -40,8 +40,14 @@ module Basic = struct
   let seven_segment_active_low = true
 
   (* Built from the pin table *)
-  let asynchronous_inputs = List.concat [ Pin_table.switches; Pin_table.keys ]
-  let asynchronous_outputs = List.concat [ Pin_table.leds; Pin_table.seven_segment ]
+  (* Switches and keys are mechanical and the LEDs and displays are looked at by a human,
+     so there is nothing to analyse on any of them. Built from the pin table rather than
+     from port names, so a change there carries into the .sdc. *)
+  let sdc_constraints =
+    [ Sdc.false_path_from_pins (List.concat [ Pin_table.switches; Pin_table.keys ])
+    ; Sdc.false_path_to_pins (List.concat [ Pin_table.leds; Pin_table.seven_segment ])
+    ]
+  ;;
 
   module Pins = struct
     (* The other groups in [Pin_table] (VGA, SDRAM, GPIO, Arduino, accelerometer) are

@@ -81,17 +81,26 @@ module type Without_pins = sig
 
   (** {1 Timing} *)
 
-  (** Pins there's no point running timing analysis on: mechanical inputs and things a
-      human looks at. [Constraints] turns these into set_false_path, which stops the
-      timing report filling up with meaningless I/O failures on switches and LEDs.
+  (** The board's own timing constraints. [Constraints] emits these together with the
+      clocks above, whatever a peripheral or a design adds, and sorts the result.
 
-      Note this is deliberately not "all inputs" and "all outputs". VGA and SDRAM pins are
-      outputs, but false-pathing those would discard meaningful analysis. A board
-      should build these lists out of its own pin groups and not name ports by hand,
-      so a board with eight displays covers all eight without a second edit. *)
-  val asynchronous_inputs : Pin.t list
+      In practice these are the false paths: pins there is no point analysing, being
+      mechanical inputs and things a human looks at. Without them the timing report fills
+      up with meaningless I/O failures on switches and LEDs.
 
-  val asynchronous_outputs : Pin.t list
+      Deliberately not "all inputs" and "all outputs". VGA and SDRAM pins are outputs,
+      but false-pathing those would discard important anaylsis results. Build the lists out of
+      the board's own pin groups rather than naming ports by hand, so a board with eight
+      displays covers all eight without any modification needed:
+
+      {[
+        let sdc_constraints =
+          [ Sdc.false_path_from_pins (Pin_table.switches @ Pin_table.keys)
+          ; Sdc.false_path_to_pins (Pin_table.leds @ Pin_table.seven_segment)
+          ]
+        ;;
+      ]} *)
+  val sdc_constraints : Sdc.t list
 
   (** {1 Peripherals}
 

@@ -111,8 +111,7 @@ module Dummy_basic = struct
   let seven_segment_port = "hex"
   let keys_active_low = false
   let seven_segment_active_low = false
-  let asynchronous_inputs = []
-  let asynchronous_outputs = []
+  let sdc_constraints = []
 
   module Pins = struct
     let core =

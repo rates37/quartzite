@@ -31,8 +31,12 @@ module Make (_ : Board_intf.S) : sig
       to read. *)
   val qsf : project:string -> top:string -> string
 
-  (** Timing constraints, built from the board's [clocks], [asynchronous_inputs] and
-      [asynchronous_outputs] so they can't drift away from the board definition. *)
+  (** Timing constraints, from the board's [clocks] and [sdc_constraints] plus whatever
+      its peripherals contribute, so they can't drift away from the board definition.
+
+      The list is sorted with [Sdc.sort] rather than emitted in the order it was
+      assembled, since a .sdc has to declare a clock before anything refers to it. One
+      blank line separates each group of constraints from the next. *)
   val sdc : unit -> string
 
   (** The project file. [quartus_version] is passed in rather than hardcoded.
