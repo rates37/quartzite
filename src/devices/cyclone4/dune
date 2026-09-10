@@ -1,5 +1,4 @@
-; TODO: empty. Cyclone IV E support, for the DE2-115. Needs the same shape as
-; src/devices/max10: a Part, a Device functor over it, Pll and Attribute.
+; TODO: only Attribute so far, lots missing
 
 (library
  (public_name quartzite.cyclone4)
