@@ -28,26 +28,37 @@ module Make (_ : Board_intf.S) : sig
       The file also turns on TIMEQUEST_REPORT_WORST_CASE_TIMING_PATHS, so that the timing
       analyser records the tightest paths per clock and corner instead of only their
       slack. [Report.worst_paths] reads them, and without the assignment there is nothing
-      to read. *)
-  val qsf : project:string -> top:string -> string
+      to read.
+
+      [top] is the module [Rtl_generator] emits, and names both the VERILOG_FILE and by
+      default the TOP_LEVEL_ENTITY. A design that supplies its own wrapper overrides the
+      second through [build_inputs]. *)
+  val qsf : ?build_inputs:Build_inputs.t -> project:string -> top:string -> unit -> string
 
   (** Timing constraints, from the board's [clocks] and [sdc_constraints] plus whatever
       its peripherals contribute, so they can't drift away from the board definition.
 
+      A design contributes through [build_inputs], which is where a PLL's
+      [derive_pll_clocks] comes from.
+
       The list is sorted with [Sdc.sort] rather than emitted in the order it was
       assembled, since a .sdc has to declare a clock before anything refers to it. One
       blank line separates each group of constraints from the next. *)
-  val sdc : unit -> string
+  val sdc : ?build_inputs:Build_inputs.t -> unit -> string
 
   (** The project file. [quartus_version] is passed in rather than hardcoded.
       [Toolchain.version] is where it normally comes from. *)
   val qpf : project:string -> quartus_version:string -> string
 
-  (** Writes project.qsf, project.sdc and project.qpf into [dir], which must exist. *)
+  (** Writes project.qsf, project.sdc and project.qpf into [dir], which must exist. The
+      files a design generates are not written here. [Project.emit] does that, since it
+      is what knows the directory is for one build. *)
   val write_all
-    :  dir:string
+    :  ?build_inputs:Build_inputs.t
+    -> dir:string
     -> project:string
     -> top:string
     -> quartus_version:string
+    -> unit
     -> unit
 end

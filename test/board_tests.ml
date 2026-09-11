@@ -30,7 +30,7 @@ let sanitise name =
 let check_pin_assignments (module B : Board_intf.S) =
   let module Constraints = Constraints.Make (B) in
   let module Generator = Rtl_generator.Make (B) in
-  let qsf = Constraints.qsf ~project:"p" ~top:Generator.top_name in
+  let qsf = Constraints.qsf ~project:"p" ~top:Generator.top_name () in
   let count substring =
     String.split_lines qsf
     |> List.count ~f:(fun line -> String.is_substring line ~substring)
@@ -80,7 +80,7 @@ let check_ports_match_pins (module B : Board_intf.S) =
     |> Map.of_alist_exn (module String)
   in
   let assigned =
-    Constraints.qsf ~project:"p" ~top:Generator.top_name
+    Constraints.qsf ~project:"p" ~top:Generator.top_name ()
     |> String.split_lines
     |> List.filter_map ~f:(fun line ->
       match String.split (String.strip line) ~on:' ' with

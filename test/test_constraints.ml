@@ -18,7 +18,7 @@ let%expect_test "a pin cannot reach the .qsf without its I/O standard" =
   (* Negative control for the check in [Board_tests]. [Pin.to_qsf_lines] is what keeps the
      counts equal, so the guard is only worth anything if it would notice them differing. *)
   let module C = Constraints.Make (De10_lite) in
-  let qsf = C.qsf ~project:"p" ~top:"t" in
+  let qsf = C.qsf ~project:"p" ~top:"t" () in
   let sabotaged =
     String.split_lines qsf
     |> List.filter ~f:(fun line ->
@@ -34,7 +34,7 @@ let%expect_test "a pin cannot reach the .qsf without its I/O standard" =
 
 let%expect_test "identity comes from the board, not from a literal" =
   let module C = Constraints.Make (De10_lite) in
-  let qsf = C.qsf ~project:"my_project" ~top:"my_top" in
+  let qsf = C.qsf ~project:"my_project" ~top:"my_top" () in
   String.split_lines qsf
   |> List.filter ~f:(fun line ->
     List.exists [ "FAMILY"; "DEVICE"; "TOP_LEVEL_ENTITY"; "SDC_FILE" ] ~f:(fun name ->
@@ -74,7 +74,7 @@ let%expect_test "[write_all] produces the three files" =
   (try Stdlib.Sys.mkdir dir 0o755 with
    | Sys_error _ -> ());
   let module C = Constraints.Make (De10_lite) in
-  C.write_all ~dir ~project:"proj" ~top:"top" ~quartus_version:"18.1";
+  C.write_all ~dir ~project:"proj" ~top:"top" ~quartus_version:"18.1" ();
   Stdlib.Sys.readdir dir
   |> Array.to_list
   |> List.sort ~compare:String.compare

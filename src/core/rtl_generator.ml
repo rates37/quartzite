@@ -139,14 +139,21 @@ module Make (B : Board_intf.S) = struct
     { Top.O.leds; seven_segment = List.map seven_segment ~f:pack_display; peripherals }
   ;;
 
+  (* Elaboration produces the build inputs: a driver contributes as it builds
+     signals, so the .qip a design needs is known only once the design has been run. *)
   let circuit user_create =
     let module Circuit = Circuit.With_interface (Top.I) (Top.O) in
     let scope = Scope.create ~flatten_design:false () in
-    Circuit.create_exn ~name:top_name (create user_create scope), scope
+    let circuit, build_inputs =
+      Build_inputs.collect (fun () ->
+        Circuit.create_exn ~name:top_name (create user_create scope))
+    in
+    circuit, scope, build_inputs
   ;;
 
   let generate user_create output_mode =
-    let circuit, scope = circuit user_create in
-    Rtl.output ~output_mode ~database:(Scope.circuit_database scope) Verilog circuit
+    let circuit, scope, build_inputs = circuit user_create in
+    Rtl.output ~output_mode ~database:(Scope.circuit_database scope) Verilog circuit;
+    build_inputs
   ;;
 end

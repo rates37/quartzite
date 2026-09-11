@@ -1,0 +1,94 @@
+(* build_inputs.ml *)
+open! Base
+
+type t =
+  { assignments : (string * string) list
+  ; sdc_constraints : Sdc.t list
+  ; files : (string * string) list
+  ; top_level_entity : string option
+  }
+[@@deriving sexp_of, equal]
+
+let empty =
+  { assignments = []; sdc_constraints = []; files = []; top_level_entity = None }
+;;
+
+(* Order is contribution order and a repeat of something already there gets dropped. Two
+   instances of the same IP contribute the same .qip, and the .qsf wants one line. *)
+let append_new existing added ~equal =
+  List.fold added ~init:existing ~f:(fun kept value ->
+    if List.mem kept value ~equal then kept else kept @ [ value ])
+;;
+
+let combine left right =
+  let files =
+    List.fold right.files ~init:left.files ~f:(fun files (name, contents) ->
+      match List.Assoc.find files name ~equal:String.equal with
+      | Some existing when String.equal existing contents -> files
+      | Some _ ->
+        raise_s
+          [%message
+            "Two contributors generate different files under the same name"
+              ~file:(name : string)
+              ~hint:"give one of them a different name"]
+      | None -> files @ [ name, contents ])
+  in
+  let top_level_entity =
+    match left.top_level_entity, right.top_level_entity with
+    | None, entity | entity, None -> entity
+    | Some left, Some right when String.equal left right -> Some left
+    | Some left, Some right ->
+      raise_s
+        [%message
+          "Two contributors each set the top-level entity"
+            (left : string)
+            (right : string)
+            ~hint:"only one thing can own the top level; drop one of them"]
+  in
+  { assignments =
+      append_new left.assignments right.assignments ~equal:[%equal: string * string]
+  ; sdc_constraints =
+      append_new left.sdc_constraints right.sdc_constraints ~equal:Sdc.equal
+  ; files
+  ; top_level_entity
+  }
+;;
+
+let concat inputs = List.fold inputs ~init:empty ~f:combine
+let global_assignment ~name ~value = { empty with assignments = [ name, value ] }
+let verilog_file file = global_assignment ~name:"VERILOG_FILE" ~value:file
+let qip_file file = global_assignment ~name:"QIP_FILE" ~value:file
+let mif_file file = global_assignment ~name:"MIF_FILE" ~value:file
+let sdc constraints = { empty with sdc_constraints = constraints }
+let top_level_entity entity = { empty with top_level_entity = Some entity }
+let generated_file ~name ~contents = { empty with files = [ name, contents ] }
+
+let qsf_assignments t =
+  List.map t.assignments ~f:(fun (name, value) ->
+    Printf.sprintf "set_global_assignment -name %s %s" name value)
+;;
+
+let sdc_constraints t = t.sdc_constraints
+let files_to_write t = t.files
+let top_level_entity_override t = t.top_level_entity
+
+(* A stack rather than one accumulator so that a nested [collect] takes its own
+   contributions and nothing else. Contributions made outside any [collect] land nowhere,
+   which is the case where nothing is being generated: a simulation elaborates the same
+   design and has no project to put anything in. *)
+let collecting : t ref list ref = ref []
+
+let contribute inputs =
+  match !collecting with
+  | [] -> ()
+  | current :: _ -> current := combine !current inputs
+;;
+
+let collect f =
+  let current = ref empty in
+  collecting := current :: !collecting;
+  let result =
+    Exn.protect ~f ~finally:(fun () -> collecting := List.tl_exn !collecting)
+  in
+  result, !current
+;;

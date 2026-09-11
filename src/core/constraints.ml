@@ -13,7 +13,10 @@ module Make (B : Board_intf.S) = struct
   let global name value = Printf.sprintf "set_global_assignment -name %s %s" name value
   let quoted = Printf.sprintf "%S"
 
-  let qsf ~project ~top =
+  let qsf ?(build_inputs = Build_inputs.empty) ~project ~top () =
+    let top_level_entity =
+      Option.value (Build_inputs.top_level_entity_override build_inputs) ~default:top
+    in
     let pin_lines =
       List.concat_map B.Pins.groups ~f:(fun (group, pins) ->
         (Printf.sprintf "# %s" group :: List.concat_map pins ~f:Pin.to_qsf_lines) @ [ "" ])
@@ -22,7 +25,7 @@ module Make (B : Board_intf.S) = struct
       [ header "Pin and global assignments"
       ; [ global "FAMILY" (quoted (Family.to_string B.Device.family))
         ; global "DEVICE" B.device
-        ; global "TOP_LEVEL_ENTITY" top
+        ; global "TOP_LEVEL_ENTITY" top_level_entity
         ; global "PROJECT_OUTPUT_DIRECTORY" "output_files"
         ; ""
           (* A backstop for pins this file doesn't assign. Every pin we do assign gets
@@ -42,6 +45,11 @@ module Make (B : Board_intf.S) = struct
         ; global "SDC_FILE" (project ^ ".sdc")
         ; ""
         ]
+        (* After the board's own file list so a design's extra sources read as additions
+           to it and not part of it. *)
+      ; (match Build_inputs.qsf_assignments build_inputs with
+         | [] -> []
+         | assignments -> assignments @ [ "" ])
       ; (match B.extra_global_assignments with
          | [] -> []
          | assignments -> assignments @ [ "" ])
@@ -53,13 +61,14 @@ module Make (B : Board_intf.S) = struct
   (* A blank line between one group of constraints and the next, and none inside a
      group. Nothing is emitted for a group whose constraints all produce no lines, which
      is what a false path over an empty pin list does. *)
-  let sdc () =
+  let sdc ?(build_inputs = Build_inputs.empty) () =
     let constraints =
       List.concat
         [ List.map B.clocks ~f:(fun clock -> Sdc.Create_clock clock)
         ; [ Sdc.Derive_clock_uncertainty ]
         ; B.sdc_constraints
         ; B.Peripherals.sdc_constraints
+        ; Build_inputs.sdc_constraints build_inputs
         ]
       |> Sdc.sort
     in
@@ -87,14 +96,21 @@ module Make (B : Board_intf.S) = struct
     |> String.concat_lines
   ;;
 
-  let write_all ~dir ~project ~top ~quartus_version =
+  let write_all
+        ?(build_inputs = Build_inputs.empty)
+        ~dir
+        ~project
+        ~top
+        ~quartus_version
+        ()
+    =
     let write extension contents =
       Out_channel.write_all
         (Printf.sprintf "%s/%s.%s" dir project extension)
         ~data:contents
     in
-    write "qsf" (qsf ~project ~top);
-    write "sdc" (sdc ());
+    write "qsf" (qsf ~build_inputs ~project ~top ());
+    write "sdc" (sdc ~build_inputs ());
     write "qpf" (qpf ~project ~quartus_version)
   ;;
 end

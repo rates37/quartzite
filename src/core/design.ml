@@ -35,6 +35,11 @@ module Make (B : Board_intf.S) = struct
 
   module Project = Project.Make (B)
 
+  (** What a design adds to the Quartus project: an extra source file, a timing
+      constraint, a .mif. [Build_inputs.contribute] is how a design or a driver says so
+      while it elaborates. *)
+  module Build_inputs = Build_inputs
+
   (** Simulates the whole board, pins and everything, etc. *)
   module Sim = Board_sim.Make (B)
 

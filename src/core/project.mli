@@ -16,13 +16,16 @@ module Make (B : Board_intf.S) : sig
   val top_name : string
 
   (** Writes four files into [dir], creating it if it doesn't exist: top_name.v, plus
-      project.qsf, project.sdc and project.qpf. *)
+      project.qsf, project.sdc and project.qpf. A design contributing files of its own,
+      a .mif or a wrapper, gets those written there too.
+
+      Returns what the design contributed so a caller knows which files exist. *)
   val emit
     :  Rtl_generator.Make(B).User_application.create_fn
     -> dir:string
     -> project:string
     -> quartus_version:string
-    -> unit
+    -> Build_inputs.t
 
   (** Standard [main] for an example design.
 

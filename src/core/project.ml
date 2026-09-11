@@ -21,10 +21,21 @@ module Make (B : Board_intf.S) = struct
 
   let emit create ~dir ~project ~quartus_version =
     ensure_directory dir;
-    (* Everything goes in one Verilog file, top level and any submodules, because the
-       .qsf names exactly one VERILOG_FILE. *)
-    Rtl_generator.generate create (To_file (Stdlib.Filename.concat dir (top_name ^ ".v")));
-    Constraints.write_all ~dir ~project ~top:top_name ~quartus_version
+    (* The design's own module and everything under it go in one file. A design can add
+       further sources through [Build_inputs], and each gets its own VERILOG_FILE. *)
+    let build_inputs =
+      Rtl_generator.generate
+        create
+        (To_file (Stdlib.Filename.concat dir (top_name ^ ".v")))
+    in
+    List.iter (Build_inputs.files_to_write build_inputs) ~f:(fun (name, contents) ->
+      let path = Stdlib.Filename.concat dir name in
+      (* A generated name may carry a directory, e.g. "ip/uart.qip", which is how IP
+         generated into its own folder reaches the project. *)
+      ensure_directory (Stdlib.Filename.dirname path);
+      Stdio.Out_channel.write_all path ~data:contents);
+    Constraints.write_all ~build_inputs ~dir ~project ~top:top_name ~quartus_version ();
+    build_inputs
   ;;
 
   let main ?quartus_version ?allowed_message_codes create =
@@ -86,11 +97,14 @@ module Make (B : Board_intf.S) = struct
     in
     match !emit_project, compile with
     | None, false ->
-      Rtl_generator.generate
-        create
-        (match !output_file with
-         | Some file -> To_file file
-         | None -> To_channel Stdio.stdout)
+      let (_ : Build_inputs.t) =
+        Rtl_generator.generate
+          create
+          (match !output_file with
+           | Some file -> To_file file
+           | None -> To_channel Stdio.stdout)
+      in
+      ()
     | _ ->
       (* Default to the version that's actually installed, since declaring one you don't
          have can cause problems (Quartus may attempt to open it, but it's not guaranteed
@@ -111,7 +125,7 @@ module Make (B : Board_intf.S) = struct
                     "Need a version for the .qpf. Either point at a Quartus install with \
                      -quartus-root, or specify the version with -quartus-version"))
       in
-      emit create ~dir ~project:!project ~quartus_version;
+      let (_ : Build_inputs.t) = emit create ~dir ~project:!project ~quartus_version in
       Stdio.printf "emitted %s into %s\n%!" !project dir;
       if compile
       then (

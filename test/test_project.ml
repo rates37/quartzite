@@ -26,7 +26,7 @@ let%expect_test "the check notices a port added on only one side" =
 let%expect_test "the top-level name is shared, not written twice" =
   let module Generator = Rtl_generator.Make (De10_lite) in
   let module Constraints = Constraints.Make (De10_lite) in
-  let qsf = Constraints.qsf ~project:"p" ~top:Generator.top_name in
+  let qsf = Constraints.qsf ~project:"p" ~top:Generator.top_name () in
   printf "top_name = %s\n" Generator.top_name;
   String.split_lines qsf
   |> List.filter ~f:(fun line ->
@@ -44,9 +44,11 @@ let%expect_test "the top-level name is shared, not written twice" =
 let%expect_test "the generated top level's ports" =
   let module Generator = Rtl_generator.Make (De10_lite) in
   let buffer = Buffer.create 8192 in
-  Generator.generate
-    (fun _scope i -> { Generator.User_application.empty_output with leds = i.switches })
-    (To_buffer buffer);
+  let (_ : Build_inputs.t) =
+    Generator.generate
+      (fun _scope i -> { Generator.User_application.empty_output with leds = i.switches })
+      (To_buffer buffer)
+  in
   (* Just the port declarations. The body is the reset counter plus the wiring. *)
   Buffer.contents buffer
   |> String.split_lines
@@ -155,11 +157,13 @@ let%expect_test "[-emit-project] produces four files" =
   let module Project = Project.Make (De10_lite) in
   let module Generator = Rtl_generator.Make (De10_lite) in
   let dir = "emit_project_output" in
-  Project.emit
-    (fun _scope i -> { Generator.User_application.empty_output with leds = i.switches })
-    ~dir
-    ~project:"de10_lite"
-    ~quartus_version:"18.1";
+  let (_ : Build_inputs.t) =
+    Project.emit
+      (fun _scope i -> { Generator.User_application.empty_output with leds = i.switches })
+      ~dir
+      ~project:"de10_lite"
+      ~quartus_version:"18.1"
+  in
   Stdlib.Sys.readdir dir
   |> Array.to_list
   |> List.sort ~compare:String.compare
