@@ -27,13 +27,18 @@ module Device = Quartzite_max10.Device_10m50
 val clocks : Clock.t list
 val primary_clock : Clock.t
 
-(** The 50 MHz oscillator. *)
+(** [clk2] and [adc_clk] under the names a design types them as. See [Clocks]. *)
+module Clocks = Clocks
+
+(** The 50 MHz oscillator (the [primary_clock]). *)
 val clk1 : Clock.t
 
-(** A second 50 MHz oscillator, independent of [clk1]. *)
+(** A second 50 MHz oscillator independent of [clk1]. Reached from a design as
+    [i.other_clocks.clk2]. *)
 val clk2 : Clock.t
 
-(** 10 MHz, dedicated to the on-die ADC. *)
+(** 10 MHz, dedicated to the on-die ADC. Reached from a design as
+    [i.other_clocks.adc]. *)
 val adc_clk : Clock.t
 
 (** {1 Counts. Zero means the board lacks it entirely.} *)

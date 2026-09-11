@@ -100,11 +100,22 @@ module Make (B : Board_intf.S) = struct
 
   let create user_create scope (i : Signal.t Top.I.t) =
     let open Signal in
-    let clock =
-      match List.findi B.clocks ~f:(fun _ clock -> Clock.equal clock B.primary_clock) with
+    (* [Top.I.clocks] is in the order the board lists them, so a clock is found by
+       position. [Board.Make] has already checked that every one of these lookups
+       succeeds. *)
+    let clock_port (clock : Clock.t) =
+      match List.findi B.clocks ~f:(fun _ candidate -> Clock.equal candidate clock) with
       | Some (index, _) -> List.nth_exn i.clocks index
-      | None -> raise_s [%message "Board's primary clock is not among its clocks"]
+      | None ->
+        raise_s
+          [%message
+            "Board asks for a clock it does not declare"
+              ~board:(B.name : string)
+              ~(clock : Clock.t)
+              ~clocks:(B.clocks : Clock.t list)]
     in
+    let clock = clock_port B.primary_clock in
+    let other_clocks = B.Clocks.map B.Clocks.clocks ~f:clock_port in
     let clear = power_on_reset ~clock in
     (* Polarity is a board property. This is the only place it gets applied. *)
     let buttons = if B.keys_active_low then ~:(i.keys) else i.keys in
@@ -113,6 +124,7 @@ module Make (B : Board_intf.S) = struct
         scope
         { User_application.I.clock
         ; clear
+        ; other_clocks
         ; switches = i.switches
         ; buttons
         ; peripherals = i.peripherals

@@ -7,6 +7,7 @@ module Make (B : Board_intf.S) = struct
     type 'a t =
       { clock : 'a
       ; clear : 'a
+      ; other_clocks : 'a B.Clocks.t [@rtlprefix "clock_"]
       ; switches : 'a [@bits B.num_switches]
       ; buttons : 'a [@bits B.num_keys]
       ; peripherals : 'a B.Peripherals.I.t

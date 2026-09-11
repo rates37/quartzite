@@ -67,6 +67,31 @@ let%expect_test "clocks" =
     |}]
 ;;
 
+(* A design names the other oscillators instead of indexing [clocks]. This one reads the
+   ADC clock by name, which is what the on-die ADC needs, and it would stop compiling
+   rather than change meaning if the board reordered its clock list. *)
+let _adc_clock_by_name (i : Hardcaml.Signal.t Board.I.t) = i.other_clocks.adc
+
+let%expect_test "the clocks a design can name" =
+  List.iter
+    De10_lite.Clocks.(
+      to_list (map2 port_names clocks ~f:(fun field clock -> field, clock)))
+    ~f:(fun (field, (clock : Clock.t)) ->
+      printf "i.other_clocks.%-6s %-14s %d Hz\n" field clock.port clock.frequency_hz);
+  (* The extra ports the design interface gains, over and above the primary [clock]. *)
+  List.iter
+    Board.I.(to_list port_names)
+    ~f:(fun name ->
+      if String.is_prefix name ~prefix:"clock_" then printf "port %s\n" name);
+  [%expect
+    {|
+    i.other_clocks.clk2   clock2_50      50000000 Hz
+    i.other_clocks.adc    clock_adc_10   10000000 Hz
+    port clock_clk2
+    port clock_adc
+    |}]
+;;
+
 let%expect_test "the board's pin groups" =
   List.iter De10_lite.Pins.groups ~f:(fun (name, pins) ->
     printf "%-12s %3d\n" name (List.length pins));

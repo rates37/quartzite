@@ -16,6 +16,54 @@ module Make (B : Board_intf.Basic) = struct
             ~board:(B.name : string)
             ~primary_clock:(B.primary_clock : Clock.t)
             ~clocks:(B.clocks : Clock.t list)];
+    (* [Clocks] is how a design names an oscillator, and the primary clock is the only one
+       reachable without it. *)
+    let named_clocks =
+      B.Clocks.(to_list (map2 port_names clocks ~f:(fun field clock -> field, clock)))
+    in
+    List.iter named_clocks ~f:(fun (field, clock) ->
+      if Clock.equal clock B.primary_clock
+      then
+        raise_s
+          [%message
+            "Board's [Clocks] names the primary clock, which a design already reaches as \
+             [clock]"
+              ~board:(B.name : string)
+              ~(field : string)
+              ~(clock : Clock.t)];
+      if not (List.exists B.clocks ~f:(Clock.equal clock))
+      then
+        raise_s
+          [%message
+            "Board's [Clocks] names a clock that is not one of its [clocks]"
+              ~board:(B.name : string)
+              ~(field : string)
+              ~(clock : Clock.t)
+              ~clocks:(B.clocks : Clock.t list)]);
+    (match
+       List.map named_clocks ~f:(fun (_, clock) -> clock.Clock.port)
+       |> List.find_all_dups ~compare:String.compare
+     with
+     | [] -> ()
+     | duplicated ->
+       raise_s
+         [%message
+           "Board's [Clocks] names the same clock twice"
+             ~board:(B.name : string)
+             ~ports:(duplicated : string list)]);
+    List.iter B.clocks ~f:(fun clock ->
+      if
+        (not (Clock.equal clock B.primary_clock))
+        && not (List.exists named_clocks ~f:(fun (_, named) -> Clock.equal named clock))
+      then
+        raise_s
+          [%message
+            "Board declares a clock no design can reach"
+              ~board:(B.name : string)
+              ~(clock : Clock.t)
+              ~hint:
+                "add a field for it to the board's [Clocks], or drop it from [clocks] \
+                 along with its pin"]);
     (* Catches a board paired with a device module for a different part. Left alone it
        would show up much later as something like wrong flash geometry, wrong number of ADC
        blocks, etc. *)

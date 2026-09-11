@@ -41,6 +41,12 @@ module Make (_ : Board_intf.S) : sig
       A design contributes through [build_inputs], which is where a PLL's
       [derive_pll_clocks] comes from.
 
+      Every clock the board declares gets a [create_clock] including one that no design 
+      reads. The port exists either way, because [Rtl_generator.Top.I] declares one per
+      entry in [clocks], and constraining it stops the timing analyser inventing a
+      default period for it. The cost is a Quartus warning if the fitter optimises the
+      port away.
+
       The list is sorted with [Sdc.sort] rather than emitted in the order it was
       assembled, since a .sdc has to declare a clock before anything refers to it. One
       blank line separates each group of constraints from the next. *)

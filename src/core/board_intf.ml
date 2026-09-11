@@ -16,6 +16,36 @@ open! Core
       module _ : Board_intf.S = De10_lite
     ]} *)
 
+(** The board's oscillators other than the primary one, named.
+
+    A design reaches these through [User_application.I.other_clocks], so the field names
+    here are what a design types: [i.other_clocks.adc] rather than an index into
+    [clocks]. [clocks] below pairs each field with the [Clock.t] it carries, which is how
+    [Rtl_generator] works out which top-level port to route where. A board with only one
+    oscillator uses [No_other_clocks].
+
+    The primary clock is deliberately not in here. It's what [clear] is synchronised to
+    and what [Board_sim.elapse] counts so it stays a field of its own.
+
+    PLL outputs are not clocks in this sense. They're signals the design can produce, not
+    ports the board drives. *)
+module type Clocks = sig
+  include Hardcaml.Interface.S
+
+  (** Which oscillator each field carries. Every clock here must be one of the board's
+      [clocks] and must not be the primary. [Board.Make] checks that, and checks that
+      between them, the primary and these cover every clock the board declares. *)
+  val clocks : Clock.t t
+end
+
+(** For a board whose only oscillator is [primary_clock]. Contributes no ports, similar
+    to [Peripheral.None]. *)
+module No_other_clocks : Clocks = struct
+  include Hardcaml.Interface.Empty
+
+  let clocks = None
+end
+
 (** The parts of a board that are the same whether or not the pin lists have been filled
     in. Don't write this directly. See [Basic] and [S] below. *)
 module type Without_pins = sig
@@ -35,7 +65,14 @@ module type Without_pins = sig
       [primary_clock]; [Board.Make] checks both. *)
   val clocks : Clock.t list
 
+  (** Every one of [clocks] becomes a top-level port with a pin assignment and a
+      [create_clock] in the .sdc, whether or not a design reads it. *)
+
   val primary_clock : Clock.t
+
+  (** The rest of [clocks], under names a design can type. [No_other_clocks] for a board
+      that has none. *)
+  module Clocks : Clocks
 
   (** {1 Counts}
 

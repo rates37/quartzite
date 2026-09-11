@@ -136,6 +136,52 @@ let check_no_duplicate_pins (module B : Board_intf.S) =
   duplicates "port bit" ~f:Pin.name
 ;;
 
+let check_other_clocks_are_routed (module B : Board_intf.S) =
+  (* A design names an oscillator through [other_clocks], and the only thing standing
+     between that name and the right physical pin is a lookup by position in [B.clocks].
+     Getting it wrong wires a design to the wrong oscillator, which nothing else here
+     catches.
+
+     The clock is read as data rather than used to clock a register, because a
+     combinational path from the port to an LED is what a simulation can observe. *)
+  let module Generator = Rtl_generator.Make (B) in
+  let module User = Generator.User_application in
+  let module Sim = Cyclesim.With_interface (Generator.Top.I) (Generator.Top.O) in
+  let fields = B.Clocks.(to_list port_names) in
+  let clocks = B.Clocks.(to_list clocks) in
+  List.iteri (List.zip_exn fields clocks) ~f:(fun index (field, clock) ->
+    let create _scope (i : Signal.t User.I.t) =
+      { User.empty_output with
+        leds =
+          Signal.uresize (List.nth_exn (B.Clocks.to_list i.other_clocks) index) B.num_leds
+      }
+    in
+    let sim =
+      Sim.create (Generator.create create (Scope.create ~flatten_design:true ()))
+    in
+    let inputs = Cyclesim.inputs sim in
+    let outputs = Cyclesim.outputs sim in
+    let port =
+      List.nth_exn
+        inputs.clocks
+        (Option.value_exn (List.findi B.clocks ~f:(fun _ c -> Clock.equal c clock)) |> fst)
+    in
+    List.iter [ 0; 1; 0 ] ~f:(fun level ->
+      port := Bits.of_int ~width:1 level;
+      Cyclesim.cycle sim;
+      let seen = Bits.to_int (Bits.select !(outputs.leds) 0 0) in
+      if seen <> level
+      then
+        print_s
+          [%message
+            "A clock named in [Clocks] is not wired to the port it says it is"
+              ~board:B.name
+              ~(field : string)
+              ~(clock : Clock.t)
+              ~drove:(level : int)
+              ~design_saw:(seen : int)]))
+;;
+
 let check_reference_pin_table (module B : Board_intf.S) =
   (* Boards for which Intel ships a reference project keep a trimmed copy under
      test/reference/, named after the board. *)
@@ -408,6 +454,11 @@ module Make (B : Board_intf.S) = struct
 
   let%expect_test "the Verilog ports and the .qsf targets are the same set" =
     check_ports_match_pins (module B);
+    [%expect {| |}]
+  ;;
+
+  let%expect_test "each named clock reaches a design from the right port" =
+    check_other_clocks_are_routed (module B);
     [%expect {| |}]
   ;;
 

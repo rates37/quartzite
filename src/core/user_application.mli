@@ -24,7 +24,15 @@ module Make (B : Board_intf.S) : sig
   module I : sig
     type 'a t =
       { clock : 'a
+        (** The board's primary oscillator. [clear] should be synchronous to this one. *)
       ; clear : 'a
+      ; other_clocks : 'a B.Clocks.t
+        (** The board's remaining oscillators, by name: [i.other_clocks.adc] on a board
+            that has an ADC clock. A design needing only one clock ignores this field.
+
+            Nothing resets these domains. [clear] belongs to [clock], so a register
+            clocked by another oscillator that reads it is crossing a clock domain.
+            Synchronise first. *)
       ; switches : 'a
       ; buttons : 'a (** 1 means pressed, whatever the board's wiring does. *)
       ; peripherals : 'a B.Peripherals.I.t

@@ -101,6 +101,9 @@ module Dummy_basic = struct
 
   let primary_clock = dummy_clock
   let clocks = [ primary_clock ]
+
+  module Clocks = Board_intf.No_other_clocks
+
   let num_switches = 1
   let num_keys = 1
   let num_leds = 1
@@ -202,6 +205,95 @@ let%expect_test "[primary_clock] must be one of [clocks]" =
     ("Board's [primary_clock] is not one of its [clocks]" (board Dummy)
      (primary_clock ((name clk50) (port clk50) (frequency_hz 50000000)))
      (clocks (((name clk10) (port clk10) (frequency_hz 10000000)))))
+    |}]
+;;
+
+(* A second oscillator, for the [Clocks] checks below. *)
+let spare_clock = { Clock.name = "clk10"; port = "clk10"; frequency_hz = 10_000_000 }
+
+module Spare_clocks = struct
+  type 'a t = { spare : 'a } [@@deriving sexp_of, hardcaml]
+
+  let clocks = { spare = spare_clock }
+end
+
+module _ : Board_intf.Clocks = Spare_clocks
+
+let%expect_test "a board's [Clocks] and its [clocks] must agree" =
+  let reject description board =
+    print_endline description;
+    match board () with
+    | () -> print_endline "  no error raised"
+    | exception exn -> print_s [%sexp (exn : exn)]
+  in
+  reject "a clock with no name a design can use" (fun () ->
+    let module _ = Board.Make (struct
+        include Dummy_basic
+
+        let clocks = [ primary_clock; spare_clock ]
+      end)
+    in
+    ());
+  reject "a name for a clock the board does not have" (fun () ->
+    let module _ = Board.Make (struct
+        include Dummy_basic
+        module Clocks = Spare_clocks
+      end)
+    in
+    ());
+  reject "the primary clock named a second time" (fun () ->
+    let module _ = Board.Make (struct
+        include Dummy_basic
+
+        module Clocks = struct
+          include Spare_clocks
+
+          let clocks = { spare = dummy_clock }
+        end
+      end)
+    in
+    ());
+  reject "one clock under two names, which leaves another unreachable" (fun () ->
+    let module _ = Board.Make (struct
+        include Dummy_basic
+
+        let clocks =
+          [ primary_clock
+          ; spare_clock
+          ; { Clock.name = "clk25"; port = "clk25"; frequency_hz = 25_000_000 }
+          ]
+        ;;
+
+        module Clocks = struct
+          type 'a t =
+            { first : 'a
+            ; second : 'a
+            }
+          [@@deriving sexp_of, hardcaml]
+
+          let clocks = { first = spare_clock; second = spare_clock }
+        end
+      end)
+    in
+    ());
+  [%expect
+    {|
+    a clock with no name a design can use
+    ("Board declares a clock no design can reach" (board Dummy)
+     (clock ((name clk10) (port clk10) (frequency_hz 10000000)))
+     (hint
+      "add a field for it to the board's [Clocks], or drop it from [clocks] along with its pin"))
+    a name for a clock the board does not have
+    ("Board's [Clocks] names a clock that is not one of its [clocks]"
+     (board Dummy) (field spare)
+     (clock ((name clk10) (port clk10) (frequency_hz 10000000)))
+     (clocks (((name clk50) (port clk50) (frequency_hz 50000000)))))
+    the primary clock named a second time
+    ("Board's [Clocks] names the primary clock, which a design already reaches as [clock]"
+     (board Dummy) (field spare)
+     (clock ((name clk50) (port clk50) (frequency_hz 50000000))))
+    one clock under two names, which leaves another unreachable
+    ("Board's [Clocks] names the same clock twice" (board Dummy) (ports (clk10)))
     |}]
 ;;
 

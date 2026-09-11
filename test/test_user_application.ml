@@ -15,6 +15,8 @@ let%expect_test "the inputs a design sees" =
     {|
     clock                   1
     clear                   1
+    clock_clk2              1
+    clock_adc               1
     switches               10
     buttons                 2
     |}]
@@ -56,7 +58,7 @@ let%expect_test "an absent peripheral costs nothing" =
   [%expect
     {|
     peripherals: 0 input, 0 output ports
-    total: 4 input ports, 13 output ports
+    total: 6 input ports, 13 output ports
     |}]
 ;;
 
@@ -94,6 +96,8 @@ let%expect_test "a design elaborates to RTL" =
         buttons,
         clear,
         clock,
+        clock_adc,
+        clock_clk2,
         leds,
         hex_segments0,
         hex_dp0,
@@ -113,6 +117,8 @@ let%expect_test "a design elaborates to RTL" =
         input [1:0] buttons;
         input clear;
         input clock;
+        input clock_adc;
+        input clock_clk2;
         output [9:0] leds;
         output [6:0] hex_segments0;
         output hex_dp0;

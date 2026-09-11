@@ -15,4 +15,7 @@ open! Base
     write designs against them. *)
 
 module Make (B : Board_intf.Basic) :
-  Board_intf.S with module Device = B.Device and module Peripherals = B.Peripherals
+  Board_intf.S
+  with module Device = B.Device
+   and module Peripherals = B.Peripherals
+   and module Clocks = B.Clocks

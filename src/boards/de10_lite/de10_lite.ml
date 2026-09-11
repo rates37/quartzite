@@ -2,16 +2,15 @@
 open! Base
 open Quartzite
 
-(* [Basic] defines a nested [Pins], and [Board.Make]'s result brings in a [Peripherals].
-   Alias them here while the names still mean the modules in this directory. *)
+(* [Basic] defines a nested [Pins], [Clocks] and [Peripherals]. Alias them here while the
+   names still mean the modules in this directory. *)
 module Pin_table = Pins
+module Board_clocks = Clocks
 module Board_peripherals = Peripherals
 
-(* Port names are Intel's, lowercased; see the header of [Pins]. Note the DE10-Lite user
-   manual/conventions call these MAX10_CLK1_50, MAX10_CLK2_50 and ADC_CLK_10 instead. *)
-let clk1 = { Clock.name = "clk50"; port = "clock_50"; frequency_hz = 50_000_000 }
-let clk2 = { Clock.name = "clk50_2"; port = "clock2_50"; frequency_hz = 50_000_000 }
-let adc_clk = { Clock.name = "adc_clk"; port = "clock_adc_10"; frequency_hz = 10_000_000 }
+let clk1 = Board_clocks.Oscillator.clk1
+let clk2 = Board_clocks.Oscillator.clk2
+let adc_clk = Board_clocks.Oscillator.adc
 
 module Basic = struct
   let name = "DE10-Lite"
@@ -19,8 +18,11 @@ module Basic = struct
 
   module Device = Quartzite_max10.Device_10m50
 
-  let clocks = [ clk1; clk2; adc_clk ]
+  let clocks = Board_clocks.Oscillator.all
   let primary_clock = clk1
+
+  module Clocks = Board_clocks
+
   let num_switches = 10
   let num_keys = 2
   let num_leds = 10
@@ -86,4 +88,5 @@ include Board.Make (Basic)
    the identity of the modules nested inside: [Device.Pll.t] would stop being
    [Max10.Pll.t], and a peripheral's [I] and [O] record fields would become invisible. *)
 module Device = Quartzite_max10.Device_10m50
+module Clocks = Board_clocks
 module Peripherals = Board_peripherals
