@@ -219,8 +219,14 @@ module type Runtime = sig
   (** Sets every switch at once from a bit pattern, switch 0 being the low bit. *)
   val set_switches : t -> int -> unit
 
-  val press : t -> int -> unit
-  val release : t -> int -> unit
+  (** Presses key [index]. With [bounce], the pin chatters for that long before settling,
+      like a mechanical contact does and [Utilities.debounce] absorbs. The chatter is
+      applied by the next call that lets time pass, not by [press] itself.
+
+      A backend driving real hardware ignores [bounce]: the contact bounces on its own. *)
+  val press : ?bounce:Time_ns.Span.t -> t -> int -> unit
+
+  val release : ?bounce:Time_ns.Span.t -> t -> int -> unit
 
   (** Lets time pass. A simulation runs the equivalent number of clock cycles. Hardware
       would actually wait. *)

@@ -15,8 +15,15 @@ module Make (B : Board_intf.S) = struct
     ; (* What [elapse] converts a span against. The board's primary clock unless a test
          asked for another one. *)
       clock : Clock.t
+    ; (* One queue per key, holding the levels a bouncing press still has to apply, one
+         per cycle. [press] fills it and [cycles] drains it. *)
+      bounce : bool Queue.t array
     }
 
+  (* A mechanical contact makes and breaks several times before it settles. Eight segments
+   of equal length is enough chatter to break an undebounced design, and it is a fixed
+   pattern rather than a random one so an expect test can reproduce exactly. *)
+  let bounce_segments = 8
   let waveform t = t.waveform
 
   (* Ports are a [Bits.t ref]. Changing one switch means rebuilding the whole word. *)
@@ -55,6 +62,7 @@ module Make (B : Board_intf.S) = struct
       ; outputs = Cyclesim.outputs sim
       ; waveform
       ; clock
+      ; bounce = Array.init B.num_keys ~f:(fun _ -> Queue.create ())
       }
     in
     for index = 0 to B.num_keys - 1 do
@@ -69,6 +77,10 @@ module Make (B : Board_intf.S) = struct
 
   let cycles t n =
     for _ = 1 to n do
+      Array.iteri t.bounce ~f:(fun index queue ->
+        match Queue.dequeue queue with
+        | None -> ()
+        | Some pressed -> set_bit t.inputs.keys ~index ~high:(key_level ~pressed));
       Cyclesim.cycle t.sim
     done
   ;;
@@ -98,8 +110,31 @@ module Make (B : Board_intf.S) = struct
     t.inputs.switches := Bits.of_int ~width:B.num_switches value
   ;;
 
-  let press t index = set_bit t.inputs.keys ~index ~high:(key_level ~pressed:true)
-  let release t index = set_bit t.inputs.keys ~index ~high:(key_level ~pressed:false)
+  let set_key ?bounce t index ~pressed =
+    if index < 0 || index >= B.num_keys
+    then
+      raise_s
+        [%message
+          "No such key on this board" ~(index : int) ~available:(B.num_keys : int)];
+    let queue = t.bounce.(index) in
+    Queue.clear queue;
+    match bounce with
+    | None -> set_bit t.inputs.keys ~index ~high:(key_level ~pressed)
+    | Some span ->
+      let segment = Int.max 1 (Clock.cycles_of_span_exn t.clock span / bounce_segments) in
+      for index = 0 to bounce_segments - 1 do
+        let level = if index % 2 = 0 then pressed else not pressed in
+        for _ = 1 to segment do
+          Queue.enqueue queue level
+        done
+      done;
+      (* The chatter ends on the opposite level, so the last entry is the one the contact
+         settles at. *)
+      Queue.enqueue queue pressed
+  ;;
+
+  let press ?bounce t index = set_key ?bounce t index ~pressed:true
+  let release ?bounce t index = set_key ?bounce t index ~pressed:false
 
   module Physical = struct
     let switches t = !(t.inputs.switches)

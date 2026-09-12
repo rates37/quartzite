@@ -41,3 +41,100 @@ val strobe_hz
   -> clear:Signal.t
   -> hz:float
   -> Signal.t
+
+(** How long an input has to hold a value before [debounce] passes it on, and how long a
+    mechanical contact is assumed to chatter for. [Board_sim.press ~bounce] generates
+    chatter of this length, so a test of a debounced design and the default it is testing
+    against are the same number. *)
+val default_debounce_window : Time_ns.Span.t
+
+(** How long [pulse_stretcher] holds its output by default. *)
+val default_pulse_span : Time_ns.Span.t
+
+(** Passes [input] through once it has held the same value for [window], which defaults to
+    [default_debounce_window]. A contact that chatters for less than that produces one
+    output transition instead of several.
+
+    The output lags the input by [window], so this costs a few milliseconds of latency on
+    a button and is the wrong tool for anything faster. A window shorter than one clock
+    period leaves a single register and no debouncing.
+
+    [clock_spec] is the clock [clock] runs at; see [strobe_hz] for why it is a
+    parameter. *)
+val debounce
+  :  ?window:Time_ns.Span.t
+  -> clock_spec:Clock.t
+  -> clock:Signal.t
+  -> clear:Signal.t
+  -> Signal.t
+  -> Signal.t
+
+(** High for one cycle after [input] goes from low to high. One bit in, one bit out. *)
+val rising_edge : clock:Signal.t -> clear:Signal.t -> Signal.t -> Signal.t
+
+(** High for one cycle after [input] goes from high to low. *)
+val falling_edge : clock:Signal.t -> clear:Signal.t -> Signal.t -> Signal.t
+
+(** A debounced key press as a single-cycle pulse: [debounce] followed by [rising_edge].
+
+    This is what a design counting button presses wants. An edge detector on the raw pin
+    works in simulation and counts three or four presses per press on a board, because the
+    contact chatters and nothing in the design absorbs it.
+
+    The pulse arrives [window] after the physical press, since the debouncer has to see
+    the level hold before it believes it. *)
+val key_pressed
+  :  ?window:Time_ns.Span.t
+  -> clock_spec:Clock.t
+  -> clock:Signal.t
+  -> clear:Signal.t
+  -> Signal.t
+  -> Signal.t
+
+(** Holds the output high for [span] after [input] goes high, so a one-cycle event is
+    visible on an LED. At 50 MHz a cycle is 20 ns, which no eye resolves.
+
+    [span] defaults to [default_pulse_span]. A pulse arriving while the output is still
+    high restarts the count rather than being dropped. *)
+val pulse_stretcher
+  :  ?span:Time_ns.Span.t
+  -> clock_spec:Clock.t
+  -> clock:Signal.t
+  -> clear:Signal.t
+  -> Signal.t
+  -> Signal.t
+
+(** A pulse-width modulated output: high while a free-running [bits]-wide counter is below
+    [duty], so the period is [2 ^ bits] cycles and the duty cycle is [duty / 2 ^ bits].
+
+    [duty] has to be [bits] wide. Zero gives a constantly low output. The largest value,
+    [2 ^ bits - 1], gives high for all but one cycle of the period, so a full-scale
+    [duty] is not quite a constant high. Raises if the widths disagree.
+
+    Driving an LED at 50 MHz, [bits = 8] is a 195 kHz carrier, far above anything
+    visible. *)
+val pwm : clock:Signal.t -> clear:Signal.t -> bits:int -> duty:Signal.t -> Signal.t
+
+(** A chain of [stages] registers, default two, for taking a signal into the [clock]
+    domain from somewhere else. Never cross a clock domain without one.
+
+    Each register carries [preserve] and [dont_merge], which is what stops Quartus merging
+    the chain back into the single register it looks like. The attribute module for the
+    device is passed in because core names no device. There is no clear: a register held
+    in reset resolves nothing.
+
+    One bit only, and it raises on anything wider. Synchronising a bus bit by bit gives
+    each bit its own arrival cycle, so the destination reads values the source never
+    held. Use [Hardcaml.Async_fifo] for a bus, or split it with [bits_lsb] and synchronise
+    each bit separately only where the bits mean nothing to each other, such as a bank of
+    switches.
+
+    Two registers absorb a metastable sample. They do not make the crossing correct on
+    their own: a pulse shorter than a destination clock period can still be missed, which
+    is what [pulse_stretcher] on the source side is for. *)
+val synchronizer
+  :  ?stages:int
+  -> (module Attribute_intf.S)
+  -> clock:Signal.t
+  -> Signal.t
+  -> Signal.t

@@ -41,6 +41,10 @@ module Make (B : Board_intf.S) : sig
         -> Signal.t Rtl_generator.Make(B).User_application.O.t)
     -> t
 
+  (** Clocks the design [n] times. A press made with [~bounce] chatters during these
+      cycles, since [press] only records what the pin is going to do. Chatter from an
+      earlier press that has not finished is dropped by the next [press] or [release] on
+      that key. *)
   val cycles : t -> int -> unit
 
   (** Runs just enough cycles for the power-on reset to finish. *)
