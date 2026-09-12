@@ -1,0 +1,8 @@
+; Inline tests for the example. `dune runtest`
+
+(library
+ (name pixel_clock_test)
+ (inline_tests)
+ (libraries core hardcaml quartzite pixel_clock)
+ (preprocess
+  (pps ppx_jane ppx_expect)))

@@ -1,0 +1,14 @@
+; The design is a library so that the tests beside it can simulate it, with a separate
+; executable for the command line. Same layout as the blinker exmpale.
+
+(library
+ (name pixel_clock)
+ (modules pixel_clock)
+ (libraries base hardcaml quartzite quartzite_de10_lite)
+ (preprocess
+  (pps ppx_hardcaml ppx_jane)))
+
+(executable
+ (name main)
+ (modules main)
+ (libraries pixel_clock))
