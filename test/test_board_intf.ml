@@ -10,38 +10,11 @@ module Dummy_attribute = Attribute_intf.Make (struct
     let block_ram = Block_ram.M9k
   end)
 
-module Dummy_pll = struct
-  let primitive = "altpll"
-  let max_outputs = 5
-  let input_range_hz = 5_000_000, 472_500_000
-
-  module Output = struct
-    type t =
-      { frequency_hz : int
-      ; phase_degrees : float
-      ; duty_cycle_percent : int
-      }
-    [@@deriving sexp_of, equal]
-
-    let create ?(phase_degrees = 0.) ?(duty_cycle_percent = 50) ~frequency_hz () =
-      { frequency_hz; phase_degrees; duty_cycle_percent }
-    ;;
-  end
-
-  type t =
-    { clocks : Signal.t list
-    ; locked : Signal.t
-    }
-
-  let create ?instance ~input ~outputs ~areset _inclk =
-    ignore (instance : string option);
-    ignore (input : Clock.t);
-    ignore (areset : Signal.t);
-    if List.is_empty outputs
-    then Or_error.error_string "a PLL needs at least one output"
-    else Ok { clocks = List.map outputs ~f:(fun _ -> Signal.gnd); locked = Signal.vdd }
-  ;;
-end
+(* A second family through the shared altpll implementation, which is the only thing the
+   device the megafunction is generated for changes. *)
+module Dummy_pll = Pll_intf.Make (struct
+    let family = Family.Cyclone_iv_e
+  end)
 
 module Dummy_adc = struct
   let primitive = "altera_modular_adc"

@@ -138,21 +138,37 @@ let%expect_test "MAX 10 has both an ADC and user flash" =
 let%expect_test "unimplemented device features fail loudly rather than silently" =
   (* Why the device says [Some (module Adc)] rather than [None]: a design reaching for the
      ADC before it exists gets an error, not a wrong answer about the hardware. *)
+  let (module Adc : Adc_intf.S) = Option.value_exn De10_lite.Device.on_die_adc in
   (match
-     Quartzite_max10.Pll.create
-       ~input:De10_lite.primary_clock
-       ~outputs:[ Quartzite_max10.Pll.Output.create ~frequency_hz:25_000_000 () ]
-       ~areset:Hardcaml.Signal.gnd
-       Hardcaml.Signal.gnd
+     Adc.create
+       (Hardcaml.Scope.create ~flatten_design:true ())
+       (Adc.I.map Adc.I.port_widths ~f:Hardcaml.Signal.zero)
    with
-   | Ok _ -> print_endline "unexpectedly produced a PLL"
-   | Error error -> print_s [%sexp (error : Error.t)]);
+   | _ -> print_endline "unexpectedly produced an ADC"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect {| ("[Max10.Adc.create] is not implemented yet" (part 10M50)) |}]
+;;
+
+(* The PLL a VGA design needs, solved against the board's own oscillator. 25.175 MHz is
+   not a ratio of 50 MHz, so return is the nearest one the counters hold. *)
+let%expect_test "a pixel clock off the board's oscillator" =
+  let config =
+    Quartzite_max10.Pll.Config.create
+      ~input:De10_lite.primary_clock
+      ~outputs:[ Quartzite_max10.Pll.Output.create ~frequency_hz:25_175_000 () ]
+      ()
+    |> Or_error.ok_exn
+  in
+  print_s
+    [%message
+      ""
+        ~factors:(Quartzite_max10.Pll.Config.factors config : (int * int) list)
+        ~actual_hz:(Quartzite_max10.Pll.Config.actual_frequencies_hz config : float list)
+        ~error_ppm:(Quartzite_max10.Pll.Config.error_ppm config : float list)];
   [%expect
     {|
-    ("[Max10.Pll.create] is not implemented yet"
-     (input ((name clk50) (port clock_50) (frequency_hz 50000000)))
-     (requested
-      (((frequency_hz 25000000) (phase_degrees 0) (duty_cycle_percent 50)))))
+    ((factors ((145 288))) (actual_hz (25173611.111111112))
+     (error_ppm (-55.169369965762108)))
     |}]
 ;;
 

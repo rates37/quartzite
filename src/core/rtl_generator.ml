@@ -77,26 +77,11 @@ module Make (B : Board_intf.S) = struct
     end
   end
 
-  (* Intel FPGAs come up with every register in a known state after configuration, so a
-     counter that saturates is enough to give us a clean synchronous reset. No external
-     pin, no PLL locked signal, and nothing asynchronous involved so no metastability to
-     worry about. Held high for 256 cycles, about 5us at 50MHz, then low forever.
-
-     This is not enough for a clock domain coming off a PLL. Those registers aren't
-     clocked at all until the PLL locks, so a reset there needs to be a proper
-     synchroniser gated on the PLL's locked output. *)
+  (* The primary clock is a board oscillator, so the saturating counter in [Reset] is the
+     right reset for it. A domain clocked by a PLL output is not, and takes
+     [Reset.synchronize] instead. *)
   (* Exposed so [Board_sim.release_reset] doesn't have to repeat the number. *)
-  let power_on_reset_cycles = 256
-
-  let power_on_reset ~clock =
-    let open Signal in
-    let spec = Reg_spec.create () ~clock in
-    let count =
-      reg_fb spec ~enable:vdd ~width:8 ~f:(fun c ->
-        mux2 (c ==:. power_on_reset_cycles - 1) c (c +:. 1))
-    in
-    ~:(count ==:. power_on_reset_cycles - 1)
-  ;;
+  let power_on_reset_cycles = Reset.power_on_cycles
 
   let create user_create scope (i : Signal.t Top.I.t) =
     let open Signal in
@@ -116,7 +101,7 @@ module Make (B : Board_intf.S) = struct
     in
     let clock = clock_port B.primary_clock in
     let other_clocks = B.Clocks.map B.Clocks.clocks ~f:clock_port in
-    let clear = power_on_reset ~clock in
+    let clear = Reset.power_on ~clock in
     (* Polarity is a board property. This is the only place it gets applied. *)
     let buttons = if B.keys_active_low then ~:(i.keys) else i.keys in
     let output =
