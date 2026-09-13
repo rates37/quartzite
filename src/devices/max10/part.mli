@@ -18,6 +18,14 @@ type t =
           configuration flash sectors, which a design must not touch. *)
   ; adc_blocks : int (** On-die ADC blocks. A board needn't wire all of them out. *)
   ; adc_channels_per_block : int
+  ; block_ram_blocks : int
+    (** M9K blocks. The 10M50 has 182, which is the 1,638 Kbit its overview quotes
+          divided by the 9216 bits of an M9K, and which a fit report confirms by giving
+          memory usage out of 1,677,312 bits.
+
+          TODO: every other part's count will come from its overview table. Check each new
+          one against a fit report's denominator, since [Memory.check_fits] rests
+          entirely on this number. *)
   }
 [@@deriving sexp_of, compare, equal]
 

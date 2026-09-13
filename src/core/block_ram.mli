@@ -27,3 +27,13 @@ val to_string : t -> string
 (** Capacity of one block in bits, including parity, which is the number in the name. An
     M9K holds 8192 data bits plus 1024 parity bits. *)
 val bits : t -> int
+
+(** The port widths one block can be configured as, and the depth it reaches at each,
+    widest first. An M9K is 256 words of 36 bits, 512 of 18, and so on down to 8192 of
+    one.
+
+    A configuration a wider one already dominates is left out. An M9K also has a 32-bit
+    mode, but it reaches the same 256 words as the 36-bit mode, so nothing that picks a
+    configuration would ever choose it. These pairs are what decides how many blocks a
+    memory of a given shape costs: see [Memory.blocks_used]. *)
+val configurations : t -> (int * int) list

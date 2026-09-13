@@ -51,6 +51,12 @@ module Dummy_device = struct
   let family = Family.Max_10
   let part = "0000"
   let block_ram = Block_ram.M9k
+  let block_ram_blocks = 4
+  let memory_primitive = "altsyncram"
+
+  (* The [`Jic] arm below is a device that loads from an external serial memory, which
+     needs nothing extra to initialise a memory. *)
+  let memory_initialisation_assignments = []
 
   module Pll = Dummy_pll
   module Attribute = Dummy_attribute

@@ -21,6 +21,26 @@ module type S = sig
       name and the size can't disagree. *)
   val block_ram : Block_ram.t
 
+  (** How many of those blocks this part has. Unlike the block itself this is per part,
+      not per family (e.g., the 10M50 has 182 M9Ks and the 10M08 has 46).
+
+      [Memory.block_ram_bits] multiplies the two, and shows that usage in a fit report. *)
+  val block_ram_blocks : int
+
+  (** The megafunction an initialised memory is built from, "altsyncram" on every family
+      here. Needed because Quartus infers no initialised memory from Verilog on MAX 10: it
+      reports "MIF is not supported for the selected family" and builds the memory out of
+      logic, so a ROM has to instantiate the primitive. *)
+  val memory_primitive : string
+
+  (** .qsf assignments a design needs before this device will initialise a memory from a
+      file, as name and value pairs.
+
+      MAX 10 configures itself from flash on the same die, and the image written there
+      has no memory contents unless the configuration mode asks for them. A device
+      loading from an external serial device needs none, indicated by an empty list. *)
+  val memory_initialisation_assignments : (string * string) list
+
   (** The PLL primitive and how its parameters are encoded differ by family. E.g., altpll
       on MAX 10 and Cyclone IV, altera_pll on Cyclone V. *)
   module Pll : Pll_intf.S

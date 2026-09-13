@@ -14,6 +14,17 @@ struct
   let family = Family.Max_10
   let part = P.part.name
   let block_ram = Block_ram.M9k
+  let block_ram_blocks = P.part.block_ram_blocks
+  let memory_primitive = "altsyncram"
+
+  (* Without this the fitter stops at error 16031, "Current Internal Configuration mode
+     does not support memory initialization or ROM. Select Internal Configuration mode with
+     ERAM." MAX 10 configures from flash on the same die, and only the modes with ERAM in
+     the name put memory contents into the image that flash holds. The compressed mode is
+     what Quartus defaults to without initialised memory, so this changes nothing else. *)
+  let memory_initialisation_assignments =
+    [ "INTERNAL_FLASH_UPDATE_MODE", "\"SINGLE COMP IMAGE WITH ERAM\"" ]
+  ;;
 
   module Pll = Pll
   module Attribute = Attribute

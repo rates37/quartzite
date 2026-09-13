@@ -40,6 +40,10 @@ module Make (B : Board_intf.S) = struct
       while it elaborates. *)
   module Build_inputs = Build_inputs
 
+  (** Memories that reach the block RAM of the device this board carries, and the capacity
+      check for that part. *)
+  module Memory = Memory.Make (Device)
+
   (** Simulates the whole board, pins and everything, etc. *)
   module Sim = Board_sim.Make (B)
 

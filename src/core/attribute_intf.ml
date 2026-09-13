@@ -86,15 +86,17 @@ module type S = sig
 
   (** How an inferred ROM should be implemented.
 
-      Quartus honours these, but no design written against this library can currently
-      reach them. A ROM is inferred from an array declaration with initial contents and
-      a clocked read, and Hardcaml v0.17 has no initialised memory: neither
-      [multiport_memory] nor [ram_rbw] takes contents. A [mux] over constants does infer
-      a ROM, but Quartus builds it out of the selector rather than the declaration the
-      attribute sits on, so the attribute has no effect there.
+      Quartus honours these, but no design written against this library can reach them,
+      (a .mif doesn't change this). A ROM is inferred from an array declaration with
+      initial contents and a clocked read, and Hardcaml v0.17 has no initialised memory
+      primitive neither [multiport_memory] nor [ram_rbw] takes contents. A [mux] over
+      constants does not infer a ROM either.
 
-      TODO: reachable once a design can supply a .mif, at which point [block] and
-      [logic] apply as [Ram_style]'s do. *)
+      Naming the contents in a file is also no route in: Quartus 18.1 rejects
+      [ram_init_file] on MAX 10 with "MIF is not supported for the selected family" and
+      builds the memory out of logic. [Memory.rom] instantiates the memory primitive
+      instead, and an instantiated memory takes its block type from a parameter rather
+      than from an attribute. *)
   module Rom_style : sig
     val block : Rtl_attribute.t
     val mlab : Rtl_attribute.t
