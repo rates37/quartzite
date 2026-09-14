@@ -1,0 +1,8 @@
+; Generators for committed device data.
+
+(executable
+ (name extract_banks)
+ (modules extract_banks)
+ (libraries core quartzite)
+ (preprocess
+  (pps ppx_jane)))

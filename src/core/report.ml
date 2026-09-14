@@ -410,6 +410,8 @@ let parse_pin_file text =
           }))
 ;;
 
+let pin_assignments_of_string = parse_pin_file
+
 let parse_unconstrained tables =
   match Table.find tables ~title:"Unconstrained Paths Summary" with
   | None -> []

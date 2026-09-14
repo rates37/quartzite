@@ -57,6 +57,16 @@ module type S = sig
       [Toolchain.to_pof] and [Toolchain.to_jic] are what build them. *)
   val configuration_image : [ `Pof | `Jic of string ]
 
+  (** Which I/O bank each physical pin is in, for this exact package. [Io_bank.check]
+      folds a board's pin table over it, so a bank holding two supply voltages is an
+      error where the board is written rather than an error out of the fitter (which
+      would take much longer to surface and waste dev time).
+
+      [None] where a device module has not been given the data, and the check is then
+      skipped rather than failing: a new device is not blocked on producing a bank map.
+      Generate one from the .pin file of any compile with tools/extract_banks.ml. *)
+  val pin_banks : (string * string) list option
+
   (** {1 Features a device may not have} *)
 
   val on_die_adc : (module Adc_intf.S) option

@@ -162,4 +162,21 @@ module Make (B : Board_intf.Basic) = struct
 
     let all = List.concat_map groups ~f:snd
   end
+
+  (* The fitter enforces one supply voltage per I/O bank and reports a violation as error
+     169026 after several minutes of compiling, naming one of the two pins involved. The
+     same check over the same static data runs here and fails much faster. *)
+  let () =
+    match B.Device.pin_banks with
+    | None -> ()
+    | Some pin_banks ->
+      (match Io_bank.check ~pin_banks Pins.all with
+       | Ok () -> ()
+       | Error error ->
+         failwith
+           (Printf.sprintf
+              "%s: the pin table cannot be fitted\n%s"
+              B.name
+              (Error.to_string_hum error)))
+  ;;
 end

@@ -122,6 +122,10 @@ val usage_by_entity : t -> entity_usage list
     in file order. *)
 val pin_assignments : t -> pin_assignment list
 
+(** The same parse applied to a .pin file on its own, for a caller that has one and no
+    reports to go with it. Returns the empty list for text with no pin-out table in it. *)
+val pin_assignments_of_string : string -> pin_assignment list
+
 (** Anything the timing analyser did not check, as "property (setup n, hold n)".
 
     Worth looking at even when timing passes. An unconstrained path isn't analysed at all,

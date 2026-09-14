@@ -64,6 +64,10 @@ module Dummy_device = struct
   (* DE10-lite doesn't use this, but still testing, so both arms are compiled. *)
   let configuration_image = `Jic "EPCS64"
 
+  (* The invented package has no bank map, so [Board.Make] skips the bank check for this
+     board. [Test_io_bank] covers the checked path. *)
+  let pin_banks = None
+
   (* Packing a feature module up as a first-class module is the fiddly bit, so exercise
      it here rather than only testing the [None] case. *)
   let on_die_adc = Some (module Dummy_adc : Adc_intf.S)

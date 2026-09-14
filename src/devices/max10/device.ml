@@ -9,10 +9,14 @@ open Quartzite
 
 module Make (P : sig
     val part : Part.t
+
+    (** Per package, thus it comes here alongside the part rather than from [Part.t]. *)
+    val pin_banks : (string * string) list option
   end) =
 struct
   let family = Family.Max_10
   let part = P.part.name
+  let pin_banks = P.pin_banks
   let block_ram = Block_ram.M9k
   let block_ram_blocks = P.part.block_ram_blocks
   let memory_primitive = "altsyncram"

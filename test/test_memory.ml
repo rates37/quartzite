@@ -22,6 +22,7 @@ module Cyclone_iv_e = Quartzite.Memory.Make (struct
     module Attribute = Quartzite_cyclone4.Attribute
 
     let configuration_image = `Jic "EPCS64"
+    let pin_banks = None
     let on_die_adc = None
     let user_flash = None
   end)
