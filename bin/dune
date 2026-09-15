@@ -1,0 +1,54 @@
+; The quartzite command line. The commands are the quartzite_cli library, so the test
+; suite can call them. main.ml holds the list of boards and nothing else.
+
+(library
+ (name quartzite_cli)
+ (modules :standard \ main)
+ (libraries core core_unix core_unix.filename_unix quartzite)
+ (preprocess
+  (pps ppx_jane)))
+
+; The files `quartzite init` writes, embedded so that an installed binary does not have to
+; find the templates directory at run time.
+;
+; TODO: an install with `dune install` has been used from outside the repository. An
+; install through `opam pin` or `opam install .` has not, so this rule has not run in
+; opam's build directory.
+
+(rule
+ (target templates.ml)
+ (action
+  (with-stdout-to
+   %{target}
+   (progn
+    (echo "let dune_project = {template|")
+    (cat %{dep:../templates/dune-project.tmpl})
+    (echo "|template}\n\nlet dune = {template|")
+    (cat %{dep:../templates/dune.tmpl})
+    (echo "|template}\n\nlet quartus_dune = {template|")
+    (cat %{dep:../templates/quartus_dune.tmpl})
+    (echo "|template}\n\nlet design_ml = {template|")
+    (cat %{dep:../templates/design.ml.tmpl})
+    (echo "|template}\n\nlet main_ml = {template|")
+    (cat %{dep:../templates/main.ml.tmpl})
+    (echo "|template}\n\nlet test_dune = {template|")
+    (cat %{dep:../templates/test_dune.tmpl})
+    (echo "|template}\n\nlet test_design_ml = {template|")
+    (cat %{dep:../templates/test_design.ml.tmpl})
+    (echo "|template}\n\nlet gitignore = {template|")
+    (cat %{dep:../templates/gitignore.tmpl})
+    (echo "|template}\n\nlet readme = {template|")
+    (cat %{dep:../templates/README.md.tmpl})
+    (echo "|template}\n")))))
+
+(executable
+ (public_name quartzite)
+ (name main)
+ (package quartzite)
+ (modules main)
+ (libraries
+  core
+  core_unix.command_unix
+  quartzite
+  quartzite_de10_lite
+  quartzite_cli))

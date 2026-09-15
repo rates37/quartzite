@@ -1,0 +1,8 @@
+; Expect tests that simulate the whole board. `dune runtest` runs them.
+
+(library
+ (name {{project}}_test)
+ (inline_tests)
+ (libraries core quartzite {{project}})
+ (preprocess
+  (pps ppx_jane ppx_expect)))

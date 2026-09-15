@@ -37,6 +37,11 @@ val qip_file : string -> t
     comes from [generated_file]. *)
 val mif_file : string -> t
 
+(** The fitter's placement seed, as a SEED assignment. Placement is randomised from it.
+    Record the seed here, with a comment saying how it was chosen, for a build to be
+    reproducible. [Toolchain.sweep_seeds] is how to choose one. *)
+val seed : int -> t
+
 val sdc : Sdc.t list -> t
 
 (** Any other .qsf line, e.g. [~name:"IP_SEARCH_PATHS" ~value:"\"ip/\""]. Quotes are the

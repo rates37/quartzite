@@ -1,0 +1,51 @@
+(* test_{{project}}.ml *)
+
+(* [Board.Sim] simulates the generated top level, so these tests see the board's pins and
+   polarity, and read characters off the displays instead of segment bits. *)
+
+open! Core
+open {{Project}}
+open Board
+
+(* At a hundred hertz one second is a hundred cycles. The design and the simulation are
+   given the same clock, so they agree on how long [Sim.elapse] waits. *)
+let clock_spec = { primary_clock with frequency_hz = 100 }
+
+let start () =
+  let sim = Sim.create_simple ~clock:clock_spec (create ~clock_spec) in
+  Sim.release_reset sim;
+  sim
+;;
+
+(* What HEX1 and HEX0 read, in that order. *)
+let seconds sim =
+  let displays = Sim.displays sim in
+  String.of_list (List.map [ 1; 0 ] ~f:(fun i -> Option.value displays.(i) ~default:'?'))
+;;
+
+let%expect_test "the LEDs follow the switches" =
+  let sim = start () in
+  Sim.set_switches sim 0b011;
+  Sim.cycles sim 1;
+  let leds = Sim.leds sim in
+  printf "LED0 %b, LED1 %b, LED2 %b\n" leds.(0) leds.(1) leds.(2);
+  [%expect {| LED0 true, LED1 true, LED2 false |}]
+;;
+
+let%expect_test "the displays count seconds, and button 0 holds the count" =
+  let sim = start () in
+  Sim.elapse sim (Time_ns.Span.of_sec 3.5);
+  printf "after 3.5 s: %s\n" (seconds sim);
+  Sim.press sim 0;
+  Sim.elapse sim (Time_ns.Span.of_sec 5.0);
+  printf "held for 5 s: %s\n" (seconds sim);
+  Sim.release sim 0;
+  Sim.elapse sim (Time_ns.Span.of_sec 20.0);
+  printf "20 s later: %s\n" (seconds sim);
+  [%expect
+    {|
+    after 3.5 s: 03
+    held for 5 s: 03
+    20 s later: 17
+    |}]
+;;

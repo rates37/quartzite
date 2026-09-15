@@ -27,6 +27,12 @@ module Make (B : Board_intf.S) : sig
     -> quartus_version:string
     -> Build_inputs.t
 
+  (** The names, relative to the project directory, of every file [emit] wrote for
+      [project]: the top level, the three project files, and each file the design
+      contributed. [main] prints this list after emitting, so a build rule naming the
+      files as targets can be checked against it. *)
+  val emitted_files : project:string -> Build_inputs.t -> string list
+
   (** Standard [main] for an example design.
 
       With no arguments it writes Verilog to stdout, which has to work on a machine with

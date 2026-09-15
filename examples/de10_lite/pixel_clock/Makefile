@@ -25,13 +25,20 @@ FLAGS := $(if $(QUARTUS_ROOT),-quartus-root $(QUARTUS_ROOT)) \
 
 RUN := cd $(ROOT) && $(DUNE) exec $(TARGET) --
 
-.PHONY: help verilog project compile program flash clean
+# The quartzite command line, for what the executable's flags do not cover.
+CLI := cd $(ROOT) && $(DUNE) exec bin/main.exe --
+CLI_FLAGS := $(if $(QUARTUS_ROOT),-quartus-root $(QUARTUS_ROOT))
+SEEDS ?= 1,2,3,4
+
+.PHONY: help verilog project check compile sweep program flash clean
 
 help:
 	@echo 'make verilog: print the generated Verilog on stdout (the only target that'
 	@echo '              needs no Quartus install)'
 	@echo 'make project: write Verilog + .qsf/.sdc/.qpf into $(BUILD)'
+	@echo 'make check:   the above, then analysis and synthesis only, in seconds'
 	@echo 'make compile: the above, then run a full Quartus compile'
+	@echo 'make sweep:   the above, then compile once per seed in SEEDS, ranked by Fmax'
 	@echo 'make program: the above, then configure the board over JTAG'
 	@echo 'make flash:   the above, but into configuration flash, so the board still'
 	@echo '              runs the design after a power cycle'
@@ -41,12 +48,19 @@ help:
 	@echo '                              quartzite does not look by default'
 	@echo '           QUARTUS_VERSION=V  version to put in the .qpf, if no install'
 	@echo '           BUILD=DIR          output directory (default $(BUILD))'
+	@echo '           SEEDS=LIST         seeds for make sweep (default $(SEEDS))'
 
 verilog:
 	$(RUN)
 
 project:
 	$(RUN) -project $(PROJECT) -emit-project $(BUILD) $(FLAGS)
+
+check: project
+	$(CLI) check -dir $(BUILD) -project $(PROJECT) $(CLI_FLAGS)
+
+sweep: project
+	$(CLI) sweep -dir $(BUILD) -project $(PROJECT) -seeds $(SEEDS) $(CLI_FLAGS)
 
 compile:
 	$(RUN) -project $(PROJECT) -emit-project $(BUILD) -compile $(FLAGS)

@@ -1,0 +1,300 @@
+(* test_cli.ml *)
+
+(* The parts of the command line that need no Quartus and no board: what [boards] and
+   [pins] print, what [init] writes, the host [doctor] describes, and the .qsf a seed
+   sweep compiles. *)
+
+open! Core
+open Quartzite
+open Quartzite_cli
+module De10_lite = Quartzite_de10_lite.De10_lite
+
+let de10_lite : Board_entry.t =
+  { id = "de10_lite"
+  ; library = "quartzite.de10_lite"
+  ; module_path = "Quartzite_de10_lite.De10_lite"
+  ; board = (module De10_lite)
+  }
+;;
+
+let boards = [ de10_lite ]
+
+let%expect_test "boards" =
+  print_string (Board_info.summary de10_lite);
+  [%expect
+    {|
+    de10_lite: DE10-Lite
+      device       10M50DAF484C7G, MAX 10
+      counts       10 switches, 2 keys, 10 LEDs, 6 seven-segment displays
+      clocks       clk50 50 MHz on clock_50 (primary), clk50_2 50 MHz on clock2_50, adc_clk 10 MHz on clock_adc_10
+      peripherals  none
+      flash image  .pof, into the FPGA's own flash
+      library      quartzite.de10_lite, module Quartzite_de10_lite.De10_lite
+    |}]
+;;
+
+let%expect_test "pins, the first rows" =
+  Board_info.pin_table de10_lite
+  |> String.split_lines
+  |> (fun lines -> List.take lines 10)
+  |> List.iter ~f:print_endline;
+  [%expect
+    {|
+    DE10-Lite pins (10M50DAF484C7G, 73 assigned)
+
+    core
+      port          location  I/O standard           bank
+      clock_50      PIN_P11   3.3-V LVTTL            3
+      clock2_50     PIN_N14   3.3-V LVTTL            6
+      clock_adc_10  PIN_N5    3.3-V LVTTL            2
+      sw[0]         PIN_C10   3.3-V LVTTL            7
+      sw[1]         PIN_C11   3.3-V LVTTL            7
+      sw[2]         PIN_D12   3.3-V LVTTL            7
+    |}]
+;;
+
+let%expect_test "the pin table lists every assigned pin once, with its bank" =
+  let table = Board_info.pin_table de10_lite |> String.split_lines in
+  List.iter De10_lite.Pins.all ~f:(fun pin ->
+    let rows =
+      List.filter table ~f:(fun line ->
+        match String.split (String.strip line) ~on:' ' with
+        | name :: _ -> String.equal name (Pin.name pin)
+        | [] -> false)
+    in
+    match rows with
+    | [ row ] ->
+      if String.is_suffix row ~suffix:"-"
+      then print_s [%message "No bank for a pin the device has a map for" row]
+    | rows ->
+      print_s [%message "Expected one row" ~pin:(Pin.name pin) (rows : string list)]);
+  [%expect {| |}]
+;;
+
+let%expect_test "finding a board" =
+  let ids entries = List.map entries ~f:(fun (entry : Board_entry.t) -> entry.id) in
+  print_s
+    [%sexp
+      (Board_entry.find boards "de2_115" |> Or_error.map ~f:(fun e -> e.id)
+       : string Or_error.t)];
+  print_s
+    [%sexp
+      (ids (Board_entry.with_jtag_device boards "10M50DA(.|ES)/10M50DC") : string list)];
+  print_s [%sexp (ids (Board_entry.with_jtag_device boards "EP4CE115") : string list)];
+  print_s
+    [%sexp (ids (Board_entry.with_ordering_code boards "10m50daf484c7g") : string list)];
+  print_s
+    [%sexp (ids (Board_entry.with_ordering_code boards "10M50DAF484C8G") : string list)];
+  [%expect
+    {|
+    (Error
+     ("No such board" de2_115 (boards (de10_lite))
+      (hint "quartzite boards lists them")))
+    (de10_lite)
+    ()
+    (de10_lite)
+    ()
+    |}]
+;;
+
+let%expect_test "project names" =
+  List.iter
+    [ "blinker"; "my_design2"; "Blinker"; "2fast"; "has-dash"; ""; "main"; "quartzite_x" ]
+    ~f:(fun name ->
+      printf !"%S: %{sexp: unit Or_error.t}\n" name (Skeleton.check_project_name name));
+  List.iter
+    [ "/mnt/c/work/My-Design"; "traffic_light/"; "/mnt/c/work/7seg" ]
+    ~f:(fun dir ->
+      printf
+        !"%s -> %{sexp: string Or_error.t}\n"
+        dir
+        (Skeleton.project_name_of_directory dir));
+  [%expect
+    {|
+    "blinker": (Ok ())
+    "my_design2": (Ok ())
+    "Blinker": (Error
+     ("A project name has to be a lowercase OCaml module name" Blinker
+      (expected
+       "a lowercase letter, then lowercase letters, digits and underscores")
+      (hint "pass -project NAME")))
+    "2fast": (Error
+     ("A project name has to be a lowercase OCaml module name" 2fast
+      (expected
+       "a lowercase letter, then lowercase letters, digits and underscores")
+      (hint "pass -project NAME")))
+    "has-dash": (Error
+     ("A project name has to be a lowercase OCaml module name" has-dash
+      (expected
+       "a lowercase letter, then lowercase letters, digits and underscores")
+      (hint "pass -project NAME")))
+    "": (Error
+     ("A project name has to be a lowercase OCaml module name" ""
+      (expected
+       "a lowercase letter, then lowercase letters, digits and underscores")
+      (hint "pass -project NAME")))
+    "main": (Error
+     ("That project name collides with a library the project uses" main
+      (hint "pass -project NAME")))
+    "quartzite_x": (Error
+     ("That project name collides with a library the project uses" quartzite_x
+      (hint "pass -project NAME")))
+    /mnt/c/work/My-Design -> (Ok my_design)
+    traffic_light/ -> (Ok traffic_light)
+    /mnt/c/work/7seg -> (Error
+     ("A project name has to be a lowercase OCaml module name" 7seg
+      (expected
+       "a lowercase letter, then lowercase letters, digits and underscores")
+      (hint "pass -project NAME")))
+    |}]
+;;
+
+let%expect_test "init writes these files, and every placeholder is filled" =
+  let files = Skeleton.files de10_lite ~project:"traffic_light" in
+  List.iter files ~f:(fun (path, _) -> print_endline path);
+  (* The rule a user reads first, filled in. *)
+  List.Assoc.find_exn files "quartus/dune" ~equal:String.equal
+  |> String.split_lines
+  |> List.filter ~f:(fun line -> String.is_substring line ~substring:"traffic_light")
+  |> List.iter ~f:print_endline;
+  List.Assoc.find_exn files "traffic_light.ml" ~equal:String.equal
+  |> String.split_lines
+  |> List.filter ~f:(fun line -> String.is_substring line ~substring:"Design.Make")
+  |> List.iter ~f:print_endline;
+  [%expect
+    {|
+    dune-project
+    dune
+    traffic_light.ml
+    main.ml
+    test/dune
+    test/test_traffic_light.ml
+    quartus/dune
+    .gitignore
+    README.md
+    ;   quartzite program -sof _build/default/quartus/build/output_files/traffic_light.sof
+      (run ../main.exe -emit-project build -project traffic_light -compile)))
+    module Board = Design.Make (Quartzite_de10_lite.De10_lite)
+    |}]
+;;
+
+let%expect_test "init refuses a directory that has files in it" =
+  let dir = Core_unix.mkdtemp "init" in
+  Out_channel.write_all (dir ^/ "precious.ml") ~data:"";
+  (match Skeleton.write ~dir [ "precious.ml", "overwritten" ] with
+   | Ok () -> print_endline "wrote into a non-empty directory"
+   | Error error ->
+     print_s
+       [%sexp
+         (Error.to_string_hum error |> String.is_substring ~substring:"already has files"
+          : bool)]);
+  printf "%S\n" (In_channel.read_all (dir ^/ "precious.ml"));
+  Stdlib.Sys.remove (dir ^/ "precious.ml");
+  Core_unix.rmdir dir;
+  [%expect
+    {|
+    true
+    ""
+    |}]
+;;
+
+let%expect_test "the host doctor describes" =
+  let show osrelease wsl_distro =
+    print_endline (Doctor.describe_host ~osrelease ~wsl_distro)
+  in
+  show (Some "6.18.33.2-microsoft-standard-WSL2\n") (Some "Ubuntu");
+  show (Some "4.4.0-19041-Microsoft") None;
+  show (Some "6.8.0-45-generic") None;
+  show None None;
+  [%expect
+    {|
+    WSL 2 (Ubuntu), kernel 6.18.33.2-microsoft-standard-WSL2
+    WSL 1, kernel 4.4.0-19041-Microsoft
+    Linux, kernel 6.8.0-45-generic
+    Linux
+    |}]
+;;
+
+let%expect_test "the .qsf a seed compiles" =
+  let qsf =
+    "set_global_assignment -name DEVICE 10M50DAF484C7G\n\
+     set_global_assignment -name seed 7\n\
+     set_global_assignment -name NUM_PARALLEL_PROCESSORS ALL\n\
+     set_location_assignment PIN_P11 -to clock_50\n"
+  in
+  print_string (Toolchain.with_seed ~qsf ~seed:3 ~processors:2);
+  [%expect
+    {|
+    set_global_assignment -name DEVICE 10M50DAF484C7G
+    set_location_assignment PIN_P11 -to clock_50
+
+    # Seed sweep
+    set_global_assignment -name SEED 3
+    set_global_assignment -name NUM_PARALLEL_PROCESSORS 2
+    |}]
+;;
+
+let%expect_test "a seed recorded in the design" =
+  Build_inputs.seed 3 |> Build_inputs.qsf_assignments |> List.iter ~f:print_endline;
+  [%expect {| set_global_assignment -name SEED 3 |}]
+;;
+
+let%expect_test "seeds are ranked by the slowest clock's Fmax" =
+  let report =
+    Report.of_strings
+      ~timing:(In_channel.read_all "reference/blinker.sta.rpt")
+      ~fitter:(In_channel.read_all "reference/blinker.fit.rpt")
+      ()
+    |> ok_exn
+  in
+  print_s [%sexp (Toolchain.slowest_fmax_mhz report : float option)];
+  [%expect {| (218.25) |}]
+;;
+
+let%expect_test "a sweep refuses no seeds and a repeated seed before compiling anything" =
+  (match Toolchain.find () with
+   | Error _ -> ()
+   | Ok toolchain ->
+     List.iter
+       [ []; [ 1; 2; 1 ] ]
+       ~f:(fun seeds ->
+         match
+           Toolchain.sweep_seeds toolchain ~dir:"." ~project:"nothing_here" ~seeds
+         with
+         | Ok _ -> print_s [%message "Swept" (seeds : int list)]
+         | Error error ->
+           let message = Error.to_string_hum error in
+           if not (String.is_substring message ~substring:"seed")
+           then print_s [%message "Error does not mention the seeds" message]));
+  [%expect {| |}]
+;;
+
+let%expect_test "emit lists every file it wrote, contributed files included" =
+  let module Project = Project.Make (De10_lite) in
+  let module Generator = Rtl_generator.Make (De10_lite) in
+  let dir = Core_unix.mkdtemp "emit" in
+  let build_inputs =
+    Project.emit
+      (fun _scope i ->
+         Build_inputs.contribute
+           (Build_inputs.generated_file ~name:"ip/rom.mif" ~contents:"DEPTH = 1;\n");
+         { Generator.User_application.empty_output with leds = i.switches })
+      ~dir
+      ~project:"p"
+      ~quartus_version:"18.1.0"
+  in
+  let listed = Project.emitted_files ~project:"p" build_inputs in
+  List.iter listed ~f:print_endline;
+  List.iter listed ~f:(fun file ->
+    if not (Stdlib.Sys.file_exists (dir ^/ file))
+    then print_s [%message "Listed a file emit did not write" file]);
+  ignore (Stdlib.Sys.command ("rm -rf " ^ Filename.quote dir) : int);
+  [%expect
+    {|
+    de10_lite_top.v
+    p.qsf
+    p.sdc
+    p.qpf
+    ip/rom.mif
+    |}]
+;;

@@ -1,0 +1,19 @@
+; The design is a library so that test/ can simulate it. main.exe writes the Verilog and
+; the Quartus project, and quartus/dune runs it to build a bitstream.
+
+; build/ is where `quartzite check` and a hand-run main.exe put a Quartus project. It
+; holds no OCaml.
+
+(dirs :standard \ build)
+
+(library
+ (name {{project}})
+ (modules {{project}})
+ (libraries base hardcaml quartzite {{board_library}})
+ (preprocess
+  (pps ppx_hardcaml ppx_jane)))
+
+(executable
+ (name main)
+ (modules main)
+ (libraries {{project}}))

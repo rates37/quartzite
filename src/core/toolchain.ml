@@ -216,6 +216,11 @@ let find ?hint () =
 (* A Windows install run from WSL, as opposed to a Linux one. *)
 let is_windows_install t = String.is_prefix t.root ~prefix:"/mnt/"
 
+let nios2_tools_directory t =
+  let dir = Filename.dirname t.root ^/ "nios2eds" ^/ "bin" in
+  Option.some_if (is_directory dir) dir
+;;
+
 let check_build_directory t ~dir =
   if not (is_windows_install t)
   then Ok ()
@@ -243,14 +248,15 @@ let check_build_directory t ~dir =
 
 (* [on_output] is called with each line as it is read, which keeps a compile from
    being a silent long pause. *)
-let run ?on_output t tool args ~dir =
+let shell_command t tool args ~dir =
   let command =
     List.map (bin t tool :: args) ~f:Filename.quote |> String.concat ~sep:" "
   in
-  let channel =
-    Core_unix.open_process_in
-      (Printf.sprintf "cd %s && %s 2>&1" (Filename.quote dir) command)
-  in
+  Printf.sprintf "cd %s && %s" (Filename.quote dir) command
+;;
+
+let run ?on_output t tool args ~dir =
+  let channel = Core_unix.open_process_in (shell_command t tool args ~dir ^ " 2>&1") in
   let output =
     match on_output with
     | None -> In_channel.input_all channel
@@ -343,6 +349,219 @@ let compile ?(on_output = echo) t ~dir ~project =
     Report.of_output_dir ~db_dir:(dir ^/ "db") ~project (dir ^/ "output_files")
 ;;
 
+let at_least_critical messages =
+  List.filter messages ~f:(fun (message : Quartus_message.t) ->
+    Quartus_message.compare_severity message.severity Critical_warning >= 0)
+;;
+
+let synthesize ?(on_output = echo) t ~dir ~project =
+  let open Or_error.Let_syntax in
+  let%bind () = check_build_directory t ~dir in
+  (* A .map.qmsg left by an earlier run would otherwise be read as this run's messages
+     when quartus_map dies before writing its own. *)
+  let qmsg = dir ^/ "db" ^/ project ^ ".map.qmsg" in
+  if exists qmsg then Stdlib.Sys.remove qmsg;
+  let output, status = run ~on_output t "quartus_map" [ project ] ~dir in
+  (* Only this stage's file. A db/ that has been through a full compile also holds the
+     fitter's and the timing analyser's messages from that compile. *)
+  let messages =
+    if exists qmsg
+    then Quartus_message.of_qmsg_file qmsg |> Result.ok |> Option.value ~default:[]
+    else []
+  in
+  let%map () =
+    check
+      ~structured:(at_least_critical messages |> List.map ~f:Quartus_message.to_string_hum)
+      ~what:"Analysis and synthesis failed"
+      ~tool:"quartus_map"
+      ~output
+      ~status
+      ()
+  in
+  messages
+;;
+
+let seed_line_names = [ "SEED"; "NUM_PARALLEL_PROCESSORS" ]
+
+let with_seed ~qsf ~seed ~processors =
+  let kept =
+    String.split_lines qsf
+    |> List.filter ~f:(fun line ->
+      match
+        String.split (String.strip line) ~on:' '
+        |> List.filter ~f:(Fn.non String.is_empty)
+      with
+      (* Assignment names are case-insensitive to Quartus. *)
+      | "set_global_assignment" :: "-name" :: name :: _ ->
+        not (List.mem seed_line_names (String.uppercase name) ~equal:String.equal)
+      | _ -> true)
+  in
+  String.concat
+    ~sep:"\n"
+    (kept
+     @ [ ""
+       ; "# Seed sweep"
+       ; Printf.sprintf "set_global_assignment -name SEED %d" seed
+       ; Printf.sprintf
+           "set_global_assignment -name NUM_PARALLEL_PROCESSORS %d"
+           processors
+       ])
+  ^ "\n"
+;;
+
+(* What Quartus writes into a project directory, as opposed to the project itself. *)
+let quartus_output_directories =
+  [ "db"; "incremental_db"; "output_files"; "greybox_tmp"; "qdb"; "simulation" ]
+;;
+
+let seeds_directory = "seeds"
+let sweep_log = "compile.log"
+
+let is_real_directory path =
+  match Core_unix.lstat path with
+  | { st_kind = S_DIR; _ } -> true
+  | _ -> false
+  | exception _ -> false
+;;
+
+let rec remove_tree path =
+  if is_real_directory path
+  then (
+    Array.iter (Stdlib.Sys.readdir path) ~f:(fun entry -> remove_tree (path ^/ entry));
+    Core_unix.rmdir path)
+  else if exists path
+  then Stdlib.Sys.remove path
+;;
+
+let rec copy_tree ~src ~dst ~skip =
+  let entries = Stdlib.Sys.readdir src in
+  Core_unix.mkdir_p dst;
+  Array.iter entries ~f:(fun entry ->
+    let from = src ^/ entry in
+    if not (List.mem skip entry ~equal:String.equal)
+    then
+      if is_real_directory from
+      then copy_tree ~src:from ~dst:(dst ^/ entry) ~skip:[]
+      else Out_channel.write_all (dst ^/ entry) ~data:(In_channel.read_all from))
+;;
+
+let processor_count () =
+  match Core_unix.sysconf NPROCESSORS_ONLN with
+  | Some count when Int64.(count > 0L) -> Int64.to_int_exn count
+  | _ -> 1
+;;
+
+(* The slowest clock limits the design, so that is the figure a seed is ranked by. The
+   restricted Fmax is preferred where the report gives one, since plain Fmax can exceed
+   what the part is rated for. *)
+let slowest_fmax_mhz report =
+  List.filter_map (Report.timing report) ~f:(fun (timing : Report.timing) ->
+    Option.first_some timing.restricted_fmax_mhz timing.fmax_mhz)
+  |> List.min_elt ~compare:Float.compare
+;;
+
+let sweep_seeds ?jobs ?(on_output = echo) t ~dir ~project ~seeds =
+  let open Or_error.Let_syntax in
+  let%bind () = check_build_directory t ~dir in
+  let%bind () =
+    match seeds, List.find_a_dup seeds ~compare:Int.compare with
+    | [], _ -> Or_error.error_s [%message "A seed sweep needs at least one seed"]
+    | _, Some seed ->
+      Or_error.error_s
+        [%message
+          "A seed appears twice in the sweep"
+            (seed : int)
+            ~hint:"each seed compiles into a directory of its own, named by the seed"]
+    | _, None -> Ok ()
+  in
+  let qsf_file = dir ^/ project ^ ".qsf" in
+  let%bind qsf =
+    Or_error.try_with (fun () -> In_channel.read_all qsf_file)
+    |> Or_error.tag_s
+         ~tag:
+           [%message
+             "No project to sweep"
+               ~expected:(qsf_file : string)
+               ~hint:"emit the project into that directory first"]
+  in
+  let processors_available = processor_count () in
+  let jobs =
+    Option.value jobs ~default:processors_available
+    |> Int.min (List.length seeds)
+    |> Int.max 1
+  in
+  (* Unset, each compile sizes itself to the whole machine, and [jobs] of them at once
+     oversubscribe it. *)
+  let processors = Int.max 1 (processors_available / jobs) in
+  let seed_dir seed = dir ^/ seeds_directory ^/ Printf.sprintf "seed_%d" seed in
+  let%bind () =
+    Or_error.try_with (fun () ->
+      List.iter seeds ~f:(fun seed ->
+        let seed_dir = seed_dir seed in
+        remove_tree seed_dir;
+        copy_tree
+          ~src:dir
+          ~dst:seed_dir
+          ~skip:(seeds_directory :: quartus_output_directories);
+        Out_channel.write_all
+          (seed_dir ^/ project ^ ".qsf")
+          ~data:(with_seed ~qsf ~seed ~processors)))
+  in
+  (* Each compile writes to a log file. Several children writing to pipes that are read one
+     after another block as soon as a pipe fills. *)
+  let start seed =
+    let command =
+      shell_command t "quartus_sh" [ "--flow"; "compile"; project ] ~dir:(seed_dir seed)
+      ^ Printf.sprintf " > %s 2>&1" sweep_log
+    in
+    on_output (Printf.sprintf "seed %d: compiling in %s" seed (seed_dir seed));
+    Core_unix.fork_exec ~prog:"/bin/sh" ~argv:[ "/bin/sh"; "-c"; command ] ()
+  in
+  let rec wait ~pending ~running ~finished =
+    match pending, running with
+    | [], [] -> finished
+    | seed :: pending, _ when List.length running < jobs ->
+      wait ~pending ~running:((start seed, seed) :: running) ~finished
+    | _ ->
+      let pid, status = Core_unix.wait `Any in
+      (match List.Assoc.find running pid ~equal:Pid.equal with
+       | None -> wait ~pending ~running ~finished
+       | Some seed ->
+         on_output (Printf.sprintf "seed %d: finished" seed);
+         wait
+           ~pending
+           ~running:(List.Assoc.remove running pid ~equal:Pid.equal)
+           ~finished:((seed, status) :: finished))
+  in
+  let finished = wait ~pending:seeds ~running:[] ~finished:[] in
+  let%map results =
+    List.map seeds ~f:(fun seed ->
+      let dir = seed_dir seed in
+      let status = List.Assoc.find_exn finished seed ~equal:Int.equal in
+      let output =
+        Option.try_with (fun () -> In_channel.read_all (dir ^/ sweep_log))
+        |> Option.value ~default:""
+      in
+      (let%bind () =
+         check
+           ~structured:(structured_diagnostics ~dir ~project)
+           ~what:"Quartus compilation failed"
+           ~tool:"quartus_sh"
+           ~output
+           ~status
+           ()
+       in
+       let%map report =
+         Report.of_output_dir ~db_dir:(dir ^/ "db") ~project (dir ^/ "output_files")
+       in
+       seed, report)
+      |> Or_error.tag_s ~tag:[%message "" (seed : int) ~log:(dir ^/ sweep_log : string)])
+    |> Or_error.combine_errors
+  in
+  List.stable_sort results ~compare:(fun (_, a) (_, b) ->
+    Option.compare Float.compare (slowest_fmax_mhz b) (slowest_fmax_mhz a))
+;;
+
 let chain_unreadable output =
   String.is_substring output ~substring:"JTAG chain broken"
   || String.is_substring output ~substring:"Unable to read device chain"
@@ -413,10 +632,20 @@ let program t ~sof ?cable ?(device_index = 1) () =
    part gives "Error (213035): Configuration device 10M50DAF484 is illegal". The legal
    values are the EPCS and EPCQ serial devices, which is the Cyclone case that [to_jic]
    handles. *)
+(* quartus_cpf cannot write over a read-only file (Error 210006), and dune leaves every file
+   of a target read-only. On MAX 10 the assembler has already written a .pof beside the
+   .sof, so converting a bitstream dune built fails without this. Unlinking needs only the
+   directory to be writable. *)
+let remove_existing_image ~dir image =
+  let path = dir ^/ Filename.basename image in
+  if exists path then Stdlib.Sys.remove path
+;;
+
 let to_pof t ~sof ~pof =
   let open Or_error.Let_syntax in
   let dir = Filename.dirname sof in
   let%bind () = check_build_directory t ~dir in
+  let%bind () = Or_error.try_with (fun () -> remove_existing_image ~dir pof) in
   let output, status =
     run t "quartus_cpf" [ "-c"; Filename.basename sof; Filename.basename pof ] ~dir
   in
@@ -434,6 +663,7 @@ let to_jic t ~sof ~jic ~device ~configuration_device =
   let open Or_error.Let_syntax in
   let dir = Filename.dirname sof in
   let%bind () = check_build_directory t ~dir in
+  let%bind () = Or_error.try_with (fun () -> remove_existing_image ~dir jic) in
   let output, status =
     run
       t
@@ -449,6 +679,17 @@ let to_jic t ~sof ~jic ~device ~configuration_device =
       ~dir
   in
   check ~what:"Conversion to .jic failed" ~tool:"quartus_cpf" ~output ~status ()
+;;
+
+let to_configuration_image t ~sof ~configuration_image ~device =
+  let base = Filename.chop_extension sof in
+  match configuration_image with
+  | `Pof ->
+    let pof = base ^ ".pof" in
+    Or_error.map (to_pof t ~sof ~pof) ~f:(fun () -> pof)
+  | `Jic configuration_device ->
+    let jic = base ^ ".jic" in
+    Or_error.map (to_jic t ~sof ~jic ~device ~configuration_device) ~f:(fun () -> jic)
 ;;
 
 let flash_operations image =

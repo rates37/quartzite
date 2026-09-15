@@ -68,6 +68,15 @@ val root : t -> string
     find it out. *)
 val version : t -> string
 
+(** Whether the install is a Windows one run from WSL, judged by [root] being under
+    /mnt/. A Windows install can only build in a directory Windows can see; see
+    [check_build_directory]. *)
+val is_windows_install : t -> bool
+
+(** <root>/../nios2eds/bin, where the Nios II tools that are not under [root] live, or
+    [None] if the install has no such directory. *)
+val nios2_tools_directory : t -> string option
+
 (** Finds a tool by base name, adding .exe if the install needs it.
 
     The Nios II tools are split across two directories: some (nios2-terminal) sit in
@@ -101,6 +110,57 @@ val compile
   -> dir:string
   -> project:string
   -> Report.t Or_error.t
+
+(** Runs Analysis & Synthesis alone (quartus_map) on [project] in [dir]: no fitter, no
+    timing analysis, no assembler. It catches most errors in the RTL and the .qsf in a
+    fraction of the time a full compile takes, and produces no bitstream.
+
+    Returns the messages from [db/<project>.map.qmsg], every severity included, so a
+    caller can print the warnings or check them against an allowlist. A failure carries
+    the errors and critical warnings, as [compile]'s does. [on_output] works as it does
+    for [compile]. *)
+val synthesize
+  :  ?on_output:(string -> unit)
+  -> t
+  -> dir:string
+  -> project:string
+  -> Quartus_message.t list Or_error.t
+
+(** Compiles [project] once per seed and returns every result with the seed that produced
+    it, best Fmax first. Placement is randomised from the seed, so a design that misses
+    timing by a little often meets it on another one, and the spread across seeds shows
+    how marginal a design is: a single passing build does not.
+
+    Each seed compiles in [<dir>/seeds/seed_<n>], a copy of the project with Quartus'
+    output directories left out and a SEED line added to the .qsf. That directory is
+    deleted and recreated first. Its compile.log holds what Quartus printed, and
+    [on_output] gets one line as each compile starts and finishes.
+
+    Up to [jobs] compiles run at once, defaulting to one per processor and capped at the
+    number of seeds. Each copy also gets NUM_PARALLEL_PROCESSORS set to the processors
+    divided by [jobs], since a compile with it unset sizes itself to the whole machine.
+
+    An error if [seeds] is empty or repeats a seed, or if any compile fails, naming each
+    failed seed and its log. A report with no Fmax for any clock sorts last.
+
+    The seed a build settles on belongs in the design, as [Build_inputs.seed], so the
+    build that met timing can be reproduced. *)
+val sweep_seeds
+  :  ?jobs:int
+  -> ?on_output:(string -> unit)
+  -> t
+  -> dir:string
+  -> project:string
+  -> seeds:int list
+  -> (int * Report.t) list Or_error.t
+
+(** The .qsf a seed sweep compiles: [qsf] with any SEED and NUM_PARALLEL_PROCESSORS
+    assignment removed and both appended. Exposed so it can be tested without a compile. *)
+val with_seed : qsf:string -> seed:int -> processors:int -> string
+
+(** The lowest Fmax across the report's clocks, restricted where the report gives it,
+    which is what [sweep_seeds] ranks by. [None] if no clock has one. *)
+val slowest_fmax_mhz : Report.t -> float option
 
 (** Checks that a Windows Quartus install can open files in [dir], resolving symlinks
     first. Every function below that hands Quartus a directory calls this before running
@@ -150,7 +210,12 @@ val cables : t -> Cable.t list Or_error.t
     A MAX 10 needs no configuration device named: the flash is on the same die, and
     quartus_cpf rejects the part if you try ("Configuration device 10M50DAF484 is
     illegal"). A Cyclone loads from an external serial device instead, which is
-    [to_jic]. Which of the two a board wants is [Device_intf.S.configuration_image]. *)
+    [to_jic]. Which of the two a board wants is [Device_intf.S.configuration_image].
+
+    A file already at [pof] is deleted first, so a read-only one is replaced too. dune
+    leaves the files of a build target read-only, and the MAX 10 assembler writes a .pof
+    of its own beside the .sof, which quartus_cpf otherwise fails to overwrite with
+    "Error (210006): Can't save or open file". [to_jic] does the same. *)
 val to_pof : t -> sof:string -> pof:string -> unit Or_error.t
 
 (** Converts a .sof to a .jic, the image a Cyclone loads from an external EPCS or EPCQ
@@ -167,6 +232,18 @@ val to_jic
   -> device:string
   -> configuration_device:string
   -> unit Or_error.t
+
+(** Converts [sof] into the image [configuration_image] names, written next to it with the
+    same base name, and returns the image's path. [`Pof] is [to_pof]. [`Jic d] is
+    [to_jic] with [d] as the configuration device and [device] as the FPGA. Pass
+    [Device_intf.S.configuration_image] and the board's [device], so a caller flashing a
+    board does not need to know which image its device loads. *)
+val to_configuration_image
+  :  t
+  -> sof:string
+  -> configuration_image:[ `Pof | `Jic of string ]
+  -> device:string
+  -> string Or_error.t
 
 (** Programs a configuration image, a .pof or a .jic, into flash, so the the design
     still runs after a power cycle.

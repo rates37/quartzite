@@ -59,6 +59,7 @@ let global_assignment ~name ~value = { empty with assignments = [ name, value ] 
 let verilog_file file = global_assignment ~name:"VERILOG_FILE" ~value:file
 let qip_file file = global_assignment ~name:"QIP_FILE" ~value:file
 let mif_file file = global_assignment ~name:"MIF_FILE" ~value:file
+let seed seed = global_assignment ~name:"SEED" ~value:(Int.to_string seed)
 let sdc constraints = { empty with sdc_constraints = constraints }
 let top_level_entity entity = { empty with top_level_entity = Some entity }
 let generated_file ~name ~contents = { empty with files = [ name, contents ] }

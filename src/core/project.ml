@@ -38,6 +38,12 @@ module Make (B : Board_intf.S) = struct
     build_inputs
   ;;
 
+  let emitted_files ~project build_inputs =
+    ((top_name ^ ".v")
+     :: List.map [ ".qsf"; ".sdc"; ".qpf" ] ~f:(fun extension -> project ^ extension))
+    @ List.map (Build_inputs.files_to_write build_inputs) ~f:fst
+  ;;
+
   let main ?quartus_version ?allowed_message_codes create =
     let emit_project = ref None in
     let output_file = ref None in
@@ -125,8 +131,10 @@ module Make (B : Board_intf.S) = struct
                     "Need a version for the .qpf. Either point at a Quartus install with \
                      -quartus-root, or specify the version with -quartus-version"))
       in
-      let (_ : Build_inputs.t) = emit create ~dir ~project:!project ~quartus_version in
-      Stdio.printf "emitted %s into %s\n%!" !project dir;
+      let build_inputs = emit create ~dir ~project:!project ~quartus_version in
+      Stdio.printf "emitted %s into %s:\n" !project dir;
+      List.iter (emitted_files ~project:!project build_inputs) ~f:(Stdio.printf "  %s\n");
+      Stdio.Out_channel.flush Stdio.stdout;
       if compile
       then (
         let toolchain = toolchain_exn () in
@@ -152,28 +160,19 @@ module Make (B : Board_intf.S) = struct
           if !flash
           then (
             let sof = output_file ".sof" in
-            let image, convert =
-              match B.Device.configuration_image with
-              | `Pof ->
-                let pof = output_file ".pof" in
-                pof, fun () -> Toolchain.to_pof toolchain ~sof ~pof
-              | `Jic configuration_device ->
-                let jic = output_file ".jic" in
-                ( jic
-                , fun () ->
-                    Toolchain.to_jic
-                      toolchain
-                      ~sof
-                      ~jic
-                      ~device:B.device
-                      ~configuration_device )
-            in
             match
-              Or_error.bind (convert ()) ~f:(fun () ->
-                Toolchain.program_flash toolchain ~image ())
+              Or_error.bind
+                (Toolchain.to_configuration_image
+                   toolchain
+                   ~sof
+                   ~configuration_image:B.Device.configuration_image
+                   ~device:B.device)
+                ~f:(fun image ->
+                  Or_error.map (Toolchain.program_flash toolchain ~image ()) ~f:(fun () ->
+                    image))
             with
             | Error error -> die error
-            | Ok () -> Stdio.printf "flashed %s\n%!" image))
+            | Ok image -> Stdio.printf "flashed %s\n%!" image))
   ;;
 
   let main_simple ?quartus_version ?allowed_message_codes create =
