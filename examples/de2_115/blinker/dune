@@ -1,0 +1,14 @@
+; The design is a library so that test/ can simulate it, with a separate executable for
+; the command line.
+
+(library
+ (name blinker_de2_115)
+ (modules blinker)
+ (libraries base hardcaml quartzite quartzite_de2_115)
+ (preprocess
+  (pps ppx_hardcaml ppx_jane)))
+
+(executable
+ (name main)
+ (modules main)
+ (libraries blinker_de2_115))
