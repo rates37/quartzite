@@ -10,6 +10,7 @@ module Memory = Board.Memory
 module Cyclone_iv_e = Quartzite.Memory.Make (struct
     let family = Family.Cyclone_iv_e
     let part = "EP4CE115"
+    let jtag_idcode = 0x020F70DD
     let block_ram = Block_ram.M9k
     let block_ram_blocks = 432
     let memory_primitive = "altsyncram"

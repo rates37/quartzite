@@ -16,6 +16,7 @@ module Make (P : sig
 struct
   let family = Family.Max_10
   let part = P.part.name
+  let jtag_idcode = P.part.jtag_idcode
   let pin_banks = P.pin_banks
   let block_ram = Block_ram.M9k
   let block_ram_blocks = P.part.block_ram_blocks

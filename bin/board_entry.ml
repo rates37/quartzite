@@ -27,8 +27,8 @@ let with_ordering_code entries device =
     String.Caseless.equal B.device device)
 ;;
 
-let with_jtag_device entries device =
+let with_jtag_idcode entries idcode =
   List.filter entries ~f:(fun entry ->
     let module B = (val entry.board) in
-    String.Caseless.is_prefix device ~prefix:B.Device.part)
+    Toolchain.Cable.same_part B.Device.jtag_idcode idcode)
 ;;

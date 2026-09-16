@@ -17,6 +17,7 @@
   quartzite_max10
   quartzite_cyclone4
   quartzite_de10_lite
+  quartzite_de2_115
   quartzite_cli)
  (preprocess
   (pps ppx_hardcaml ppx_jane ppx_expect)))
@@ -28,24 +29,24 @@
 (executable
  (name gen_golden)
  (modules gen_golden)
- (libraries core quartzite quartzite_de10_lite)
+ (libraries core quartzite quartzite_de10_lite quartzite_de2_115)
  (preprocess
   (pps ppx_jane)))
 
 (rule
  (with-stdout-to
   de10_lite.qsf.actual
-  (run ./gen_golden.exe qsf)))
+  (run ./gen_golden.exe de10_lite qsf)))
 
 (rule
  (with-stdout-to
   de10_lite.sdc.actual
-  (run ./gen_golden.exe sdc)))
+  (run ./gen_golden.exe de10_lite sdc)))
 
 (rule
  (with-stdout-to
   de10_lite.qpf.actual
-  (run ./gen_golden.exe qpf)))
+  (run ./gen_golden.exe de10_lite qpf)))
 
 (rule
  (alias runtest)
@@ -61,3 +62,33 @@
  (alias runtest)
  (action
   (diff golden/de10_lite.qpf de10_lite.qpf.actual)))
+
+(rule
+ (with-stdout-to
+  de2_115.qsf.actual
+  (run ./gen_golden.exe de2_115 qsf)))
+
+(rule
+ (with-stdout-to
+  de2_115.sdc.actual
+  (run ./gen_golden.exe de2_115 sdc)))
+
+(rule
+ (with-stdout-to
+  de2_115.qpf.actual
+  (run ./gen_golden.exe de2_115 qpf)))
+
+(rule
+ (alias runtest)
+ (action
+  (diff golden/de2_115.qsf de2_115.qsf.actual)))
+
+(rule
+ (alias runtest)
+ (action
+  (diff golden/de2_115.sdc de2_115.sdc.actual)))
+
+(rule
+ (alias runtest)
+ (action
+  (diff golden/de2_115.qpf de2_115.qpf.actual)))

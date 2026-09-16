@@ -1,8 +1,3 @@
-; TODO: empty. The DE2-115 board, which is the second target and the reason most of
-; src/core is written over Board_intf.S rather than against the DE10-Lite. Intel ships a
-; reference project for it in the same University_Program tree, so the pin table can be
-; extracted the same way.
-
 (library
  (public_name quartzite.de2_115)
  (name quartzite_de2_115)

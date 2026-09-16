@@ -36,6 +36,9 @@ let parse_line line =
     (match words line with
      | [ "set_location_assignment"; location; "-to"; port ] ->
        Some (`Location (normalise port, location))
+     (* A one-word standard needs no quotes. The DE2-115 reference writes LVDS this way. *)
+     | [ "set_instance_assignment"; "-name"; "IO_STANDARD"; value; "-to"; port ] ->
+       Some (`Io_standard (normalise port, Io_standard.of_qsf_string value))
      | _ -> None)
 ;;
 

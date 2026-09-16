@@ -219,22 +219,40 @@ let%expect_test "[jtagconfig] output parses" =
   show
     "chain broken"
     "1) USB-Blaster [USB-0]\n  Unable to read device chain - JTAG chain broken\n";
+  (* The second line is what a real DE2-115 reports: its EP4CE115 shares an IDCODE with the
+     EP3C120 and the 10CL120, and jtagconfig names it after them. *)
   show
     "two cables"
     "1) USB-Blaster [USB-0]\n\
-    \  020F30DD   10M50DA(.|ES)/10M50DC\n\
+    \  031050DD   10M50DA(.|ES)/10M50DC\n\
      2) USB-Blaster [USB-1]\n\
-    \  020F10DD   EP4CE115\n";
+    \  020F70DD   10CL120(Y|Z)/EP3C120/..\n";
   [%expect
     {|
     nothing attached:
       (no cables)
     a DE10-Lite on USB-0:
-      ((index 1) (name "USB-Blaster [USB-0]") (device ("10M50DA(.|ES)/10M50DC")))
+      ((index 1) (name "USB-Blaster [USB-0]") (idcode (0x031050DD))
+     (device ("10M50DA(.|ES)/10M50DC")))
     chain broken:
-      ((index 1) (name "USB-Blaster [USB-0]") (device ()))
+      ((index 1) (name "USB-Blaster [USB-0]") (idcode ()) (device ()))
     two cables:
-      ((index 1) (name "USB-Blaster [USB-0]") (device ("10M50DA(.|ES)/10M50DC")))
-      ((index 2) (name "USB-Blaster [USB-1]") (device (EP4CE115)))
+      ((index 1) (name "USB-Blaster [USB-0]") (idcode (0x031050DD))
+     (device ("10M50DA(.|ES)/10M50DC")))
+      ((index 2) (name "USB-Blaster [USB-1]") (idcode (0x020F70DD))
+     (device ("10CL120(Y|Z)/EP3C120/..")))
+    |}]
+;;
+
+let%expect_test "IDCODEs compare without the revision bits" =
+  let same a b = printf "0x%08X 0x%08X  %b\n" a b (Toolchain.Cable.same_part a b) in
+  same 0x031050DD 0x031050DD;
+  same 0x031050DD 0x131050DD;
+  same 0x031050DD 0x020F70DD;
+  [%expect
+    {|
+    0x031050DD 0x031050DD  true
+    0x031050DD 0x131050DD  true
+    0x031050DD 0x020F70DD  false
     |}]
 ;;

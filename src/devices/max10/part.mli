@@ -26,6 +26,9 @@ type t =
           TODO: every other part's count will come from its overview table. Check each new
           one against a fit report's denominator, since [Memory.check_fits] rests
           entirely on this number. *)
+  ; jtag_idcode : int
+    (** The JTAG IDCODE, as jtagconfig and bin64/pgm_parts.txt give it. [0x031050DD] for
+          the 10M50DA. *)
   }
 [@@deriving sexp_of, compare, equal]
 

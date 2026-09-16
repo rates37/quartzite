@@ -17,10 +17,19 @@ let de10_lite : Board_entry.t =
   }
 ;;
 
-let boards = [ de10_lite ]
+let de2_115 : Board_entry.t =
+  { id = "de2_115"
+  ; library = "quartzite.de2_115"
+  ; module_path = "Quartzite_de2_115.De2_115"
+  ; board = (module Quartzite_de2_115.De2_115)
+  }
+;;
+
+let boards = [ de10_lite; de2_115 ]
 
 let%expect_test "boards" =
   print_string (Board_info.summary de10_lite);
+  print_string (Board_info.summary de2_115);
   [%expect
     {|
     de10_lite: DE10-Lite
@@ -30,6 +39,36 @@ let%expect_test "boards" =
       peripherals  none
       flash image  .pof, into the FPGA's own flash
       library      quartzite.de10_lite, module Quartzite_de10_lite.De10_lite
+    de2_115: DE2-115
+      device       EP4CE115F29C7, Cyclone IV E
+      counts       18 switches, 4 keys, 18 LEDs, 8 seven-segment displays
+      clocks       clk50 50 MHz on clock_50 (primary), clk50_2 50 MHz on clock2_50, clk50_3 50 MHz on clock3_50
+      peripherals  green_leds
+      flash image  .jic, into an external EPCS64
+      library      quartzite.de2_115, module Quartzite_de2_115.De2_115
+    |}]
+;;
+
+let%expect_test "boards on the JTAG chain, found by IDCODE" =
+  let show idcode =
+    Board_entry.with_jtag_idcode boards idcode
+    |> List.map ~f:(fun (entry : Board_entry.t) -> entry.id)
+    |> printf !"0x%08X  %{sexp: string list}\n" idcode
+  in
+  (* What jtagconfig reported on a real DE10-Lite and a real DE2-115. The second is named
+     "10CL120(Y|Z)/EP3C120/..", which is why the name is not what gets matched. *)
+  show 0x031050DD;
+  show 0x020F70DD;
+  (* The same 10M50 part, a later silicon revision. *)
+  show 0x131050DD;
+  (* A 10CL025, which no board here carries. *)
+  show 0x020F30DD;
+  [%expect
+    {|
+    0x031050DD  (de10_lite)
+    0x020F70DD  (de2_115)
+    0x131050DD  (de10_lite)
+    0x020F30DD  ()
     |}]
 ;;
 
@@ -78,20 +117,12 @@ let%expect_test "finding a board" =
       (Board_entry.find boards "de2_115" |> Or_error.map ~f:(fun e -> e.id)
        : string Or_error.t)];
   print_s
-    [%sexp
-      (ids (Board_entry.with_jtag_device boards "10M50DA(.|ES)/10M50DC") : string list)];
-  print_s [%sexp (ids (Board_entry.with_jtag_device boards "EP4CE115") : string list)];
-  print_s
     [%sexp (ids (Board_entry.with_ordering_code boards "10m50daf484c7g") : string list)];
   print_s
     [%sexp (ids (Board_entry.with_ordering_code boards "10M50DAF484C8G") : string list)];
   [%expect
     {|
-    (Error
-     ("No such board" de2_115 (boards (de10_lite))
-      (hint "quartzite boards lists them")))
-    (de10_lite)
-    ()
+    (Ok de2_115)
     (de10_lite)
     ()
     |}]

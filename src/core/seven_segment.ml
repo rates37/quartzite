@@ -85,20 +85,29 @@ let display_hex ~digits value =
 
 (* Both decoders take the physical port, so they share the width check and the inversion. *)
 let lit_segments ?(active_low = true) port =
-  if Bits.width port <> 8
-  then raise_s [%message "[to_char] takes the 8-bit port" ~width:(Bits.width port : int)];
+  if Bits.width port <> 7 && Bits.width port <> 8
+  then
+    raise_s
+      [%message
+        "A display port is 7 bits, or 8 with a decimal point"
+          ~width:(Bits.width port : int)];
   if active_low then Bits.( ~: ) port else port
 ;;
 
 let decimal_point_is_lit ?active_low port =
+  if Bits.width port <> 8
+  then
+    raise_s
+      [%message
+        "[decimal_point_is_lit] takes an 8-bit port, and this one has no decimal point"
+          ~width:(Bits.width port : int)];
   Bits.to_int (Bits.select (lit_segments ?active_low port) 7 7) = 1
 ;;
 
-let to_char ?(active_low = true) port =
-  if Bits.width port <> 8
-  then raise_s [%message "[to_char] takes the 8-bit port" ~width:(Bits.width port : int)];
-  let lit = if active_low then Bits.( ~: ) port else port in
-  (* Bit 7 is the decimal point, which says nothing about which character is shown. *)
+let to_char ?active_low port =
+  let lit = lit_segments ?active_low port in
+  (* Bit 7, where there is one, is the decimal point, which says nothing about which
+     character is shown. *)
   let segments = Bits.to_int (Bits.select lit 6 0) in
   if segments = 0
   then Some ' '

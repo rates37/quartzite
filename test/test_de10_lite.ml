@@ -32,7 +32,8 @@ let%expect_test "identity and counts" =
         ~name:(De10_lite.name : string)
         ~device:(De10_lite.device : string)
         ~family:(Family.to_string De10_lite.Device.family : string)
-        ~block_ram:(Block_ram.to_string De10_lite.Device.block_ram : string)];
+        ~block_ram:(Block_ram.to_string De10_lite.Device.block_ram : string)
+        ~jtag_idcode:(sprintf "0x%08X" De10_lite.Device.jtag_idcode : string)];
   print_s
     [%message
       ""
@@ -44,7 +45,8 @@ let%expect_test "identity and counts" =
         ~seven_segment_active_low:(De10_lite.seven_segment_active_low : bool)];
   [%expect
     {|
-    ((name DE10-Lite) (device 10M50DAF484C7G) (family "MAX 10") (block_ram M9K))
+    ((name DE10-Lite) (device 10M50DAF484C7G) (family "MAX 10") (block_ram M9K)
+     (jtag_idcode 0x031050DD))
     ((switches 10) (keys 2) (leds 10) (seven_segment 6) (keys_active_low true)
      (seven_segment_active_low true))
     |}]

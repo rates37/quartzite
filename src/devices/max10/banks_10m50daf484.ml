@@ -11,8 +11,8 @@
      device:   10M50DAF484C7G
 
    360 pins of the package can carry a signal and are listed here, which is the
-   number a fit report counts its pin usage out of. Power and ground are left out,
-   including each bank's own VCCIO pins. *)
+   number a fit report counts its pin usage out of. Power, ground, each bank's own
+   VCCIO pins and the dedicated configuration and JTAG pins are left out. *)
 
 let pin_banks =
   [ "A10", "7"

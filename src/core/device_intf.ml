@@ -17,6 +17,15 @@ module type S = sig
       pair a board with a device module for a different part. *)
   val part : string
 
+  (** The part's JTAG IDCODE, e.g. [0x031050DD] for the 10M50DA. jtagconfig prints it
+      before the device name, and Quartus lists every part's in bin64/pgm_parts.txt.
+
+      This, not jtagconfig's device name, is how a board on the chain is recognised.
+      Parts can share an IDCODE, and jtagconfig names a shared one after only some of
+      them: the EP4CE115, the EP3C120 and the 10CL120 are all [0x020F70DD], and a
+      DE2-115's FPGA reads as "10CL120(Y|Z)/EP3C120/..". *)
+  val jtag_idcode : int
+
   (** The family's dedicated memory block. [Block_ram.bits] gives the capacity, so the
       name and the size can't disagree. *)
   val block_ram : Block_ram.t

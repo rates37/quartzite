@@ -28,6 +28,9 @@ module Basic = struct
   let num_leds = 10
   let num_seven_segment = 6
 
+  (* Each hex port in the pin table has eight pins, the eighth being the decimal point. *)
+  let seven_segment_decimal_point = true
+
   (* Taken from the pin table, so renaming a port there can't leave these behind. *)
   let switches_port = (List.hd_exn Pin_table.switches).port
   let keys_port = (List.hd_exn Pin_table.keys).port

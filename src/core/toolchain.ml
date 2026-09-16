@@ -10,21 +10,33 @@ type t =
 let strip_lines output = String.split_lines output |> List.map ~f:String.strip
 
 module Cable = struct
+  (* Printed in hexadecimal, the way jtagconfig and pgm_parts.txt write one. *)
+  module Idcode = struct
+    type t = int [@@deriving equal]
+
+    let sexp_of_t t = Sexp.Atom (sprintf "0x%08X" t)
+  end
+
   type t =
     { index : int
     ; name : string
+    ; idcode : Idcode.t option
     ; device : string option
     }
   [@@deriving sexp_of, equal]
 
+  (* The top four bits of an IDCODE are the silicon revision. *)
+  let same_part a b = a land 0x0FFF_FFFF = b land 0x0FFF_FFFF
+
   let parse output =
     (* 1) USB-Blaster [USB-0]
-         020F30DD   10M50DA(.|ES)/10M50DC *)
+         031050DD   10M50DA(.|ES)/10M50DC *)
     List.fold (strip_lines output) ~init:[] ~f:(fun cables line ->
       match String.lsplit2 line ~on:')' with
       | Some (index, name) when Option.is_some (Int.of_string_opt (String.strip index)) ->
         { index = Int.of_string (String.strip index)
         ; name = String.strip name
+        ; idcode = None
         ; device = None
         }
         :: cables
@@ -40,7 +52,12 @@ module Cable = struct
              with
              (* An idcode followed by a device name. Anything else on an indented line
                 is a diagnostic, e.g. the broken-chain message. *)
-             | [ _idcode; device ] -> { cable with device = Some device } :: rest
+             | [ idcode; device ] ->
+               { cable with
+                 idcode = Int.of_string_opt ("0x" ^ idcode)
+               ; device = Some device
+               }
+               :: rest
              | _ -> cables)))
     |> List.rev
   ;;
@@ -654,11 +671,12 @@ let to_pof t ~sof ~pof =
 
 (* -d is the serial configuration device holding the image, -s the FPGA that loads it.
 
-   TODO: currently half verified. Both names are accepted by quartus_cpf 18.1 
-   (-d EPCS64 -s EP4CE115 gets as far as "Configuration device EPCS64 cannot configure
-   device 10M50DAF484"), but the conversion has never been run on a Cyclone .sof, and
-   the spelling -s wants for a device is not certain: "EP4CE115" works, the full
-   ordering code has not been tried. *)
+   Verified against Quartus 18.1 and a DE2-115, which booted the design from its EPCS64
+   after a power cycle:
+
+     quartus_cpf -c -d EPCS64 -s EP4CE115F29C7 blinker.sof blinker.jic
+
+   -s takes the full ordering code, which is what a board's [device] holds. *)
 let to_jic t ~sof ~jic ~device ~configuration_device =
   let open Or_error.Let_syntax in
   let dir = Filename.dirname sof in

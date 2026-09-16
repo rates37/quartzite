@@ -151,6 +151,9 @@ module Make (B : Board_intf.S) = struct
               ~(index : int)
               ~available:(B.num_seven_segment : int)]
     ;;
+
+    let peripheral_inputs t = t.inputs.peripherals
+    let peripheral_outputs t = t.outputs.peripherals
   end
 
   let leds t = Array.init B.num_leds ~f:(fun index -> get_bit t.outputs.leds ~index)

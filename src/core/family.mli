@@ -9,10 +9,10 @@ open! Base
 
     FPGA families only.
 
-    TODO: only [Max_10] has actually been through Quartus. The other strings are written
-    from the documentation and haven't been checked against a real project, so treat them
-    as unverified until a board using one exists.
-    
+    TODO: only [Max_10] and [Cyclone_iv_e] have been through Quartus. The other strings
+    are written from the documentation and haven't been checked against a real project,
+    so treat them as unverified until a board using one exists.
+
     Quartus refuses to open a project whose FAMILY it doesn't recognise. *)
 
 type t =

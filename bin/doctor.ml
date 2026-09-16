@@ -76,8 +76,13 @@ let run entries ?quartus_root ~dir () =
             match cable.device with
             | None -> "the chain did not read"
             | Some device ->
+              let matching =
+                match cable.idcode with
+                | None -> []
+                | Some idcode -> Board_entry.with_jtag_idcode entries idcode
+              in
               let boards =
-                match Board_entry.with_jtag_device entries device with
+                match matching with
                 | [] -> "no board quartzite knows"
                 | boards ->
                   List.map boards ~f:(fun (entry : Board_entry.t) ->

@@ -224,7 +224,9 @@ module Make (Device : sig
     (* MAX 10 Clocking and PLL User Guide, and the Cyclone IV Device Handbook, which give
        the same two ranges. [input_range_hz] above is the third.
 
-       TODO: unconfirmed for Cyclone IV E. *)
+       Confirmed on both families by a compile: 25.175 MHz from 50 MHz solves to 145/288,
+       and the timing report's Clocks panel gives the same multiply and divide factors for
+       the PLL Quartus built on a 10M50 and on an EP4CE115. *)
     let pfd_range_hz = 5_000_000, 325_000_000
     let vco_range_hz = 600_000_000, 1_300_000_000
 

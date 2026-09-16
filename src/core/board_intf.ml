@@ -94,6 +94,12 @@ module type Without_pins = sig
       a zero-width one. A board with no displays writes 0 here. *)
   val num_seven_segment : int
 
+  (** Whether each digit's decimal point is wired to the FPGA. With it, a display port is
+      eight bits with the decimal point on top. Without it, the port is the seven
+      segments alone, and the [dp] a design drives on a [Seven_segment.t] reaches no 
+      pin. *)
+  val seven_segment_decimal_point : bool
+
   (** {1 Polarity. Varies by board, and users should never see it.} *)
 
   val keys_active_low : bool

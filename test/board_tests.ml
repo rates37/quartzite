@@ -290,7 +290,7 @@ module Make (B : Board_intf.S) = struct
   ;;
 
   let%expect_test "the decimal point is the top bit of the display port" =
-    if B.num_seven_segment = 0 || B.num_switches < 5
+    if B.num_seven_segment = 0 || B.num_switches < 5 || not B.seven_segment_decimal_point
     then ()
     else (
       let create _scope (i : Signal.t User_application.I.t) =
@@ -482,3 +482,4 @@ end
    share the same expect blocks. *)
 
 module _ = Make (Quartzite_de10_lite.De10_lite)
+module _ = Make (Quartzite_de2_115.De2_115)

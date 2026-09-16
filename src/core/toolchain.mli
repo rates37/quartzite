@@ -24,11 +24,21 @@ module Cable : sig
   type t =
     { index : int (** How jtagconfig numbers them, starting at 1. *)
     ; name : string (** e.g. "USB-Blaster [USB-0]". *)
+    ; idcode : int option
+      (** The JTAG IDCODE of the first device on the chain, e.g. [0x031050DD]. Compare it
+              with [Device_intf.S.jtag_idcode] through [same_part]. [None] when the chain
+              did not read. *)
     ; device : string option
-      (** The first device on the chain, e.g. "10M50DA(.|ES)/10M50DC". [None] means the
-              cable is there but we couldn't read the chain. *)
+      (** jtagconfig's name for the first device, e.g. "10M50DA(.|ES)/10M50DC". For
+              display only: parts sharing an IDCODE share a name, so a DE2-115's EP4CE115
+              reads as "10CL120(Y|Z)/EP3C120/..". [None] means the cable is there but the
+              chain did not read. *)
     }
   [@@deriving sexp_of, equal]
+
+  (** Whether two IDCODEs name the same part. The top four bits are the silicon revision
+      and are ignored, so a device module's code matches every revision of its part. *)
+  val same_part : int -> int -> bool
 
   (** Parses jtagconfig output, exposed so it can be tested: the interesting cases (a
       broken chain, more than one cable) are hard to arrange on demand and you shouldn't
@@ -220,11 +230,8 @@ val to_pof : t -> sof:string -> pof:string -> unit Or_error.t
 
 (** Converts a .sof to a .jic, the image a Cyclone loads from an external EPCS or EPCQ
     serial configuration device. [configuration_device] is that device, e.g. "EPCS64".
-    [device] is the FPGA that hosts the serial flash loader, e.g. "EP4CE115". [jic] is
-    taken relative to the .sof's directory.
-
-    TODO: half verified. quartus_cpf 18.1 accepts both names, but no Cyclone .sof has
-    been tested yet. *)
+    [device] is the FPGA that hosts the serial flash loader, as its full ordering code,
+    e.g. "EP4CE115F29C7". [jic] is taken relative to the .sof's directory. *)
 val to_jic
   :  t
   -> sof:string
@@ -248,10 +255,10 @@ val to_configuration_image
 (** Programs a configuration image, a .pof or a .jic, into flash, so the the design
     still runs after a power cycle.
 
-    Slower than [program]: a .pof for a 10M50 takes about 45 seconds against the second
-    or two a .sof takes. Note: flash has a limited number of program/erase cycles, so
-    this must be explicitly requested, as opposed to happening automatically with 
-    [program].
+    Slower than [program]: a .pof for a 10M50 takes about 45 seconds, and a .jic into
+    the DE2-115's EPCS64 about 75, against the second or two a .sof takes. Note: flash
+    has a limited number of program/erase cycles, so this must be explicitly requested,
+    as opposed to happening automatically with [program].
 
     [cable] defaults to the first one jtagconfig reports and [device_index] to 1, the
     first device on the JTAG chain. [on_output] works as it does for [compile]. *)

@@ -72,7 +72,15 @@ module Make (B : Board_intf.S) : sig
     val keys : t -> Bits.t
     val leds : t -> Bits.t
 
-    (** [display t i] is the 8-bit port for digit [i], decimal point in bit 7. *)
+    (** [display t i] is the port for digit [i]: 8 bits with the decimal point in bit 7,
+        or the 7 segments alone on a board whose digits have no decimal point. *)
     val display : t -> int -> Bits.t
+
+    (** The board's peripheral ports, as the record its [Peripherals] declares. A test
+        drives an input by assigning to its ref before [cycles], and reads an output after,
+        e.g. [!((peripheral_outputs sim).green_leds.leds)]. *)
+    val peripheral_inputs : t -> Bits.t ref B.Peripherals.I.t
+
+    val peripheral_outputs : t -> Bits.t ref B.Peripherals.O.t
   end
 end

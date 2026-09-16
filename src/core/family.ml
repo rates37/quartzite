@@ -1,7 +1,8 @@
 (* family.ml *)
 open! Base
 
-(* TODO: only Max_10 is used and verified so far. See the note in the .mli. *)
+(* TODO: only Max_10 and Cyclone_iv_e are used and verified so far. See the note in the
+   .mli. *)
 
 type t =
   | Max_10

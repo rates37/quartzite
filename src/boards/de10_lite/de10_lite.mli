@@ -48,6 +48,9 @@ val num_keys : int
 val num_leds : int
 val num_seven_segment : int
 
+(** [true]: every digit has a decimal point. *)
+val seven_segment_decimal_point : bool
+
 (** {1 Polarity. Handled by the drivers; users see active-high.} *)
 
 val keys_active_low : bool

@@ -50,6 +50,7 @@ end
 module Dummy_device = struct
   let family = Family.Max_10
   let part = "0000"
+  let jtag_idcode = 0
   let block_ram = Block_ram.M9k
   let block_ram_blocks = 4
   let memory_primitive = "altsyncram"
@@ -91,6 +92,7 @@ module Dummy_basic = struct
   let num_keys = 1
   let num_leds = 1
   let num_seven_segment = 0
+  let seven_segment_decimal_point = false
   let switches_port = "sw"
   let keys_port = "key"
   let leds_port = "ledr"

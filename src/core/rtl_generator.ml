@@ -14,6 +14,7 @@ module Make (B : Board_intf.S) = struct
   ;;
 
   let num_clocks = List.length B.clocks
+  let display_bits = if B.seven_segment_decimal_point then 8 else 7
 
   module Top = struct
     (* The port names come from the board ("sw" on a DE board, and one entry per clock
@@ -33,7 +34,7 @@ module Make (B : Board_intf.S) = struct
     module Pre_o = struct
       type 'a t =
         { leds : 'a [@bits B.num_leds]
-        ; seven_segment : 'a list [@length B.num_seven_segment] [@bits 8]
+        ; seven_segment : 'a list [@length B.num_seven_segment] [@bits display_bits]
         ; peripherals : 'a B.Peripherals.O.t
         }
       [@@deriving sexp_of, hardcaml]
@@ -68,7 +69,7 @@ module Make (B : Board_intf.S) = struct
               { Pre_o.leds = B.leds_port, B.num_leds
               ; seven_segment =
                   List.init B.num_seven_segment ~f:(fun i ->
-                    Printf.sprintf "%s%d" B.seven_segment_port i, 8)
+                    Printf.sprintf "%s%d" B.seven_segment_port i, display_bits)
               ; peripherals = B.Peripherals.O.port_names_and_widths
               }
             ;;
@@ -115,11 +116,15 @@ module Make (B : Board_intf.S) = struct
         ; peripherals = i.peripherals
         }
     in
-    (* The decimal point is the top bit of the physical port, and the whole lot gets
-       inverted for a common-anode display. [Seven_segment.to_char] decodes this
-       layout, which is how the tests check the inversion. *)
+    (* The decimal point is the top bit of the physical port where the board wires one,
+       and the whole lot gets inverted for a common-anode display. [Seven_segment.to_char]
+       decodes this layout, which is how the tests check the inversion. *)
     let pack_display (display : Signal.t Seven_segment.t) =
-      let packed = concat_msb [ display.dp; display.segments ] in
+      let packed =
+        if B.seven_segment_decimal_point
+        then concat_msb [ display.dp; display.segments ]
+        else display.segments
+      in
       if B.seven_segment_active_low then ~:packed else packed
     in
     let { User_application.O.leds; seven_segment; peripherals } = output in

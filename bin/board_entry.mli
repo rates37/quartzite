@@ -20,8 +20,11 @@ val find : t list -> string -> t Or_error.t
     DEVICE line of a .qsf spells it. Compared ignoring case. *)
 val with_ordering_code : t list -> string -> t list
 
-(** Entries whose part matches a device name as jtagconfig reports it, e.g.
-    "10M50DA(.|ES)/10M50DC". jtagconfig names the die, not the package or speed grade, so
-    this compares [Device.part] against the start of the name, and more than one board can
-    match. *)
-val with_jtag_device : t list -> string -> t list
+(** Entries whose part has the JTAG IDCODE [idcode], as jtagconfig reports it for a device
+    on the chain. Compared with [Toolchain.Cable.same_part], which ignores the revision
+    bits.
+
+    An IDCODE names the die, not the package or speed grade, and parts in different
+    families can share one, so more than one board can match. jtagconfig's device name is
+    no use here: it names a DE2-115's EP4CE115 "10CL120(Y|Z)/EP3C120/..". *)
+val with_jtag_idcode : t list -> int -> t list

@@ -8,11 +8,29 @@
 
    Any compile of any design produces a .pin file listing every pin of the package,
    including the ones the design does not use, so one compile is enough for a package.
-   Pins with no bank column (power, ground, and the configuration pins) are left out: a
-   board pin assigned to one of those is an error, and [Io_bank.check] reports it as a
-   location the package has no signal pin at. *)
+   Power, ground and the dedicated configuration and JTAG pins are left out: a board pin
+   assigned to one of those is an error, and [Io_bank.check] reports it as a location the
+   package has no signal pin at. *)
 
 open! Core
+
+(* Pins that can never carry a design's signal, even where the .pin file gives them a bank.
+   Cyclone IV E lists its dedicated configuration and JTAG pins with the bank they sit in.
+   MAX 10 lists its configuration pins with no bank, and its JTAG pins as dual-purpose,
+   e.g. "~ALTERA_TDO~", which a design can take over. Quartus writes a dual-purpose pin's
+   name inside tildes, so matching the bare name drops only the dedicated ones. The names
+   are the ones in the .pin files of an EP4CE115F29C7 and a 10M50DAF484C7G. *)
+let is_dedicated name =
+  List.mem
+    [ "TCK"; "TDI"; "TDO"; "TMS"; "nCONFIG"; "nSTATUS"; "nCE"; "CONF_DONE" ]
+    name
+    ~equal:String.equal
+  ||
+  match String.chop_prefix name ~prefix:"MSEL" with
+  | Some digits ->
+    (not (String.is_empty digits)) && String.for_all digits ~f:Char.is_digit
+  | None -> false
+;;
 
 let quartus_version text =
   String.split_lines text
@@ -44,11 +62,12 @@ let () =
     Quartzite.Report.pin_assignments_of_string text
     |> List.filter_map ~f:(fun (assignment : Quartzite.Report.pin_assignment) ->
       (* A bank's own VCCIO pins are in that bank and carry no signal, so they are in the
-         file with a bank column and must not be in the map. Dropping them makes the
-         count come out at the number of user I/O the fit report reports pins out
-         of. *)
+         file with a bank column and must not be in the map. Dropping them and the
+         dedicated pins makes the count come out at the number of user I/O the fit report
+         reports pins out of: 360 on a 10M50DAF484, 529 on an EP4CE115F29. *)
       match assignment.io_bank, String.lowercase assignment.direction with
       | None, _ | _, "power" | _, "gnd" -> None
+      | Some _, _ when is_dedicated assignment.name -> None
       | Some bank, _ -> Some (assignment.location, bank))
     |> List.dedup_and_sort ~compare:[%compare: string * string]
   in
@@ -62,8 +81,8 @@ let () =
     \     quartus:  %s\n\
     \     device:   %s\n\n\
     \   %d pins of the package can carry a signal and are listed here, which is the\n\
-    \   number a fit report counts its pin usage out of. Power and ground are left out,\n\
-    \   including each bank's own VCCIO pins. *)\n\n\
+    \   number a fit report counts its pin usage out of. Power, ground, each bank's own\n\
+    \   VCCIO pins and the dedicated configuration and JTAG pins are left out. *)\n\n\
      let pin_banks =\n"
     (String.lowercase module_name)
     module_name

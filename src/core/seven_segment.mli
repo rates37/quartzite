@@ -45,9 +45,10 @@ val of_hex_nibble : Signal.t -> Signal.t t
     'a'..'g' raises. *)
 val of_pattern : (module Comb.S with type t = 'a) -> string -> 'a t
 
-(** Works out which character the physical 8-bit port is showing. Bits 0 to 6 are
-    segments a to g, and bit 7 is the decimal point, which is ignored. A dark display
-    gives [' '], and a pattern that doesn't spell anything gives [None].
+(** Works out which character a physical display port is showing. Bits 0 to 6 are
+    segments a to g. An 8-bit port carries the decimal point in bit 7, which is ignored,
+    and a 7-bit port is a digit with no decimal point. Any other width raises. A dark
+    display gives [' '], and a pattern that doesn't spell anything gives [None].
 
     [active_low] matches the common-anode wiring on the DE-series boards, where driving a
     pin low lights the segment. It's a parameter rather than baked in because
@@ -81,5 +82,6 @@ val display_hex : digits:int -> Signal.t -> Signal.t t list
 val with_decimal_point : 'a t -> 'a -> 'a t
 
 (** Whether the decimal point is lit, read off the same physical port [to_char] takes.
-    [to_char] ignores that bit, since it says nothing about which character is shown. *)
+    [to_char] ignores that bit, since it says nothing about which character is shown.
+    Raises on a 7-bit port, which belongs to a digit with no decimal point. *)
 val decimal_point_is_lit : ?active_low:bool -> Bits.t -> bool

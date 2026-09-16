@@ -51,4 +51,5 @@
   core_unix.command_unix
   quartzite
   quartzite_de10_lite
+  quartzite_de2_115
   quartzite_cli))

@@ -13,6 +13,11 @@ let boards : Board_entry.t list =
     ; module_path = "Quartzite_de10_lite.De10_lite"
     ; board = (module Quartzite_de10_lite.De10_lite)
     }
+  ; { id = "de2_115"
+    ; library = "quartzite.de2_115"
+    ; module_path = "Quartzite_de2_115.De2_115"
+    ; board = (module Quartzite_de2_115.De2_115)
+    }
   ]
 ;;
 
