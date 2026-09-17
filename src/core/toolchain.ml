@@ -308,6 +308,24 @@ let diagnostics output =
     || String.is_prefix line ~prefix:"Critical Warning")
 ;;
 
+(* Quartus writes one db/<project>.<stage>.qmsg per stage and leaves the files from
+   stages that do not run this time. Removing them before a flow starts means every
+   message read afterwards was written by this run: a stage that dies before writing its
+   own file otherwise has the previous run's messages read as its, and an error from a
+   compile days ago fails a compile that succeeded. *)
+let clear_messages ~dir ~project =
+  let db = dir ^/ "db" in
+  match Stdlib.Sys.readdir db with
+  (* No db/ yet, so nothing to clear. *)
+  | exception _ -> ()
+  | entries ->
+    Array.iter entries ~f:(fun entry ->
+      if
+        String.is_prefix entry ~prefix:(project ^ ".")
+        && String.is_suffix entry ~suffix:".qmsg"
+      then Stdlib.Sys.remove (db ^/ entry))
+;;
+
 (* The structured messages Quartus wrote for the stages that ran. A compile
    that died before writing any .qmsg falls back to scanning stdout. *)
 let structured_diagnostics ~dir ~project =
@@ -347,6 +365,7 @@ let check ?(structured = []) ~what ~tool ~output ~status () =
 let compile ?(on_output = echo) t ~dir ~project =
   let open Or_error.Let_syntax in
   let%bind () = check_build_directory t ~dir in
+  clear_messages ~dir ~project;
   let output, status =
     run ~on_output t "quartus_sh" [ "--flow"; "compile"; project ] ~dir
   in
@@ -374,13 +393,10 @@ let at_least_critical messages =
 let synthesize ?(on_output = echo) t ~dir ~project =
   let open Or_error.Let_syntax in
   let%bind () = check_build_directory t ~dir in
-  (* A .map.qmsg left by an earlier run would otherwise be read as this run's messages
-     when quartus_map dies before writing its own. *)
+  clear_messages ~dir ~project;
   let qmsg = dir ^/ "db" ^/ project ^ ".map.qmsg" in
-  if exists qmsg then Stdlib.Sys.remove qmsg;
   let output, status = run ~on_output t "quartus_map" [ project ] ~dir in
-  (* Only this stage's file. A db/ that has been through a full compile also holds the
-     fitter's and the timing analyser's messages from that compile. *)
+  (* Only this stage's file, since the fitter and the timing analyser do not run here. *)
   let messages =
     if exists qmsg
     then Quartus_message.of_qmsg_file qmsg |> Result.ok |> Option.value ~default:[]
@@ -515,6 +531,8 @@ let sweep_seeds ?jobs ?(on_output = echo) t ~dir ~project ~seeds =
     Or_error.try_with (fun () ->
       List.iter seeds ~f:(fun seed ->
         let seed_dir = seed_dir seed in
+        (* Deleted and recopied without Quartus' output directories, so each seed starts
+           with no db/ and needs no [clear_messages]. *)
         remove_tree seed_dir;
         copy_tree
           ~src:dir

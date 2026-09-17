@@ -202,6 +202,44 @@ let%expect_test "a conversion that cannot work is reported as an error" =
     [%expect {| |}]
 ;;
 
+let%expect_test "a run is not judged on an earlier run's messages" =
+  (* reference/unfittable.fit.qmsg is what the fitter wrote for a DE10-Lite blinker with
+     ledr[0] assigned 2.5 V in a 3.3-V bank: one warning and two errors. Left in db/, it
+     is what a later run that dies in the mapper, or one that succeeds outright, would be
+     judged on, since a compile reads every db/<project>.*.qmsg. *)
+  let dir = Core_unix.mkdtemp "quartzite_stale_db" in
+  let db = dir ^/ "db" in
+  Core_unix.mkdir db;
+  let stale = In_channel.read_all "reference/unfittable.fit.qmsg" in
+  Out_channel.write_all (db ^/ "blinker.fit.qmsg") ~data:stale;
+  (* A second project sharing the build directory, and a file that is not a message. *)
+  Out_channel.write_all (db ^/ "other.fit.qmsg") ~data:stale;
+  Out_channel.write_all (db ^/ "blinker.db_info") ~data:"nothing to parse\n";
+  let errors project =
+    Quartus_message.of_db_dir ~project db
+    |> ok_exn
+    |> List.count ~f:(fun (message : Quartus_message.t) ->
+      Quartus_message.equal_severity message.severity Error)
+  in
+  printf "before: blinker %d, other %d\n" (errors "blinker") (errors "other");
+  Toolchain.clear_messages ~dir ~project:"blinker";
+  printf "after:  blinker %d, other %d\n" (errors "blinker") (errors "other");
+  let remaining = Stdlib.Sys.readdir db in
+  Array.sort remaining ~compare:String.compare;
+  print_s [%message "" ~left:(remaining : string array)];
+  Array.iter remaining ~f:(fun entry -> Stdlib.Sys.remove (db ^/ entry));
+  Core_unix.rmdir db;
+  Core_unix.rmdir dir;
+  (* A directory with no db/ in it at all is what a first compile starts from. *)
+  Toolchain.clear_messages ~dir ~project:"blinker";
+  [%expect
+    {|
+    before: blinker 2, other 2
+    after:  blinker 0, other 2
+    (left (blinker.db_info other.fit.qmsg))
+    |}]
+;;
+
 let%expect_test "[jtagconfig] output parses" =
   let module Cable = Toolchain.Cable in
   let show what output =

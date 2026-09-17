@@ -98,6 +98,19 @@ val nios2_tools_directory : t -> string option
     exec error further down. *)
 val bin : t -> string -> string
 
+(** Deletes [dir]/db/[project].*.qmsg, the structured messages Quartus wrote for this
+    project on an earlier run. Files belonging to another project, and everything else in
+    db/, are left alone. Does nothing if there is no db/ directory.
+
+    [compile] and [synthesize] call this before running anything, so every message read
+    afterwards comes from the run being judged. Quartus writes one file per stage and
+    leaves the files of stages that do not run, so a mapper error today could otherwise be
+    reported alongside a fitter error from last week, and a compile that now succeeds can
+    be reported as failed on a message nothing in this run produced.
+
+    Exposed so it can be tested without a compile. *)
+val clear_messages : dir:string -> project:string -> unit
+
 (** Runs a full compile of [project] in [dir], and reads back what Quartus reported on it.
 
     A compile takes minutes, so [on_output] is called with each line as Quartus writes it
@@ -113,7 +126,10 @@ val bin : t -> string -> string
 
     A compile that finishes still isn't necessarily a compile that worked. The returned
     [Report.t] carries the timing and resource numbers so a build can check them, and the
-    messages so it can check that no new warning appeared. *)
+    messages so it can check that no new warning appeared.
+
+    The project's messages from earlier runs are cleared first, through
+    [clear_messages]. *)
 val compile
   :  ?on_output:(string -> unit)
   -> t
@@ -128,7 +144,7 @@ val compile
     Returns the messages from [db/<project>.map.qmsg], every severity included, so a
     caller can print the warnings or check them against an allowlist. A failure carries
     the errors and critical warnings, as [compile]'s does. [on_output] works as it does
-    for [compile]. *)
+    for [compile]. Earlier runs' messages are cleared first, through [clear_messages]. *)
 val synthesize
   :  ?on_output:(string -> unit)
   -> t
