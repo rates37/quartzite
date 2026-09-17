@@ -14,10 +14,56 @@ let empty =
 ;;
 
 (* Order is contribution order and a repeat of something already there gets dropped. Two
-   instances of the same IP contribute the same .qip, and the .qsf wants one line. *)
+   instances of the same IP contribute the same timing constraint, and the .sdc needs one
+   copy of it. *)
 let append_new existing added ~equal =
   List.fold added ~init:existing ~f:(fun kept value ->
     if List.mem kept value ~equal then kept else kept @ [ value ])
+;;
+
+(* Quartus reads a .qsf top to bottom and keeps the last value it sees for an assignment
+   that names a setting, so one name carrying two values means one of them never 
+   actually reaches the fitter. A few names are lists instead: a project has as many
+   source files as it has source files, and each one is its own line. *)
+let repeatable_assignments =
+  [ "VERILOG_FILE"
+  ; "SYSTEMVERILOG_FILE"
+  ; "VHDL_FILE"
+  ; "SOURCE_FILE"
+  ; "QIP_FILE"
+  ; "QSYS_FILE"
+  ; "MIF_FILE"
+  ; "HEX_FILE"
+  ; "SDC_FILE"
+  ; "SEARCH_PATH"
+  ]
+;;
+
+let assignment_is_repeatable name =
+  List.mem repeatable_assignments (String.uppercase name) ~equal:String.equal
+;;
+
+let conflicting_assignment ~name ~first ~second =
+  raise_s
+    [%message
+      "Two contributors set one global assignment to different values"
+        ~assignment:(name : string)
+        (first : string)
+        (second : string)
+        ~hint:
+          "Quartus keeps the last value, so one of these never reaches the fitter; set \
+           it in one place"]
+;;
+
+let append_assignments existing added =
+  List.fold added ~init:existing ~f:(fun kept ((name, value) as assignment) ->
+    if List.mem kept assignment ~equal:[%equal: string * string]
+    then kept
+    else (
+      match List.Assoc.find kept name ~equal:String.equal with
+      | Some first when not (assignment_is_repeatable name) ->
+        conflicting_assignment ~name ~first ~second:value
+      | Some _ | None -> kept @ [ assignment ]))
 ;;
 
 let combine left right =
@@ -45,8 +91,7 @@ let combine left right =
             (right : string)
             ~hint:"only one thing can own the top level; drop one of them"]
   in
-  { assignments =
-      append_new left.assignments right.assignments ~equal:[%equal: string * string]
+  { assignments = append_assignments left.assignments right.assignments
   ; sdc_constraints =
       append_new left.sdc_constraints right.sdc_constraints ~equal:Sdc.equal
   ; files

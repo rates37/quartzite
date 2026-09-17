@@ -10,8 +10,43 @@ module Make (B : Board_intf.S) = struct
     ]
   ;;
 
-  let global name value = Printf.sprintf "set_global_assignment -name %s %s" name value
+  let global_prefix = "set_global_assignment -name "
+  let global name value = global_prefix ^ name ^ " " ^ value
   let quoted = Printf.sprintf "%S"
+
+  let name_and_value line =
+    let%bind.Option rest = String.chop_prefix line ~prefix:global_prefix in
+    let%map.Option name, value = String.lsplit2 (String.strip rest) ~on:' ' in
+    name, String.strip value
+  ;;
+
+  (* The board, the device through a design's build inputs, and the design itself each
+     write global assignments without seeing the others. Quartus keeps the last value
+     it reads for a name, so two values for one name means one contributor's value never
+     reaches the fitter, silently. *)
+  let one_value_per_assignment lines =
+    let seen = Hashtbl.create (module String) in
+    List.filter lines ~f:(fun line ->
+      match name_and_value line with
+      | None -> true
+      | Some (name, _) when Build_inputs.assignment_is_repeatable name -> true
+      | Some (name, value) ->
+        (match Hashtbl.find seen name with
+         | None ->
+           Hashtbl.set seen ~key:name ~data:value;
+           true
+         | Some first when String.equal first value -> false
+         | Some first ->
+           raise_s
+             [%message
+               "Two contributors set one global assignment to different values"
+                 ~assignment:(name : string)
+                 (first : string)
+                 ~second:(value : string)
+                 ~hint:
+                   "Quartus keeps the last value, so one of these never reaches the \
+                    fitter; set it in one place"]))
+  ;;
 
   let qsf ?(build_inputs = Build_inputs.empty) ~project ~top () =
     let top_level_entity =
@@ -55,6 +90,7 @@ module Make (B : Board_intf.S) = struct
          | assignments -> assignments @ [ "" ])
       ; pin_lines
       ]
+    |> one_value_per_assignment
     |> String.concat_lines
   ;;
 

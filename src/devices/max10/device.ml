@@ -25,10 +25,9 @@ struct
   (* Without this the fitter stops at error 16031, "Current Internal Configuration mode
      does not support memory initialization or ROM. Select Internal Configuration mode with
      ERAM." MAX 10 configures from flash on the same die, and only the modes with ERAM in
-     the name put memory contents into the image that flash holds. The compressed mode is
-     what Quartus defaults to without initialised memory, so this changes nothing else. *)
+     the name put memory contents into the image that flash holds. *)
   let memory_initialisation_assignments =
-    [ "INTERNAL_FLASH_UPDATE_MODE", "\"SINGLE COMP IMAGE WITH ERAM\"" ]
+    [ "INTERNAL_FLASH_UPDATE_MODE", "\"SINGLE IMAGE WITH ERAM\"" ]
   ;;
 
   module Pll = Pll

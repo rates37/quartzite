@@ -71,10 +71,11 @@ module Basic = struct
 
   module Peripherals = Board_peripherals
 
-  (* MAX 10 configuration settings. *)
+  (* MAX 10 configuration settings. The configuration mode itself is not here: a design
+     with initialised memory needs a mode with ERAM, and the device contributes that
+     through [Device_intf.S.memory_initialisation_assignments] when a memory is used. *)
   let extra_global_assignments =
-    [ {|set_global_assignment -name INTERNAL_FLASH_UPDATE_MODE "SINGLE IMAGE WITH ERAM"|}
-    ; "set_global_assignment -name ENABLE_CONFIGURATION_PINS OFF"
+    [ "set_global_assignment -name ENABLE_CONFIGURATION_PINS OFF"
     ; "set_global_assignment -name ENABLE_BOOT_SEL_PIN OFF"
     ]
   ;;

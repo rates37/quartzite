@@ -99,6 +99,69 @@ let%expect_test "the same generated file twice, agreeing and disagreeing" =
     |}]
 ;;
 
+let%expect_test "one assignment set to two values, in one set of contributions" =
+  let mode value =
+    Build_inputs.global_assignment ~name:"INTERNAL_FLASH_UPDATE_MODE" ~value
+  in
+  show (Build_inputs.combine (mode "\"SINGLE IMAGE\"") (mode "\"SINGLE IMAGE\""));
+  show_raise (fun () ->
+    Build_inputs.combine (mode "\"SINGLE IMAGE\"") (mode "\"SINGLE COMP IMAGE\""));
+  [%expect
+    {|
+    set_global_assignment -name INTERNAL_FLASH_UPDATE_MODE "SINGLE IMAGE"
+    ("Two contributors set one global assignment to different values"
+     (assignment INTERNAL_FLASH_UPDATE_MODE) (first "\"SINGLE IMAGE\"")
+     (second "\"SINGLE COMP IMAGE\"")
+     (hint
+      "Quartus keeps the last value, so one of these never reaches the fitter; set it in one place"))
+    |}]
+;;
+
+(* A .qsf lists one line per source file, so two values under one of those names is two
+   files and not a disagreement. *)
+let%expect_test "a file list takes as many values as it is given" =
+  show
+    (Build_inputs.concat
+       [ Build_inputs.verilog_file "uart.v"
+       ; Build_inputs.verilog_file "fifo.v"
+       ; Build_inputs.mif_file "font.mif"
+       ; Build_inputs.mif_file "gamma.mif"
+       ]);
+  [%expect
+    {|
+    set_global_assignment -name VERILOG_FILE uart.v
+    set_global_assignment -name VERILOG_FILE fifo.v
+    set_global_assignment -name MIF_FILE font.mif
+    set_global_assignment -name MIF_FILE gamma.mif
+    |}]
+;;
+
+(* The board's list is not part of [Build_inputs], so a design disagreeing with the board
+   is only visible once the .qsf is assembled. *)
+let%expect_test "a design disagreeing with the board about an assignment" =
+  let qsf build_inputs =
+    match Constraints.qsf ~build_inputs ~project:"p" ~top:Generator.top_name () with
+    | qsf ->
+      List.iter (String.split_lines qsf) ~f:(fun line ->
+        if String.is_substring line ~substring:"ENABLE_BOOT_SEL_PIN"
+        then print_endline line)
+    | exception exn -> print_s [%sexp (exn : exn)]
+  in
+  let boot_sel value =
+    Build_inputs.global_assignment ~name:"ENABLE_BOOT_SEL_PIN" ~value
+  in
+  qsf (boot_sel "OFF");
+  qsf (boot_sel "ON");
+  [%expect
+    {|
+    set_global_assignment -name ENABLE_BOOT_SEL_PIN OFF
+    ("Two contributors set one global assignment to different values"
+     (assignment ENABLE_BOOT_SEL_PIN) (first ON) (second OFF)
+     (hint
+      "Quartus keeps the last value, so one of these never reaches the fitter; set it in one place"))
+    |}]
+;;
+
 let%expect_test "collect takes what was contributed inside it and nothing else" =
   Build_inputs.contribute (Build_inputs.qip_file "before.qip");
   let (), collected =

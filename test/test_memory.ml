@@ -315,7 +315,7 @@ let%expect_test "a ROM contributes the file, the assignment and the configuratio
   [%expect
     {|
     set_global_assignment -name MIF_FILE rom.mif
-    set_global_assignment -name INTERNAL_FLASH_UPDATE_MODE "SINGLE COMP IMAGE WITH ERAM"
+    set_global_assignment -name INTERNAL_FLASH_UPDATE_MODE "SINGLE IMAGE WITH ERAM"
     file rom.mif: 192 bytes
     |}]
 ;;

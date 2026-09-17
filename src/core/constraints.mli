@@ -32,7 +32,16 @@ module Make (_ : Board_intf.S) : sig
 
       [top] is the module [Rtl_generator] emits, and names both the VERILOG_FILE and by
       default the TOP_LEVEL_ENTITY. A design that supplies its own wrapper overrides the
-      second through [build_inputs]. *)
+      second through [build_inputs].
+
+      Global assignments come from three places that do not see each other: this module,
+      the board's [extra_global_assignments], and the device and design through
+      [build_inputs]. Quartus keeps the last value it reads for an assignment, so one name
+      given two values here would leave one of the three with a setting that never reaches
+      the fitter. Raises instead, naming the assignment and both values. The same value
+      contributed twice emits one line. File lists and search paths are exempt, since a
+      name there carries one entry per line; [Build_inputs.assignment_is_repeatable] holds
+      that list. *)
   val qsf : ?build_inputs:Build_inputs.t -> project:string -> top:string -> unit -> string
 
   (** Timing constraints, from the board's [clocks] and [sdc_constraints] plus whatever

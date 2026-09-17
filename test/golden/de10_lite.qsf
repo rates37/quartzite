@@ -15,7 +15,6 @@ set_global_assignment -name TIMEQUEST_REPORT_NUM_WORST_CASE_TIMING_PATHS 20
 set_global_assignment -name VERILOG_FILE top.v
 set_global_assignment -name SDC_FILE de10_lite.sdc
 
-set_global_assignment -name INTERNAL_FLASH_UPDATE_MODE "SINGLE IMAGE WITH ERAM"
 set_global_assignment -name ENABLE_CONFIGURATION_PINS OFF
 set_global_assignment -name ENABLE_BOOT_SEL_PIN OFF
 

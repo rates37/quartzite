@@ -18,8 +18,9 @@ type t [@@deriving sexp_of, equal]
 val empty : t
 
 (** Later assignments and files are appended after earlier ones, and duplicates are
-    dropped. Raises if the two disagree about the top-level entity, or name the same
-    generated file with different contents. *)
+    dropped. Raises if the two disagree about the top-level entity, name the same
+    generated file with different contents, or set one global assignment to two values
+    (see [assignment_is_repeatable]). *)
 val combine : t -> t -> t
 
 val concat : t list -> t
@@ -77,6 +78,15 @@ val sdc_constraints : t -> Sdc.t list
 val files_to_write : t -> (string * string) list
 
 val top_level_entity_override : t -> string option
+
+(** Whether a .qsf may carry more than one line for this assignment name. True for the
+    names that list files or search paths, where each line adds one entry. False for
+    everything else, where Quartus keeps the last value it reads and a second value means
+    the first never reaches the fitter.
+
+    [Constraints.qsf] uses this to reject a name set to two values by the board, the
+    device and the design between them. *)
+val assignment_is_repeatable : string -> bool
 
 (** {1 Collecting during elaboration}
 
