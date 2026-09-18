@@ -44,7 +44,6 @@ module Basic = struct
   let keys_active_low = true
   let seven_segment_active_low = true
 
-  (* Built from the pin table *)
   (* Switches and keys are mechanical and the LEDs and displays are looked at by a human,
      so there is nothing to analyse on any of them. Built from the pin table rather than
      from port names, so a change there carries into the .sdc. *)

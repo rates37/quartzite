@@ -4,8 +4,8 @@ synopsis: "Intel/Altera FPGA board support for Hardcaml"
 description: """
 Write a Hardcaml design against a clean, positive-logic interface whose widths come
 from the board. quartzite generates the Verilog top level and the Quartus project
-files, finds your Quartus install, compiles, and programs the board. Currently targets
-the Terasic DE10-Lite (MAX 10)."""
+files, finds your Quartus install, compiles, and programs the board. Targets the
+Terasic DE10-Lite (MAX 10) and the Terasic DE2-115 (Cyclone IV E)."""
 maintainer: ["Satya Jhaveri"]
 authors: ["Satya Jhaveri"]
 license: "MIT"
