@@ -18,6 +18,39 @@ open! Base
     [Make] applies this to a board's [name] to give [sanitised_name]. *)
 val sanitise_name : string -> string
 
+(** {1 The invariants}
+
+    [Make] runs every check below, in the order they are listed here. Each raises on the
+    first thing it finds wrong and returns unit otherwise. They are exposed one by one so
+    a test can aim one at a deliberately broken board without reaching it through whatever
+    else that board also gets wrong. *)
+
+(** [clocks] is non-empty and contains [primary_clock]. *)
+val check_clocks : (module Board_intf.Basic) -> unit
+
+(** Every clock [Clocks] names is one of [clocks], is not [primary_clock], and is named
+    once. Every clock in [clocks] is either [primary_clock] or named by [Clocks], so no
+    design-invisible oscillator gets a top-level port. *)
+val check_named_clocks : (module Board_intf.Basic) -> unit
+
+(** [device] starts with the part its [Device] module describes, which catches a board
+    paired with the device module for a different chip. *)
+val check_device : (module Board_intf.Basic) -> unit
+
+(** [num_switches], [num_keys] and [num_leds] are at least 1, and [num_seven_segment] is
+    not negative. *)
+val check_counts : (module Board_intf.Basic) -> unit
+
+(** The four fixed port names are non-empty, the three scalar ones are ports of
+    [Pins.core], and [Pins.core] has a port for every display [num_seven_segment]
+    declares. *)
+val check_port_names : (module Board_intf.Basic) -> unit
+
+(** Every I/O bank [pins] reaches holds one supply voltage, by [Io_bank.check] against the
+    device's bank map. No check for a device that ships no map. [Make] passes [Pins.all],
+    so peripheral pins are included. *)
+val check_io_banks : (module Board_intf.Basic) -> pins:Pin.t list -> unit
+
 module Make (B : Board_intf.Basic) :
   Board_intf.S
   with module Device = B.Device

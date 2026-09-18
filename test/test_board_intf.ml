@@ -186,22 +186,41 @@ let%expect_test "the top level is named after [sanitised_name]" =
     |}]
 ;;
 
-let%expect_test "[primary_clock] must be one of [clocks]" =
-  (match
-     let module _ = Board.Make (struct
-         include Dummy_basic
+(* [Board.Make] runs the checks below over a board as soon as it is linked, so a broken
+   board cannot be written down here as a module. Each check is aimed at one instead, which
+   also picks which complaint to read: a board broken two ways otherwise only shows
+   whichever check runs first. *)
+let reject description (check : (module Board_intf.Basic) -> unit) board =
+  print_endline description;
+  match check board with
+  | () -> print_endline "  no error raised"
+  | exception exn -> print_s [%sexp (exn : exn)]
+;;
 
-         let clocks =
-           [ { Clock.name = "clk10"; port = "clk10"; frequency_hz = 10_000_000 } ]
-         ;;
-       end)
-     in
-     ()
-   with
-   | () -> print_endline "no error raised"
-   | exception exn -> print_s [%sexp (exn : exn)]);
+let clk10 = { Clock.name = "clk10"; port = "clk10"; frequency_hz = 10_000_000 }
+
+let%expect_test "[clocks] must be non-empty and must contain [primary_clock]" =
+  reject
+    "no clocks at all"
+    Board.check_clocks
+    (module struct
+      include Dummy_basic
+
+      let clocks = []
+    end);
+  reject
+    "a primary clock that is not among them"
+    Board.check_clocks
+    (module struct
+      include Dummy_basic
+
+      let clocks = [ clk10 ]
+    end);
   [%expect
     {|
+    no clocks at all
+    ("Board declares no clocks" (board Dummy))
+    a primary clock that is not among them
     ("Board's [primary_clock] is not one of its [clocks]" (board Dummy)
      (primary_clock ((name clk50) (port clk50) (frequency_hz 50000000)))
      (clocks (((name clk10) (port clk10) (frequency_hz 10000000)))))
@@ -209,7 +228,7 @@ let%expect_test "[primary_clock] must be one of [clocks]" =
 ;;
 
 (* A second oscillator, for the [Clocks] checks below. *)
-let spare_clock = { Clock.name = "clk10"; port = "clk10"; frequency_hz = 10_000_000 }
+let spare_clock = clk10
 
 module Spare_clocks = struct
   type 'a t = { spare : 'a } [@@deriving sexp_of, hardcaml]
@@ -220,62 +239,56 @@ end
 module _ : Board_intf.Clocks = Spare_clocks
 
 let%expect_test "a board's [Clocks] and its [clocks] must agree" =
-  let reject description board =
-    print_endline description;
-    match board () with
-    | () -> print_endline "  no error raised"
-    | exception exn -> print_s [%sexp (exn : exn)]
-  in
-  reject "a clock with no name a design can use" (fun () ->
-    let module _ = Board.Make (struct
-        include Dummy_basic
+  reject
+    "a clock with no name a design can use"
+    Board.check_named_clocks
+    (module struct
+      include Dummy_basic
 
-        let clocks = [ primary_clock; spare_clock ]
-      end)
-    in
-    ());
-  reject "a name for a clock the board does not have" (fun () ->
-    let module _ = Board.Make (struct
-        include Dummy_basic
-        module Clocks = Spare_clocks
-      end)
-    in
-    ());
-  reject "the primary clock named a second time" (fun () ->
-    let module _ = Board.Make (struct
-        include Dummy_basic
+      let clocks = [ primary_clock; spare_clock ]
+    end);
+  reject
+    "a name for a clock the board does not have"
+    Board.check_named_clocks
+    (module struct
+      include Dummy_basic
+      module Clocks = Spare_clocks
+    end);
+  reject
+    "the primary clock named a second time"
+    Board.check_named_clocks
+    (module struct
+      include Dummy_basic
 
-        module Clocks = struct
-          include Spare_clocks
+      module Clocks = struct
+        include Spare_clocks
 
-          let clocks = { spare = dummy_clock }
-        end
-      end)
-    in
-    ());
-  reject "one clock under two names, which leaves another unreachable" (fun () ->
-    let module _ = Board.Make (struct
-        include Dummy_basic
+        let clocks = { spare = dummy_clock }
+      end
+    end);
+  reject
+    "one clock under two names, which leaves another unreachable"
+    Board.check_named_clocks
+    (module struct
+      include Dummy_basic
 
-        let clocks =
-          [ primary_clock
-          ; spare_clock
-          ; { Clock.name = "clk25"; port = "clk25"; frequency_hz = 25_000_000 }
-          ]
-        ;;
+      let clocks =
+        [ primary_clock
+        ; spare_clock
+        ; { Clock.name = "clk25"; port = "clk25"; frequency_hz = 25_000_000 }
+        ]
+      ;;
 
-        module Clocks = struct
-          type 'a t =
-            { first : 'a
-            ; second : 'a
-            }
-          [@@deriving sexp_of, hardcaml]
+      module Clocks = struct
+        type 'a t =
+          { first : 'a
+          ; second : 'a
+          }
+        [@@deriving sexp_of, hardcaml]
 
-          let clocks = { first = spare_clock; second = spare_clock }
-        end
-      end)
-    in
-    ());
+        let clocks = { first = spare_clock; second = spare_clock }
+      end
+    end);
   [%expect
     {|
     a clock with no name a design can use
@@ -298,94 +311,149 @@ let%expect_test "a board's [Clocks] and its [clocks] must agree" =
 ;;
 
 let%expect_test "[device] must be a part its [Device] describes" =
-  (match
-     let module _ = Board.Make (struct
-         include Dummy_basic
+  reject
+    "a device the device module does not describe"
+    Board.check_device
+    (module struct
+      include Dummy_basic
 
-         let device = "10M50DAF484C7G"
-       end)
-     in
-     ()
-   with
-   | () -> print_endline "no error raised"
-   | exception exn -> print_s [%sexp (exn : exn)]);
+      let device = "10M50DAF484C7G"
+    end);
   [%expect
     {|
+    a device the device module does not describe
     ("Board's [device] is not a part its [Device] describes" (board Dummy)
      (device 10M50DAF484C7G) (device_module_part 0000))
     |}]
 ;;
 
-let%expect_test "a fixed peripheral with no bits is rejected, naming the field" =
-  (match
-     let module _ = Board.Make (struct
-         include Dummy_basic
+let%expect_test "the peripheral counts are checked, naming the field" =
+  reject
+    "a fixed peripheral with no bits"
+    Board.check_counts
+    (module struct
+      include Dummy_basic
 
-         let num_leds = 0
-       end)
-     in
-     ()
-   with
-   | () -> print_endline "no error raised"
-   | exception exn -> print_s [%sexp (exn : exn)]);
+      let num_leds = 0
+    end);
+  reject
+    "a negative number of displays"
+    Board.check_counts
+    (module struct
+      include Dummy_basic
+
+      let num_seven_segment = -1
+    end);
   [%expect
     {|
+    a fixed peripheral with no bits
     ("Board declares a fixed peripheral with no bits, which has no signal to stand for it"
      (board Dummy) (field num_leds) (count 0)
      (hint
       "switches, keys and the LED bank must have at least one bit; a board without one expresses that through [Peripherals]"))
+    a negative number of displays
+    ("Board declares a negative number of seven-segment displays" (board Dummy)
+     (num_seven_segment -1))
     |}]
 ;;
 
-let%expect_test "an RTL port name that isn't in the pin table is rejected" =
-  (match
-     let module _ = Board.Make (struct
-         include Dummy_basic
+let%expect_test "the RTL port names must be in the board's own pin table" =
+  reject
+    "a name that is not a port in the pin table"
+    Board.check_port_names
+    (module struct
+      include Dummy_basic
 
-         let leds_port = "led"
-       end)
-     in
-     ()
-   with
-   | () -> print_endline "no error raised"
-   | exception exn -> print_s [%sexp (exn : exn)]);
+      let leds_port = "led"
+    end);
+  reject
+    "an empty name"
+    Board.check_port_names
+    (module struct
+      include Dummy_basic
+
+      let seven_segment_port = ""
+    end);
+  reject
+    "more displays than there are hex pins"
+    Board.check_port_names
+    (module struct
+      include Dummy_basic
+
+      let num_seven_segment = 6
+
+      module Pins = struct
+        let core =
+          Dummy_basic.Pins.core
+          @ List.concat_mapi
+              [ "PIN_E1"; "PIN_E2"; "PIN_E3"; "PIN_E4"; "PIN_E5" ]
+              ~f:(fun index location ->
+                Pin.bus
+                  ~port:("hex" ^ Int.to_string index)
+                  ~io_standard:Lvttl_3v3
+                  [ location ])
+        ;;
+      end
+    end);
   [%expect
     {|
+    a name that is not a port in the pin table
     ("Board's RTL port name is not a port in its own pin table" (board Dummy)
      (field leds_port) (port led) (pin_table_ports (clk50 key ledr sw))
      (hint "derive the name from the pin table rather than writing it twice"))
+    an empty name
+    ("Board declares an empty RTL port name" (board Dummy)
+     (field seven_segment_port))
+    more displays than there are hex pins
+    ("Board has no pins for one of the seven-segment displays it declares"
+     (board Dummy) (num_seven_segment 6) (seven_segment_port hex) (missing hex5))
     |}]
 ;;
 
-let%expect_test "declaring more displays than there are hex pins is rejected" =
-  (match
-     let module _ = Board.Make (struct
-         include Dummy_basic
+(* [Dummy_device] has no bank map, so [Board.Make] skips the bank check for every other
+   board in this file. [Test_io_bank] covers [Io_bank.check] itself; this covers a board
+   reaching it. *)
+let%expect_test "two supply voltages in one I/O bank are rejected" =
+  let banked_board =
+    (module struct
+      include Dummy_basic
 
-         let num_seven_segment = 6
+      module Device = struct
+        include Dummy_device
 
-         module Pins = struct
-           let core =
-             Dummy_basic.Pins.core
-             @ List.concat_mapi
-                 [ "PIN_E1"; "PIN_E2"; "PIN_E3"; "PIN_E4"; "PIN_E5" ]
-                 ~f:(fun index location ->
-                   Pin.bus
-                     ~port:("hex" ^ Int.to_string index)
-                     ~io_standard:Lvttl_3v3
-                     [ location ])
-           ;;
-         end
-       end)
-     in
-     ()
-   with
-   | () -> print_endline "no error raised"
-   | exception exn -> print_s [%sexp (exn : exn)]);
+        let pin_banks = Some [ "A1", "1"; "B1", "1" ]
+      end
+    end : Board_intf.Basic)
+  in
+  reject
+    "a 2.5 V pin sharing a bank with a 3.3 V one"
+    (fun board ->
+       Board.check_io_banks
+         board
+         ~pins:
+           [ Pin.scalar ~port:"clk50" ~io_standard:Lvttl_3v3 "PIN_A1"
+           ; Pin.scalar ~port:"sw" ~io_standard:Volts_2v5 "PIN_B1"
+           ])
+    banked_board;
+  reject
+    "the same two pins at one voltage"
+    (fun board ->
+       Board.check_io_banks
+         board
+         ~pins:
+           [ Pin.scalar ~port:"clk50" ~io_standard:Lvttl_3v3 "PIN_A1"
+           ; Pin.scalar ~port:"sw" ~io_standard:Lvcmos_3v3 "PIN_B1"
+           ])
+    banked_board;
   [%expect
     {|
-    ("Board has no pins for one of the seven-segment displays it declares"
-     (board Dummy) (num_seven_segment 6) (seven_segment_port hex) (missing hex5))
+    a 2.5 V pin sharing a bank with a 3.3 V one
+    ("Board's pin table cannot be fitted" (board Dummy)
+      "I/O bank 1 has pins requiring different supply voltages\
+     \n  3.3 V: clk50 (PIN_A1)\
+     \n  2.5 V: sw (PIN_B1)")
+    the same two pins at one voltage
+      no error raised
     |}]
 ;;
 

@@ -5,158 +5,182 @@ let sanitise_name name =
   String.map (String.lowercase name) ~f:(fun c -> if Char.is_alphanum c then c else '_')
 ;;
 
-module Make (B : Board_intf.Basic) = struct
-  include B
+let check_clocks (module B : Board_intf.Basic) =
+  if List.is_empty B.clocks
+  then raise_s [%message "Board declares no clocks" ~board:(B.name : string)];
+  if not (List.exists B.clocks ~f:(Clock.equal B.primary_clock))
+  then
+    raise_s
+      [%message
+        "Board's [primary_clock] is not one of its [clocks]"
+          ~board:(B.name : string)
+          ~primary_clock:(B.primary_clock : Clock.t)
+          ~clocks:(B.clocks : Clock.t list)]
+;;
 
-  let sanitised_name = sanitise_name B.name
-
-  (* Board data is static, so these run as soon as the board is linked. *)
-  let () =
-    if List.is_empty B.clocks
-    then raise_s [%message "Board declares no clocks" ~board:(B.name : string)];
-    if not (List.exists B.clocks ~f:(Clock.equal B.primary_clock))
+let check_named_clocks (module B : Board_intf.Basic) =
+  (* [Clocks] is how a design names an oscillator, and the primary clock is the only one
+     reachable without it. *)
+  let named_clocks =
+    B.Clocks.(to_list (map2 port_names clocks ~f:(fun field clock -> field, clock)))
+  in
+  List.iter named_clocks ~f:(fun (field, clock) ->
+    if Clock.equal clock B.primary_clock
     then
       raise_s
         [%message
-          "Board's [primary_clock] is not one of its [clocks]"
+          "Board's [Clocks] names the primary clock, which a design already reaches as \
+           [clock]"
             ~board:(B.name : string)
-            ~primary_clock:(B.primary_clock : Clock.t)
-            ~clocks:(B.clocks : Clock.t list)];
-    (* [Clocks] is how a design names an oscillator, and the primary clock is the only one
-       reachable without it. *)
-    let named_clocks =
-      B.Clocks.(to_list (map2 port_names clocks ~f:(fun field clock -> field, clock)))
-    in
-    List.iter named_clocks ~f:(fun (field, clock) ->
-      if Clock.equal clock B.primary_clock
+            ~(field : string)
+            ~(clock : Clock.t)];
+    if not (List.exists B.clocks ~f:(Clock.equal clock))
+    then
+      raise_s
+        [%message
+          "Board's [Clocks] names a clock that is not one of its [clocks]"
+            ~board:(B.name : string)
+            ~(field : string)
+            ~(clock : Clock.t)
+            ~clocks:(B.clocks : Clock.t list)]);
+  (match
+     List.map named_clocks ~f:(fun (_, clock) -> clock.Clock.port)
+     |> List.find_all_dups ~compare:String.compare
+   with
+   | [] -> ()
+   | duplicated ->
+     raise_s
+       [%message
+         "Board's [Clocks] names the same clock twice"
+           ~board:(B.name : string)
+           ~ports:(duplicated : string list)]);
+  List.iter B.clocks ~f:(fun clock ->
+    if
+      (not (Clock.equal clock B.primary_clock))
+      && not (List.exists named_clocks ~f:(fun (_, named) -> Clock.equal named clock))
+    then
+      raise_s
+        [%message
+          "Board declares a clock no design can reach"
+            ~board:(B.name : string)
+            ~(clock : Clock.t)
+            ~hint:
+              "add a field for it to the board's [Clocks], or drop it from [clocks] \
+               along with its pin"])
+;;
+
+let check_device (module B : Board_intf.Basic) =
+  (* Catches a board paired with a device module for a different part. Left alone it would
+     show up much later as something like wrong flash geometry, wrong number of ADC
+     blocks, etc. *)
+  if not (String.is_prefix B.device ~prefix:B.Device.part)
+  then
+    raise_s
+      [%message
+        "Board's [device] is not a part its [Device] describes"
+          ~board:(B.name : string)
+          ~device:(B.device : string)
+          ~device_module_part:(B.Device.part : string)]
+;;
+
+let check_counts (module B : Board_intf.Basic) =
+  (* [@bits 0] is rejected by the ppx, so a zero here fails inside [User_application] with
+     a width error naming nothing the board author wrote. [num_seven_segment] is the one
+     count that may be zero, because its ports come from [@length] on a list. *)
+  List.iter
+    [ "num_switches", B.num_switches; "num_keys", B.num_keys; "num_leds", B.num_leds ]
+    ~f:(fun (field, count) ->
+      if count < 1
       then
         raise_s
           [%message
-            "Board's [Clocks] names the primary clock, which a design already reaches as \
-             [clock]"
+            "Board declares a fixed peripheral with no bits, which has no signal to \
+             stand for it"
               ~board:(B.name : string)
               ~(field : string)
-              ~(clock : Clock.t)];
-      if not (List.exists B.clocks ~f:(Clock.equal clock))
-      then
-        raise_s
-          [%message
-            "Board's [Clocks] names a clock that is not one of its [clocks]"
-              ~board:(B.name : string)
-              ~(field : string)
-              ~(clock : Clock.t)
-              ~clocks:(B.clocks : Clock.t list)]);
-    (match
-       List.map named_clocks ~f:(fun (_, clock) -> clock.Clock.port)
-       |> List.find_all_dups ~compare:String.compare
-     with
-     | [] -> ()
-     | duplicated ->
-       raise_s
-         [%message
-           "Board's [Clocks] names the same clock twice"
-             ~board:(B.name : string)
-             ~ports:(duplicated : string list)]);
-    List.iter B.clocks ~f:(fun clock ->
-      if
-        (not (Clock.equal clock B.primary_clock))
-        && not (List.exists named_clocks ~f:(fun (_, named) -> Clock.equal named clock))
-      then
-        raise_s
-          [%message
-            "Board declares a clock no design can reach"
-              ~board:(B.name : string)
-              ~(clock : Clock.t)
+              ~(count : int)
               ~hint:
-                "add a field for it to the board's [Clocks], or drop it from [clocks] \
-                 along with its pin"]);
-    (* Catches a board paired with a device module for a different part. Left alone it
-       would show up much later as something like wrong flash geometry, wrong number of ADC
-       blocks, etc. *)
-    if not (String.is_prefix B.device ~prefix:B.Device.part)
-    then
-      raise_s
-        [%message
-          "Board's [device] is not a part its [Device] describes"
-            ~board:(B.name : string)
-            ~device:(B.device : string)
-            ~device_module_part:(B.Device.part : string)];
-    (* [@bits 0] is rejected by the ppx, so a zero here fails inside [User_application] with
-       a width error naming nothing the board author wrote. [num_seven_segment] is the one
-       count that may be zero, because its ports come from [@length] on a list. *)
-    List.iter
-      [ "num_switches", B.num_switches; "num_keys", B.num_keys; "num_leds", B.num_leds ]
-      ~f:(fun (field, count) ->
-        if count < 1
-        then
-          raise_s
-            [%message
-              "Board declares a fixed peripheral with no bits, which has no signal to \
-               stand for it"
-                ~board:(B.name : string)
-                ~(field : string)
-                ~(count : int)
-                ~hint:
-                  "switches, keys and the LED bank must have at least one bit; a board \
-                   without one expresses that through [Peripherals]"]);
-    if B.num_seven_segment < 0
-    then
-      raise_s
-        [%message
-          "Board declares a negative number of seven-segment displays"
-            ~board:(B.name : string)
-            ~num_seven_segment:(B.num_seven_segment : int)];
-    (* Constraints assigns pins by port name and Quartus ignores an assignment to a port
-       that does not exist, so a name that is not in the pin table costs the whole
-       peripheral with no diagnostic from the toolchain. *)
-    let declared_ports =
-      List.map B.Pins.core ~f:(fun (pin : Pin.t) -> pin.port)
-      |> Set.of_list (module String)
-    in
-    let check_port field port =
-      if String.is_empty port
-      then
-        raise_s
-          [%message
-            "Board declares an empty RTL port name"
-              ~board:(B.name : string)
-              ~(field : string)];
-      if not (Set.mem declared_ports port)
-      then
-        raise_s
-          [%message
-            "Board's RTL port name is not a port in its own pin table"
-              ~board:(B.name : string)
-              ~(field : string)
-              ~(port : string)
-              ~pin_table_ports:(Set.to_list declared_ports : string list)
-              ~hint:"derive the name from the pin table rather than writing it twice"]
-    in
-    check_port "switches_port" B.switches_port;
-    check_port "keys_port" B.keys_port;
-    check_port "leds_port" B.leds_port;
-    if String.is_empty B.seven_segment_port
+                "switches, keys and the LED bank must have at least one bit; a board \
+                 without one expresses that through [Peripherals]"]);
+  if B.num_seven_segment < 0
+  then
+    raise_s
+      [%message
+        "Board declares a negative number of seven-segment displays"
+          ~board:(B.name : string)
+          ~num_seven_segment:(B.num_seven_segment : int)]
+;;
+
+let check_port_names (module B : Board_intf.Basic) =
+  (* Constraints assigns pins by port name and Quartus ignores an assignment to a port that
+     does not exist, so a name that is not in the pin table costs the whole peripheral with
+     no diagnostic from the toolchain. *)
+  let declared_ports =
+    List.map B.Pins.core ~f:(fun (pin : Pin.t) -> pin.port) |> Set.of_list (module String)
+  in
+  let check_not_empty field port =
+    if String.is_empty port
     then
       raise_s
         [%message
           "Board declares an empty RTL port name"
             ~board:(B.name : string)
-            ~field:"seven_segment_port"];
-    (* Each display is its own port, [seven_segment_port ^ index], so the prefix is checked
-       by looking for all of them. *)
-    List.init B.num_seven_segment ~f:(fun index ->
-      B.seven_segment_port ^ Int.to_string index)
-    |> List.iter ~f:(fun port ->
-      if not (Set.mem declared_ports port)
-      then
-        raise_s
-          [%message
-            "Board has no pins for one of the seven-segment displays it declares"
-              ~board:(B.name : string)
-              ~num_seven_segment:(B.num_seven_segment : int)
-              ~seven_segment_port:(B.seven_segment_port : string)
-              ~missing:(port : string)])
-  ;;
+            ~(field : string)]
+  in
+  let check_port field port =
+    check_not_empty field port;
+    if not (Set.mem declared_ports port)
+    then
+      raise_s
+        [%message
+          "Board's RTL port name is not a port in its own pin table"
+            ~board:(B.name : string)
+            ~(field : string)
+            ~(port : string)
+            ~pin_table_ports:(Set.to_list declared_ports : string list)
+            ~hint:"derive the name from the pin table rather than writing it twice"]
+  in
+  check_port "switches_port" B.switches_port;
+  check_port "keys_port" B.keys_port;
+  check_port "leds_port" B.leds_port;
+  check_not_empty "seven_segment_port" B.seven_segment_port;
+  (* Each display is its own port, [seven_segment_port ^ index], so the prefix is checked
+     by looking for all of them. *)
+  List.init B.num_seven_segment ~f:(fun index ->
+    B.seven_segment_port ^ Int.to_string index)
+  |> List.iter ~f:(fun port ->
+    if not (Set.mem declared_ports port)
+    then
+      raise_s
+        [%message
+          "Board has no pins for one of the seven-segment displays it declares"
+            ~board:(B.name : string)
+            ~num_seven_segment:(B.num_seven_segment : int)
+            ~seven_segment_port:(B.seven_segment_port : string)
+            ~missing:(port : string)])
+;;
+
+let check_io_banks (module B : Board_intf.Basic) ~pins =
+  (* The fitter enforces one supply voltage per I/O bank and reports a violation as error
+     169026 after several minutes of compiling, naming one of the two pins involved. The
+     same check over the same static data runs here and fails much faster. *)
+  match B.Device.pin_banks with
+  | None -> ()
+  | Some pin_banks ->
+    (match Io_bank.check ~pin_banks pins with
+     | Ok () -> ()
+     | Error error ->
+       raise_s
+         [%message
+           "Board's pin table cannot be fitted"
+             ~board:(B.name : string)
+             ~_:(error : Error.t)])
+;;
+
+module Make (B : Board_intf.Basic) = struct
+  include B
+
+  let sanitised_name = sanitise_name B.name
 
   module Pins = struct
     let core = B.Pins.core
@@ -169,20 +193,13 @@ module Make (B : Board_intf.Basic) = struct
     let all = List.concat_map groups ~f:snd
   end
 
-  (* The fitter enforces one supply voltage per I/O bank and reports a violation as error
-     169026 after several minutes of compiling, naming one of the two pins involved. The
-     same check over the same static data runs here and fails much faster. *)
+  (* Board data is static, so these run as soon as the board is linked. *)
   let () =
-    match B.Device.pin_banks with
-    | None -> ()
-    | Some pin_banks ->
-      (match Io_bank.check ~pin_banks Pins.all with
-       | Ok () -> ()
-       | Error error ->
-         failwith
-           (Printf.sprintf
-              "%s: the pin table cannot be fitted\n%s"
-              B.name
-              (Error.to_string_hum error)))
+    check_clocks (module B);
+    check_named_clocks (module B);
+    check_device (module B);
+    check_counts (module B);
+    check_port_names (module B);
+    check_io_banks (module B) ~pins:Pins.all
   ;;
 end
