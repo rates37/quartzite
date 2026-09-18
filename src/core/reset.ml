@@ -30,11 +30,8 @@ let synchronize ?(stages = 2) (module A : Attribute_intf.S) ~clock ~locked =
      the clear is redundant: both force the register to zero. *)
   let not_locked = ~:locked -- "pll_not_locked" in
   let spec = Reg_spec.create () ~clock ~reset:not_locked ~clear:not_locked in
-  let attributes = A.[ preserve true; dont_merge true ] in
   let released =
-    List.init stages ~f:Fn.id
-    |> List.fold ~init:vdd ~f:(fun previous stage ->
-      A.apply attributes (reg spec previous -- Printf.sprintf "reset_sync_%d" stage))
+    Utilities.register_chain (module A) ~spec ~name:"reset_sync" ~stages vdd
   in
   ~:released
 ;;

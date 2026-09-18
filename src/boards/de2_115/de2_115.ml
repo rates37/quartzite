@@ -75,10 +75,6 @@ module Basic = struct
          design on this board emits it. *)
     ]
   ;;
-
-  let reference_qsf =
-    Some "Computer_Systems/DE2-115/DE2-115_Computer/verilog/DE2_115_Computer.qsf"
-  ;;
 end
 
 include Board.Make (Basic)

@@ -176,17 +176,6 @@ module type Without_pins = sig
       allowlist a design gives it, so a design lists only the codes it causes itself. Each
       code carries a comment saying why it is acceptable. *)
   val allowed_message_codes : int list
-
-  (** {1 Verification} *)
-
-  (** Where Intel's reference project for this board lives, relative to the University
-      Program tree.
-
-      TODO: nothing reads this yet. [Test_pins] does compare the DE10-Lite's pin table
-      against that reference, but the path is written into the test rather than taken from
-      here. Wiring the test to this field is what would make the check generic over
-      boards. *)
-  val reference_qsf : string option
 end
 
 (** What a board author writes. *)

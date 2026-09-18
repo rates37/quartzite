@@ -89,12 +89,13 @@ let%expect_test "apply attaches to a signal, and accumulates" =
 (* A two-stage synchroniser. Both registers hold the same value one cycle apart, so
    synthesis is free to merge them into one and defeat the chain. [preserve] and
    [dont_merge] stop it. *)
-let synchronizer (module A : Attribute_intf.S) ~clock ~stages signal =
-  let spec = Reg_spec.create ~clock () in
-  let attributes = A.[ preserve true; dont_merge true ] in
-  List.init stages ~f:Fn.id
-  |> List.fold ~init:signal ~f:(fun signal stage ->
-    A.apply attributes (reg spec signal -- [%string "sync_%{stage#Int}"]))
+let synchronizer attribute ~clock ~stages signal =
+  Utilities.register_chain
+    attribute
+    ~spec:(Reg_spec.create ~clock ())
+    ~name:"sync"
+    ~stages
+    signal
 ;;
 
 let%expect_test "the attributes reach the generated Verilog" =

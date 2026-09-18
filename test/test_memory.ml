@@ -16,7 +16,7 @@ module Cyclone_iv_e = Quartzite.Memory.Make (struct
     let memory_primitive = "altsyncram"
     let memory_initialisation_assignments = []
 
-    module Pll = Pll_intf.Make (struct
+    module Pll = Quartzite.Pll.Make (struct
         let family = Family.Cyclone_iv_e
       end)
 

@@ -176,12 +176,10 @@ let%expect_test "a pixel clock off the board's oscillator" =
 
 let%expect_test "MAX 10 configuration assignments Cyclone IV has no equivalent of" =
   List.iter De10_lite.extra_global_assignments ~f:print_endline;
-  print_s [%sexp (De10_lite.reference_qsf : string option)];
   [%expect
     {|
     set_global_assignment -name ENABLE_CONFIGURATION_PINS OFF
     set_global_assignment -name ENABLE_BOOT_SEL_PIN OFF
-    (Computer_Systems/DE10-Lite/DE10-Lite_Computer/verilog/DE10_Lite_Computer.qsf)
     |}]
 ;;
 

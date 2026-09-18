@@ -29,7 +29,7 @@ let strobe ~clock ~clear ~cycles =
   if cycles = 1
   then vdd
   else (
-    let width = Int.ceil_log2 cycles in
+    let width = counter_width cycles in
     let spec = Reg_spec.create () ~clock ~clear in
     let count =
       reg_fb spec ~enable:vdd ~width ~f:(fun count ->
@@ -105,6 +105,13 @@ let pwm ~clock ~clear ~bits ~duty =
   count <: duty
 ;;
 
+let register_chain (module A : Attribute_intf.S) ~spec ~name ~stages input =
+  let attributes = A.[ preserve true; dont_merge true ] in
+  List.init stages ~f:Fn.id
+  |> List.fold ~init:input ~f:(fun previous stage ->
+    A.apply attributes (reg spec previous -- Printf.sprintf "%s_%d" name stage))
+;;
+
 let synchronizer ?(stages = 2) (module A : Attribute_intf.S) ~clock input =
   if width input <> 1
   then
@@ -124,8 +131,5 @@ let synchronizer ?(stages = 2) (module A : Attribute_intf.S) ~clock input =
   (* No clear. A register held in reset samples nothing, and the chain has to keep
      running to resolve a metastable sample whatever the destination domain is doing. *)
   let spec = Reg_spec.create () ~clock in
-  let attributes = A.[ preserve true; dont_merge true ] in
-  List.init stages ~f:Fn.id
-  |> List.fold ~init:input ~f:(fun previous stage ->
-    A.apply attributes (reg spec previous -- Printf.sprintf "sync_%d" stage))
+  register_chain (module A) ~spec ~name:"sync" ~stages input
 ;;

@@ -6,13 +6,13 @@ open! Core
 open Hardcaml
 open Quartzite
 
-module Dummy_attribute = Attribute_intf.Make (struct
+module Dummy_attribute = Attribute.Make (struct
     let block_ram = Block_ram.M9k
   end)
 
 (* A second family through the shared altpll implementation, which is the only thing the
    device the megafunction is generated for changes. *)
-module Dummy_pll = Pll_intf.Make (struct
+module Dummy_pll = Pll.Make (struct
     let family = Family.Cyclone_iv_e
   end)
 
@@ -117,7 +117,6 @@ module Dummy_basic = struct
   (* The invented board has never been compiled for, so it knows of no warning it always
      produces. *)
   let allowed_message_codes = []
-  let reference_qsf = None
 end
 
 module Dummy_board = Board.Make (Dummy_basic)

@@ -1,5 +1,10 @@
 (* device.ml *)
 open! Base
+
+(* Core has a [Pll] and an [Attribute] of its own, holding the implementations these two
+   are built from, and [open Quartzite] shadows this library's. Bind them first. *)
+module Cyclone4_pll = Pll
+module Cyclone4_attribute = Attribute
 open Quartzite
 
 (* The Cyclone IV E family.
@@ -32,8 +37,8 @@ struct
      device, so no configuration mode has to ask for them. *)
   let memory_initialisation_assignments = []
 
-  module Pll = Pll
-  module Attribute = Attribute
+  module Pll = Cyclone4_pll
+  module Attribute = Cyclone4_attribute
 
   let configuration_device = P.configuration_device
   let configuration_image = `Jic P.configuration_device

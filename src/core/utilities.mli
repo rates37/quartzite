@@ -115,6 +115,25 @@ val pulse_stretcher
     visible. *)
 val pwm : clock:Signal.t -> clear:Signal.t -> bits:int -> duty:Signal.t -> Signal.t
 
+(** [stages] registers in series off [spec], each carrying [preserve] and [dont_merge] so
+    that Quartus cannot merge the chain back into the one register it looks like, and each
+    named [name_0], [name_1] and so on, so the fit report can be read against the design.
+
+    The building block under [synchronizer] and [Reset.synchronize]. The two differ in
+    what they shift in and in what the register spec resets, so they pass a different
+    [input] and a different [spec] and share everything else. Call it directly only for a
+    third kind of chain. The attribute module for the device is a parameter because core
+    names no device.
+
+    [stages] is taken as given: a caller that has a minimum enforces it itself. *)
+val register_chain
+  :  (module Attribute_intf.S)
+  -> spec:Reg_spec.t
+  -> name:string
+  -> stages:int
+  -> Signal.t
+  -> Signal.t
+
 (** A chain of [stages] registers, default two, for taking a signal into the [clock]
     domain from somewhere else. Never cross a clock domain without one.
 

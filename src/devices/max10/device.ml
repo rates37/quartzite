@@ -1,5 +1,10 @@
 (* device.ml *)
 open! Base
+
+(* Core has a [Pll] and an [Attribute] of its own, holding the implementations these two
+   are built from, and [open Quartzite] shadows this library's. Bind them first. *)
+module Max10_pll = Pll
+module Max10_attribute = Attribute
 open Quartzite
 
 (* The MAX 10 family.
@@ -30,8 +35,8 @@ struct
     [ "INTERNAL_FLASH_UPDATE_MODE", "\"SINGLE IMAGE WITH ERAM\"" ]
   ;;
 
-  module Pll = Pll
-  module Attribute = Attribute
+  module Pll = Max10_pll
+  module Attribute = Max10_attribute
 
   (* MAX 10 is single-chip: the configuration flash is on the same die, so there is no
      external serial device. *)

@@ -6,6 +6,6 @@
     that device library so a family that takes a different attribute later only needs
     to change here. *)
 
-include Quartzite.Attribute_intf.Make (struct
+include Quartzite.Attribute.Make (struct
     let block_ram = Quartzite.Block_ram.M9k
   end)
