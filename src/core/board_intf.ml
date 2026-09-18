@@ -167,6 +167,16 @@ module type Without_pins = sig
 
   val extra_global_assignments : string list
 
+  (** {1 Warnings} *)
+
+  (** The message codes every design on this board produces, because of how the board is
+      wired rather than because of anything a design does.
+
+      [Project.main] adds these, and [Quartus_message.always_allowed_codes], to the
+      allowlist a design gives it, so a design lists only the codes it causes itself. Each
+      code carries a comment saying why it is acceptable. *)
+  val allowed_message_codes : int list
+
   (** {1 Verification} *)
 
   (** Where Intel's reference project for this board lives, relative to the University

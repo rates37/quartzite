@@ -158,8 +158,10 @@ val messages_at_least : t -> Quartus_message.severity -> Quartus_message.t list
     allowlist updated in the same change.
 
     This is -Werror with an exception list, and the exception list belongs to the project
-    being built. This library ships no default. A code that is benign for one design may be
-    a real problem for another, and a list here would hide it everywhere.
+    being built. Nothing is added here: [allowed] is the whole list. A code that is benign
+    for one design may be a real problem for another, and a default applied here would hide
+    it everywhere. [Project.main] assembles its list from the design's codes, the board's
+    and [Quartus_message.always_allowed_codes], and passes the result through.
 
     A report carrying no messages passes, so pass [~db_dir] to [of_output_dir] for this to
     check anything. Without it the only thing checked is the critical warnings [messages]

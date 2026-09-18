@@ -132,6 +132,28 @@ let check_no_duplicate_pins (module B : Board_intf.S) =
   duplicates "port bit" ~f:Pin.name
 ;;
 
+let check_allowed_message_codes (module B : Board_intf.S) =
+  (* A board lists the warnings every design on it produces. Repeating a code the
+     toolchain list already carries puts the reason for it in two places, and [Project]
+     concatenates the two lists. *)
+  (match List.find_all_dups B.allowed_message_codes ~compare:Int.compare with
+   | [] -> ()
+   | dups ->
+     print_s
+       [%message
+         "Message code listed twice by the board" ~board:B.name ~_:(dups : int list)]);
+  List.iter B.allowed_message_codes ~f:(fun code ->
+    if List.mem Quartus_message.always_allowed_codes code ~equal:Int.equal
+    then
+      print_s
+        [%message
+          "Message code already allowed for every board"
+            ~board:B.name
+            ~(code : int)
+            ~hint:
+              "drop it from the board; it is in [Quartus_message.always_allowed_codes]"])
+;;
+
 let check_other_clocks_are_routed (module B : Board_intf.S) =
   (* A design names an oscillator through [other_clocks], and the only thing standing
      between that name and the right physical pin is a lookup by position in [B.clocks].
@@ -460,6 +482,11 @@ module Make (B : Board_intf.S) = struct
 
   let%expect_test "no pin is assigned twice" =
     check_no_duplicate_pins (module B);
+    [%expect {| |}]
+  ;;
+
+  let%expect_test "the board's allowed message codes are its own" =
+    check_allowed_message_codes (module B);
     [%expect {| |}]
   ;;
 

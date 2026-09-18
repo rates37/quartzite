@@ -4,7 +4,9 @@
    into DIR, -compile compiles it and -program programs the board. -help lists the rest.
 
    A compile prints each Quartus warning with its code. To make a warning nobody has
-   looked at fail the build, list the codes this design is known to produce, each with the
-   reason it is acceptable, and pass them as [~allowed_message_codes]. *)
+   looked at fail the build, list the codes this design produces, each with the reason it
+   is acceptable, and pass them as [~allowed_message_codes]. The codes every compile emits
+   and the ones every design on this board emits are added by [main], so the list holds
+   only what this design causes. Pass [[]] to check with nothing of your own allowed. *)
 
 let () = {{Project}}.Board.main_simple {{Project}}.create

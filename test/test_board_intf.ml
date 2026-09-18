@@ -113,6 +113,10 @@ module Dummy_basic = struct
   module Peripherals = Peripheral.None
 
   let extra_global_assignments = []
+
+  (* The invented board has never been compiled for, so it knows of no warning it always
+     produces. *)
+  let allowed_message_codes = []
   let reference_qsf = None
 end
 
@@ -613,5 +617,24 @@ let%expect_test "a peripheral whose pins don't match its ports is caught" =
     ("RTL port has no pin assignment" (board Dummy) (port vga_vs) (width 1))
     ("Pin assigned to a port the RTL does not have" (board Dummy) (port vs)
      (pins 1))
+    |}]
+;;
+
+let%expect_test "a board repeating the toolchain's message codes is caught" =
+  (* Negative control for [check_allowed_message_codes]. 292013 is allowed for every
+     compile already, and 169177 is listed twice. *)
+  let module Board = Board.Make (struct
+      include Dummy_basic
+
+      let allowed_message_codes = [ 169177; 292013; 169177 ]
+    end)
+  in
+  Board_tests.check_allowed_message_codes (module Board);
+  [%expect
+    {|
+    ("Message code listed twice by the board" (board Dummy) (169177))
+    ("Message code already allowed for every board" (board Dummy) (code 292013)
+     (hint
+      "drop it from the board; it is in [Quartus_message.always_allowed_codes]"))
     |}]
 ;;

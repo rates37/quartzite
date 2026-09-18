@@ -93,4 +93,9 @@ module Peripherals = Peripherals
 (** {1 Quartus} *)
 
 val extra_global_assignments : string list
+
+(** AN 447 (code 169177), raised for the 3.3 V I/O. Every compile for this board
+    emits it. See [Board_intf.Without_pins.allowed_message_codes]. *)
+val allowed_message_codes : int list
+
 val reference_qsf : string option

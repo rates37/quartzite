@@ -52,7 +52,10 @@ module Make (B : Board_intf.S) : sig
 
       [allowed_message_codes] turns a compile's warnings into build failures: any
           message of warning severity or worse whose code is not listed exits non-zero,
-          naming what was not allowed. *)
+          naming what was not allowed. List only the codes this design causes.
+          [Quartus_message.always_allowed_codes] and the board's
+          [allowed_message_codes] are added to it here. Omitting the argument skips the
+          check, so a design with nothing of its own to allow passes [[]]. *)
   val main
     :  ?quartus_version:string
     -> ?allowed_message_codes:int list

@@ -51,3 +51,11 @@ val of_db_dir : ?project:string -> string -> t list Or_error.t
 (** severity, code, text, and the tool. The severity leads so that a caller scanning for
     lines starting with "Error" still finds them. *)
 val to_string_hum : t -> string
+
+(** The codes every compile driven by this library emits, whatever the board and whatever
+    the design, with the reason each is acceptable in the source.
+
+    [Project.main] adds these to the allowlist a design gives it, so an example lists only
+    what it causes itself. [Report.assert_messages_allowed] applies no default of its own:
+    a caller that assembles an allowlist by hand includes this list if it wants them. *)
+val always_allowed_codes : int list

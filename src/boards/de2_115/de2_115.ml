@@ -68,6 +68,14 @@ module Basic = struct
 
   let extra_global_assignments = []
 
+  let allowed_message_codes =
+    [ 169177
+      (* AN 447, raised for the three 3.3 V clock inputs. The rest of the board's I/O is
+         2.5 V, and the clocks are assigned whether or not a design reads them, so every
+         design on this board emits it. *)
+    ]
+  ;;
+
   let reference_qsf =
     Some "Computer_Systems/DE2-115/DE2-115_Computer/verilog/DE2_115_Computer.qsf"
   ;;

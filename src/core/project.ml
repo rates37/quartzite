@@ -40,7 +40,17 @@ module Make (B : Board_intf.S) = struct
     @ List.map (Build_inputs.files_to_write build_inputs) ~f:fst
   ;;
 
+  (* A design's list carries only the codes that design causes. The toolchain's and the
+     board's are added here, so six examples do not repeat them. [None] still means "do
+     not check", so a design that passes no list gets no allowlist at all. *)
+  let combined_allowed_codes design_codes =
+    Option.map design_codes ~f:(fun design_codes ->
+      Quartus_message.always_allowed_codes @ B.allowed_message_codes @ design_codes
+      |> List.dedup_and_sort ~compare:Int.compare)
+  ;;
+
   let main ?quartus_version ?allowed_message_codes create =
+    let allowed_message_codes = combined_allowed_codes allowed_message_codes in
     let emit_project = ref None in
     let output_file = ref None in
     let project = ref default_project_name in

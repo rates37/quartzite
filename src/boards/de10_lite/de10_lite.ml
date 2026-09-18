@@ -80,6 +80,13 @@ module Basic = struct
     ]
   ;;
 
+  let allowed_message_codes =
+    [ 169177
+      (* AN 447, the 3.3 V interface note. The board runs its I/O at 3.3 V, so every
+         design on it emits this. *)
+    ]
+  ;;
+
   let reference_qsf =
     Some "Computer_Systems/DE10-Lite/DE10-Lite_Computer/verilog/DE10_Lite_Computer.qsf"
   ;;
