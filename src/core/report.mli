@@ -86,7 +86,8 @@ type pin_assignment =
 
     Structured messages are written to the project's [db/] directory rather than in
     [output_files/], so they are only read when [db_dir] says where that is. Without it
-    [messages] is empty. [project] also picks out one project's .qmsg files there. *)
+    [messages] falls back to the report text, which carries less. [project] also picks out
+    one project's .qmsg files there. *)
 val of_output_dir : ?db_dir:string -> ?project:string -> string -> t Or_error.t
 
 (** For testing a parser change against a report you already have. *)
@@ -132,16 +133,24 @@ val pin_assignments_of_string : string -> pin_assignment list
     so a design can report timing closure while most of it was never examined. *)
 val unconstrained_paths : t -> string list
 
-(** Lines beginning "Critical Warning" in the .rpt text. Superseded by [messages] where
-    the .qmsg files were read, and kept because a report parsed with [of_strings] has
-    nothing else. *)
-val critical_warnings : t -> string list
+(** Everything Quartus recorded about the compile, in file-name then file order, from the
+    .qmsg files [of_output_dir] was told to read.
 
-(** Everything Quartus recorded about the compile, in file-name then file order. Empty
-    unless [of_output_dir] was told where [db/] is. *)
+    A report with no .qmsg behind it falls back to the lines beginning "Critical Warning"
+    in the .rpt text, so a report built by [of_strings] still answers the question. The
+    fallback carries the severity, the code out of the "Critical Warning (169026):"
+    prefix, and the text. It carries no tool and no symbolic name, and it finds critical
+    warnings only, not the plain warnings the structured messages include. A line written
+    without a code in it gets code 0.
+
+    The two sources are never mixed. Where the .qmsg files were read they are the whole
+    answer, since they already contain every line the scrape would find. *)
 val messages : t -> Quartus_message.t list
 
-(** [messages] filtered to a severity and above, ordered as [messages] is. *)
+(** [messages] filtered to a severity and above, ordered as [messages] is.
+
+    [messages_at_least t Critical_warning] is the one question to ask about what the
+    toolchain complained about, and it answers from whichever source the report has. *)
 val messages_at_least : t -> Quartus_message.severity -> Quartus_message.t list
 
 (** Raises if the compile produced any warning or worse whose code is not in [allowed],
@@ -153,7 +162,8 @@ val messages_at_least : t -> Quartus_message.severity -> Quartus_message.t list
     a real problem for another, and a list here would hide it everywhere.
 
     A report carrying no messages passes, so pass [~db_dir] to [of_output_dir] for this to
-    check anything. *)
+    check anything. Without it the only thing checked is the critical warnings [messages]
+    scrapes out of the report text. *)
 val assert_no_unexpected_messages : t -> allowed:int list -> unit
 
 (** Raises if the design does not meet timing, or if the report is in no position to say

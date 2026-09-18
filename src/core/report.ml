@@ -55,7 +55,9 @@ type t =
   ; usage_by_entity : entity_usage list
   ; pin_assignments : pin_assignment list
   ; unconstrained_paths : string list
-  ; critical_warnings : string list
+  ; (* The critical warnings scraped out of the report text, used only when no db/ was
+       read and [messages] is therefore empty. *)
+    scraped_critical_warnings : Quartus_message.t list
   ; (* Kept so [to_string_hum] can show which corner a slack came from. The [timing]
        records above only carry the worst. *)
     slacks_by_corner : (string * (string * float option * float option) list) list
@@ -73,16 +75,25 @@ let timing t = t.timing
 let usage_by_entity t = t.usage_by_entity
 let pin_assignments t = t.pin_assignments
 let unconstrained_paths t = t.unconstrained_paths
-let critical_warnings t = t.critical_warnings
-let messages t = t.messages
 
-let worst_paths ?(count = default_path_count) t =
-  List.sort t.paths ~compare:(fun a b -> Float.compare a.slack_ns b.slack_ns)
+(* Worst first, and only the first few. Both the accessor and the timing assertion want
+   the same tightest-n of a list of paths. *)
+let tightest ?(count = default_path_count) paths =
+  List.sort paths ~compare:(fun a b -> Float.compare a.slack_ns b.slack_ns)
   |> fun paths -> List.take paths count
 ;;
 
+let worst_paths ?count t = tightest ?count t.paths
+
+(* A report parsed from text alone carries no structured messages, so the lines scraped
+   out of the .rpt are all there is. They are never mixed with the structured ones: a
+   critical warning appears in both. Reporting it twice is the defect this avoids. *)
+let messages t =
+  if List.is_empty t.messages then t.scraped_critical_warnings else t.messages
+;;
+
 let messages_at_least t severity =
-  List.filter t.messages ~f:(fun message ->
+  List.filter (messages t) ~f:(fun (message : Quartus_message.t) ->
     Quartus_message.compare_severity message.severity severity >= 0)
 ;;
 
@@ -373,7 +384,7 @@ let parse_usage_by_entity tables =
 
 (* The .pin file is fixed columns separated by colons under a single header line, so
    it gets its own parser. *)
-let parse_pin_file text =
+let pin_assignments_of_string text =
   let lines = String.split_lines text in
   let fields line = String.split line ~on:':' |> List.map ~f:String.strip in
   match
@@ -410,8 +421,6 @@ let parse_pin_file text =
           }))
 ;;
 
-let pin_assignments_of_string = parse_pin_file
-
 let parse_unconstrained tables =
   match Table.find tables ~title:"Unconstrained Paths Summary" with
   | None -> []
@@ -426,11 +435,30 @@ let parse_unconstrained tables =
       | _ -> None)
 ;;
 
+(* Quartus repeats its messages as plain lines at the top of each .rpt, spelled
+   "Critical Warning (169026): I/O bank 7 ...". The code comes out of that prefix; the
+   tool and the symbolic name are not in the text, so they stay empty. *)
 let parse_critical_warnings text =
   String.split_lines text
   |> List.filter ~f:(fun line -> String.is_prefix line ~prefix:"Critical Warning")
   |> List.map ~f:String.strip
   |> List.dedup_and_sort ~compare:String.compare
+  |> List.map ~f:(fun line ->
+    let code, text =
+      match String.lsplit2 line ~on:':' with
+      | None -> 0, line
+      | Some (prefix, text) ->
+        (match
+           String.chop_prefix prefix ~prefix:"Critical Warning ("
+           |> Option.bind ~f:(String.chop_suffix ~suffix:")")
+           |> Option.bind ~f:Int.of_string_opt
+         with
+         | Some code -> code, String.strip text
+         (* A line Quartus wrote without a code in it. Keep the whole line as the text
+            rather than losing the part before the colon. *)
+         | None -> 0, line)
+    in
+    { Quartus_message.severity = Critical_warning; code; symbol = ""; tool = ""; text })
 ;;
 
 let of_strings ?map ?pin ~timing:timing_text ~fitter () =
@@ -444,11 +472,11 @@ let of_strings ?map ?pin ~timing:timing_text ~fitter () =
   ; usage_by_entity =
       Option.value_map map ~default:[] ~f:(fun map ->
         parse_usage_by_entity (Table.parse map))
-  ; pin_assignments = Option.value_map pin ~default:[] ~f:parse_pin_file
+  ; pin_assignments = Option.value_map pin ~default:[] ~f:pin_assignments_of_string
   ; unconstrained_paths = parse_unconstrained timing_tables
-  ; critical_warnings =
+  ; scraped_critical_warnings =
       parse_critical_warnings timing_text @ parse_critical_warnings fitter
-      |> List.dedup_and_sort ~compare:String.compare
+      |> List.dedup_and_sort ~compare:Quartus_message.compare
   ; slacks_by_corner
   ; (* Messages come from the .qmsg files, which [of_strings] has not been given. *)
     messages = []
@@ -564,9 +592,7 @@ let assert_meets_timing t =
   then (
     let field name sexp = Sexp.List [ Sexp.Atom name; sexp ] in
     let violating =
-      List.filter t.paths ~f:(fun path -> Float.is_negative path.slack_ns)
-      |> List.sort ~compare:(fun a b -> Float.compare a.slack_ns b.slack_ns)
-      |> fun paths -> List.take paths default_path_count
+      tightest (List.filter t.paths ~f:(fun path -> Float.is_negative path.slack_ns))
     in
     raise_s
       (Sexp.List
@@ -763,10 +789,9 @@ let to_string_hum t =
   then (
     line "unconstrained\n";
     List.iter t.unconstrained_paths ~f:(fun path -> line "  %s\n" path));
-  if not (List.is_empty t.critical_warnings)
-  then (
-    line "critical warnings\n";
-    List.iter t.critical_warnings ~f:(fun warning -> line "  %s\n" warning));
+  (* Critical warnings have no section of their own. They are in [messages_at_least
+     Warning] whichever source the report came from, and printing them separately as well
+     printed each one twice. *)
   let warnings = messages_at_least t Warning in
   if not (List.is_empty warnings)
   then (

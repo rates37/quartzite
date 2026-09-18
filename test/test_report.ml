@@ -67,7 +67,9 @@ let%expect_test "the whole thing, readably" =
 
 let%expect_test "unconstrained paths and warnings" =
   print_s [%sexp (Report.unconstrained_paths (force blinker) : string list)];
-  print_s [%sexp (Report.critical_warnings (force blinker) : string list)];
+  print_s
+    [%sexp
+      (Report.messages_at_least (force blinker) Critical_warning : Quartus_message.t list)];
   [%expect
     {|
     ()
@@ -333,6 +335,81 @@ let%expect_test "messages_at_least is inclusive of the severity it is given" =
   in
   printf "info %d, warning %d, error %d\n" (count Info) (count Warning) (count Error);
   [%expect {| info 230, warning 31, error 0 |}]
+;;
+
+(* Quartus records the same critical warning twice: as a plain line at the top of the
+   .fit.rpt, and as a record in db/<project>.fit.qmsg. A report built from an output
+   directory has both, one built from text alone has only the first. *)
+
+let critical_warning_line =
+  "Critical Warning (169026): The Fitter cannot place 2 periphery component(s) due to \
+   conflicts with existing constraints"
+;;
+
+let critical_warning_qmsg =
+  {|{ "Critical Warning" "WFIOMGR_FITTER_CANNOT_PLACE_PERIPHERY" "" "The Fitter cannot place 2 periphery component(s) due to conflicts with existing constraints" { } { } 0 169026 "" 0 0 "Fitter" 0 -1 1788696627662 ""}|}
+;;
+
+let fitter_with_critical_warning =
+  lazy (critical_warning_line ^ "\n" ^ In_channel.read_all "reference/blinker.fit.rpt")
+;;
+
+let%expect_test "one critical warning, whether it came from db/ or from the report text" =
+  let dir = Core_unix.mkdtemp "quartzite_report" in
+  let db = dir ^/ "db" in
+  Core_unix.mkdir db;
+  Out_channel.write_all
+    (dir ^/ "critical.sta.rpt")
+    ~data:(In_channel.read_all "reference/blinker.sta.rpt");
+  Out_channel.write_all
+    (dir ^/ "critical.fit.rpt")
+    ~data:(force fitter_with_critical_warning);
+  Out_channel.write_all (db ^/ "critical.fit.qmsg") ~data:critical_warning_qmsg;
+  let structured = Report.of_output_dir ~db_dir:db ~project:"critical" dir |> ok_exn in
+  let scraped =
+    Report.of_strings
+      ~timing:(In_channel.read_all "reference/blinker.sta.rpt")
+      ~fitter:(force fitter_with_critical_warning)
+      ()
+    |> ok_exn
+  in
+  let show name report =
+    printf "%s\n" name;
+    List.iter (Report.messages_at_least report Critical_warning) ~f:(fun message ->
+      printf "  %s\n" (Quartus_message.to_string_hum message));
+    (* The whole printed report must name the code once, not once per source. *)
+    let printed = Report.to_string_hum report in
+    printf
+      "  printed %d time(s)\n"
+      (List.count (String.split_lines printed) ~f:(fun line ->
+         String.is_substring line ~substring:"169026"))
+  in
+  show "from db/" structured;
+  show "from the report text" scraped;
+  Array.iter (Stdlib.Sys.readdir db) ~f:(fun entry -> Stdlib.Sys.remove (db ^/ entry));
+  Core_unix.rmdir db;
+  Array.iter (Stdlib.Sys.readdir dir) ~f:(fun entry -> Stdlib.Sys.remove (dir ^/ entry));
+  Core_unix.rmdir dir;
+  [%expect
+    {|
+    from db/
+      Critical Warning (169026): The Fitter cannot place 2 periphery component(s) due to conflicts with existing constraints [Fitter]
+      printed 1 time(s)
+    from the report text
+      Critical Warning (169026): The Fitter cannot place 2 periphery component(s) due to conflicts with existing constraints []
+      printed 1 time(s)
+    |}]
+;;
+
+let%expect_test "the fallback is dropped as soon as there are structured messages" =
+  (* The fixture's own .fit.rpt has no critical warning in it, so this is the ordinary
+     case: the .qmsg files are the whole answer. *)
+  let report = force with_messages in
+  printf
+    "critical warnings %d, warnings and worse %d\n"
+    (List.length (Report.messages_at_least report Critical_warning))
+    (List.length (Report.messages_at_least report Warning));
+  [%expect {| critical warnings 0, warnings and worse 31 |}]
 ;;
 
 let%expect_test "worst paths" =
