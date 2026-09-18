@@ -166,6 +166,15 @@ val messages_at_least : t -> Quartus_message.severity -> Quartus_message.t list
     scrapes out of the report text. *)
 val assert_no_unexpected_messages : t -> allowed:int list -> unit
 
+(** The same rule, and the same message, applied to a list of messages directly. A stage
+    that produces messages without a full report goes through this:
+    [Toolchain.synthesize] returns messages and writes no .sta.rpt or .fit.rpt.
+
+    Every message passed is judged, so a caller with messages of every severity filters to
+    warnings and above first. [assert_no_unexpected_messages] is this over
+    [messages_at_least t Warning]. *)
+val assert_messages_allowed : Quartus_message.t list -> allowed:int list -> unit
+
 (** Raises if the design does not meet timing, or if the report is in no position to say
     that it does. Three separate failures, with a message each:
 

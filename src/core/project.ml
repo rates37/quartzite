@@ -84,19 +84,11 @@ module Make (B : Board_intf.S) = struct
       usage;
     let compile = !compile || !program || !flash in
     let dir = Option.value !emit_project ~default:"build" in
-    let die error =
-      Stdio.prerr_endline (Error.to_string_hum error);
-      Stdlib.exit 1
-    in
     (* Lazy because we only need to find Quartus if we're going to run it, or if no
        version was given for the .qpf. Writing out RTL and project files should work
        even on a machine with no Quartus installed. *)
     let toolchain = lazy (Toolchain.find ?hint:!quartus_root ()) in
-    let toolchain_exn () =
-      match force toolchain with
-      | Ok toolchain -> toolchain
-      | Error error -> die error
-    in
+    let toolchain_exn () = Build_flow.ok_or_die (force toolchain) in
     match !emit_project, compile with
     | None, false ->
       let (_ : Build_inputs.t) =
@@ -120,7 +112,7 @@ module Make (B : Board_intf.S) = struct
            | Error error ->
              (* Nothing else about emitting needs Quartus, only the .qpf's version field,
                 so say what to do about it rather than just reporting no install. *)
-             die
+             Build_flow.die
                (Error.tag
                   error
                   ~tag:
@@ -134,41 +126,23 @@ module Make (B : Board_intf.S) = struct
       if compile
       then (
         let toolchain = toolchain_exn () in
-        match Toolchain.compile toolchain ~dir ~project:!project with
-        | Error error -> die error
-        | Ok report ->
-          Stdio.printf "compiled\n%s%!" (Report.to_string_hum report);
-          Option.iter allowed_message_codes ~f:(fun allowed ->
-            match Report.assert_no_unexpected_messages report ~allowed with
-            | () -> ()
-            | exception exn -> die (Error.of_exn exn));
-          let output_file extension =
-            Stdlib.Filename.concat
-              (Stdlib.Filename.concat dir "output_files")
-              (!project ^ extension)
-          in
-          if !program
-          then (
-            let sof = output_file ".sof" in
-            match Toolchain.program toolchain ~sof () with
-            | Error error -> die error
-            | Ok () -> Stdio.printf "programmed %s\n%!" sof);
-          if !flash
-          then (
-            let sof = output_file ".sof" in
-            match
-              Or_error.bind
-                (Toolchain.to_configuration_image
-                   toolchain
-                   ~sof
-                   ~configuration_image:B.Device.configuration_image
-                   ~device:B.device)
-                ~f:(fun image ->
-                  Or_error.map (Toolchain.program_flash toolchain ~image ()) ~f:(fun () ->
-                    image))
-            with
-            | Error error -> die error
-            | Ok image -> Stdio.printf "flashed %s\n%!" image))
+        let (_ : Report.t) =
+          Build_flow.compile
+            toolchain
+            ~dir
+            ~project:!project
+            ~allowed:allowed_message_codes
+        in
+        let sof = Build_flow.sof ~dir ~project:!project in
+        if !program then Build_flow.program toolchain ~sof ();
+        if !flash
+        then
+          Build_flow.flash
+            toolchain
+            ~sof
+            ~configuration_image:B.Device.configuration_image
+            ~device:B.device
+            ())
   ;;
 
   let main_simple ?quartus_version ?allowed_message_codes create =

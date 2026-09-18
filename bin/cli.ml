@@ -2,15 +2,7 @@
 open! Core
 open Quartzite
 
-let die error =
-  eprintf "%s\n%!" (Error.to_string_hum error);
-  Stdlib.exit 1
-;;
-
-let ok_or_die = function
-  | Ok value -> value
-  | Error error -> die error
-;;
+let ok_or_die or_error = Build_flow.ok_or_die or_error
 
 let quartus_root_flag =
   Command.Param.(
@@ -47,7 +39,7 @@ let board_flag =
     flag "-board" (required string) ~doc:"BOARD the board, as [quartzite boards] names it")
 ;;
 
-let find_toolchain quartus_root = ok_or_die (Toolchain.find ?hint:quartus_root ())
+let find_toolchain quartus_root = Build_flow.find_toolchain ?hint:quartus_root ()
 
 let init boards =
   Command.basic
@@ -107,10 +99,6 @@ let init boards =
          project)
 ;;
 
-let at_least_warning (message : Quartus_message.t) =
-  Quartus_message.compare_severity message.severity Warning >= 0
-;;
-
 let check =
   Command.basic
     ~summary:"run analysis and synthesis alone: no fitter, no timing, no bitstream"
@@ -123,33 +111,10 @@ let check =
      and quartus_root = quartus_root_flag in
      fun () ->
        let toolchain = find_toolchain quartus_root in
-       let messages = ok_or_die (Toolchain.synthesize toolchain ~dir ~project) in
-       let warnings = List.filter messages ~f:at_least_warning in
-       List.iter warnings ~f:(fun message ->
-         print_endline (Quartus_message.to_string_hum message));
-       printf "analysis and synthesis passed, %d warnings\n%!" (List.length warnings);
-       Option.iter allowed ~f:(fun allowed ->
-         match
-           List.filter warnings ~f:(fun message ->
-             not (List.mem allowed message.code ~equal:Int.equal))
-         with
-         | [] -> ()
-         | unexpected ->
-           die
-             (Error.create_s
-                [%message
-                  "Quartus reported warnings that are not allowed"
-                    ~codes:
-                      (List.map unexpected ~f:(fun message -> message.code)
-                       |> List.dedup_and_sort ~compare:Int.compare
-                       : int list)])))
-;;
-
-let assert_allowed report allowed =
-  Option.iter allowed ~f:(fun allowed ->
-    match Report.assert_no_unexpected_messages report ~allowed with
-    | () -> ()
-    | exception exn -> die (Error.of_exn exn))
+       let (_ : Quartus_message.t list) =
+         Build_flow.synthesize toolchain ~dir ~project ~allowed
+       in
+       ())
 ;;
 
 let compile =
@@ -161,9 +126,8 @@ let compile =
      and quartus_root = quartus_root_flag in
      fun () ->
        let toolchain = find_toolchain quartus_root in
-       let report = ok_or_die (Toolchain.compile toolchain ~dir ~project) in
-       printf "compiled\n%s%!" (Report.to_string_hum report);
-       assert_allowed report allowed)
+       let (_ : Report.t) = Build_flow.compile toolchain ~dir ~project ~allowed in
+       ())
 ;;
 
 let sof_flag =
@@ -195,8 +159,7 @@ let program =
      and quartus_root = quartus_root_flag in
      fun () ->
        let toolchain = find_toolchain quartus_root in
-       ok_or_die (Toolchain.program toolchain ~sof ?cable ?device_index ());
-       printf "programmed %s\n" sof)
+       Build_flow.program toolchain ~sof ?cable ?device_index ())
 ;;
 
 let words line =
@@ -264,16 +227,14 @@ let flash boards =
        in
        let module B = (val entry.board) in
        let toolchain = find_toolchain quartus_root in
-       let image =
-         ok_or_die
-           (Toolchain.to_configuration_image
-              toolchain
-              ~sof
-              ~configuration_image:B.Device.configuration_image
-              ~device:B.device)
-       in
-       ok_or_die (Toolchain.program_flash toolchain ~image ?cable ?device_index ());
-       printf "flashed %s\n" image)
+       Build_flow.flash
+         toolchain
+         ~sof
+         ~configuration_image:B.Device.configuration_image
+         ~device:B.device
+         ?cable
+         ?device_index
+         ())
 ;;
 
 let cables =
@@ -310,7 +271,7 @@ let report =
        let db_dir = Option.some_if (Stdlib.Sys.file_exists db_dir) db_dir in
        let report = ok_or_die (Report.of_output_dir ?db_dir ?project dir) in
        print_string (Report.to_string_hum report);
-       assert_allowed report allowed)
+       Build_flow.assert_allowed report ~allowed)
 ;;
 
 let sweep =

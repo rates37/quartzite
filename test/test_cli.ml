@@ -300,6 +300,71 @@ let%expect_test "a sweep refuses no seeds and a repeated seed before compiling a
   [%expect {| |}]
 ;;
 
+(* [quartzite compile] and [quartzite report] have a whole [Report.t] to judge.
+   [quartzite check] runs quartus_map, which writes no .sta.rpt or .fit.rpt, so it has
+   only the message list. Both go through the same function, so a code that is not in the
+   allowlist reads the same either way, hint included. *)
+let%expect_test "a disallowed warning reads the same from a report and from messages" =
+  let unexpected : Quartus_message.t =
+    { severity = Critical_warning
+    ; code = 169026
+    ; symbol = "WFIOMGR_FITTER_CANNOT_PLACE_PERIPHERY"
+    ; tool = "Fitter"
+    ; text = "The Fitter cannot place 2 periphery component(s)"
+    }
+  in
+  let complaint f =
+    match f () with
+    | () -> "allowed"
+    | exception exn -> Exn.to_string exn
+  in
+  let from_messages allowed =
+    complaint (fun () -> Report.assert_messages_allowed [ unexpected ] ~allowed)
+  in
+  let from_report allowed =
+    let dir = Core_unix.mkdtemp "allow" in
+    let db = dir ^/ "db" in
+    Core_unix.mkdir db;
+    List.iter [ ".sta.rpt"; ".fit.rpt" ] ~f:(fun extension ->
+      Out_channel.write_all
+        (dir ^/ "p" ^ extension)
+        ~data:(In_channel.read_all ("reference/blinker" ^ extension)));
+    Out_channel.write_all
+      (db ^/ "p.fit.qmsg")
+      ~data:
+        (sprintf
+           {|{ "Critical Warning" "%s" "" "%s" { } { } 0 %d "" 0 0 "%s" 0 -1 1 ""}|}
+           unexpected.symbol
+           unexpected.text
+           unexpected.code
+           unexpected.tool);
+    let report = Report.of_output_dir ~db_dir:db ~project:"p" dir |> ok_exn in
+    let complaint =
+      complaint (fun () -> Report.assert_no_unexpected_messages report ~allowed)
+    in
+    ignore (Stdlib.Sys.command ("rm -rf " ^ Filename.quote dir) : int);
+    complaint
+  in
+  List.iter [ []; [ 169026 ] ] ~f:(fun allowed ->
+    let from_report = from_report allowed
+    and from_messages = from_messages allowed in
+    printf !"allowed %{sexp: int list}: " allowed;
+    if String.equal from_report from_messages
+    then print_endline from_report
+    else print_s [%message "Two wordings" from_report from_messages]);
+  [%expect
+    {|
+    allowed (): ("Quartus produced warnings that are not in the allowlist"
+      (((severity Critical_warning) (code 169026)
+         (symbol WFIOMGR_FITTER_CANNOT_PLACE_PERIPHERY) (tool Fitter)
+         (text "The Fitter cannot place 2 periphery component(s)")))
+      (codes (169026))
+      (hint
+        "look each code up in Intel's message list, then either fix the design or add the code to [~allowed] with a comment saying why it is acceptable"))
+    allowed (169026): allowed
+    |}]
+;;
+
 let%expect_test "emit lists every file it wrote, contributed files included" =
   let module Project = Project.Make (De10_lite) in
   let module Generator = Rtl_generator.Make (De10_lite) in

@@ -625,11 +625,10 @@ let assert_fully_constrained t =
              nothing about it; constrain it in the .sdc or false-path it deliberately"]
 ;;
 
-let assert_no_unexpected_messages t ~allowed =
+let assert_messages_allowed messages ~allowed =
   let allowed = Int.Set.of_list allowed in
   let unexpected =
-    messages_at_least t Warning
-    |> List.filter ~f:(fun (message : Quartus_message.t) ->
+    List.filter messages ~f:(fun (message : Quartus_message.t) ->
       not (Set.mem allowed message.code))
   in
   if not (List.is_empty unexpected)
@@ -645,6 +644,10 @@ let assert_no_unexpected_messages t ~allowed =
           ~hint:
             "look each code up in Intel's message list, then either fix the design or \
              add the code to [~allowed] with a comment saying why it is acceptable"]
+;;
+
+let assert_no_unexpected_messages t ~allowed =
+  assert_messages_allowed (messages_at_least t Warning) ~allowed
 ;;
 
 let assert_fits_within t (budget : resources) =
