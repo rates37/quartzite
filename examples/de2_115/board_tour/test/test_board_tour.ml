@@ -1,11 +1,11 @@
-(* test_blinker.ml *)
+(* test_board_tour.ml *)
 
-(* Tests for the DE2-115 blinker, run against a simulation of the whole board, through the
+(* Tests for the DE2-115 board tour, run against a simulation of the whole board, through the
    real top level. *)
 
 open! Core
 open Hardcaml
-open Blinker_de2_115.Blinker
+open Board_tour_de2_115.Board_tour
 open Board
 
 (* The design ticks once a second. Building it for 100 Hz clocks rather than the board's

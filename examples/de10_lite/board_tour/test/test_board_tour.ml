@@ -1,6 +1,6 @@
-(* test_blinker.ml *)
+(* test_board_tour.ml *)
 
-(* Tests for the blinker, run against a simulation of the whole board.
+(* Tests for the board tour, run against a simulation of the whole board.
 
    Everything here goes through [Board.Sim], which simulates the real top level rather
    than the design on its own, so what these check is what the board would actually do:
@@ -8,7 +8,7 @@
 
 open! Core
 open Hardcaml
-open Blinker
+open Board_tour
 open Board
 
 (* The design ticks once a second. Building it for a 100 Hz clock rather than the board's

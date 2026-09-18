@@ -52,7 +52,7 @@ let blinker ~clock_spec ~clock ~clear ~hz =
 ;;
 
 (* [hz] is a parameter so a test can build the design with a blink rate it can simulate
-   the same reason the blinker example takes [clock_spec]. *)
+   the same reason the board tour example takes [clock_spec]. *)
 let create ?(hz = 1.0) scope (i : Signal.t I.t) =
   let pll =
     Pll.create ~instance:"pixel_pll" scope config ~clock:i.clock ~areset:i.clear

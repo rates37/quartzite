@@ -1,4 +1,4 @@
-(* blinker.ml *)
+(* board_tour.ml *)
 
 (* A DE2-115 design that uses every part of the board a design can reach
 
@@ -10,7 +10,7 @@
    - HEX7:HEX6 count up in hex once a second
    - HEX4 to HEX0 show all 18 switches in hex
 
-   The same source shape as the DE10-Lite blinker. The keys are active low and the
+   The same source shape as the DE10-Lite board tour. The keys are active low and the
    displays common anode on this board too, and [Rtl_generator] inverts both, so there is
    no polarity below. The scanner's width and the number of digits come from the board.
 
@@ -32,7 +32,7 @@ let blink ~clock_spec ~clock ~clear =
 ;;
 
 (* [clock_spec] and [other_clock_specs] are the clocks this design is built for, and they
-   are parameters so the design can be tested: see the DE10-Lite blinker, which explains
+   are parameters so the design can be tested: see the DE10-Lite board tour, which explains
    the shape. *)
 let create
       ?(clock_spec = primary_clock)

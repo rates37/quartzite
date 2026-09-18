@@ -9,23 +9,18 @@
 let allowed_message_codes =
   [ 13024 (* Output pins stuck at VCC or GND: the header for the ones below. *)
   ; 13410
-    (* HEX5, LEDG5 and LEDG4 are tied off, and so is segment b of HEX4, which shows
-       switches 17 and 16 and so only ever reads 0 to 3. *)
-  ; 15714
-    (* Incomplete I/O assignments: the fitter's I/O Assignment Warnings panel lists every
-       output as "Missing drive strength and slew rate". The Intel reference project sets
-       neither, and nothing driving an LED needs them. *)
+    (* The decimal points and the segments of the two blanked displays are tied off. *)
+  ; 15610
+    (* No output depends on clock2_50 or clock_adc_10. The board has three clock pins and
+       this design uses one, but all three are still assigned so that the fitter never
+       defaults an unassigned pin to 2.5 V. *)
+  ; 15714 (* Incomplete I/O assignments, due to the same unused clock pins as above. *)
   ; 18236 (* NUM_PARALLEL_PROCESSORS is not set in the .qsf. *)
-  ; 169177
-    (* AN 447, for the three 3.3 V clock inputs. Every other pin this design uses is
-       2.5 V. *)
+  ; 21074 (* The header for 15610. *)
+  ; 169177 (* AN 447, the 3.3 V interface note every DE10-Lite design emits. *)
   ; 292013
     (* LogicLock is a licensed feature and development done with Quartus Prime Lite. *)
   ]
 ;;
 
-let () =
-  Blinker_de2_115.Blinker.Board.main_simple
-    ~allowed_message_codes
-    (Blinker_de2_115.Blinker.create ?clock_spec:None ?other_clock_specs:None)
-;;
+let () = Board_tour.Board.main_simple ~allowed_message_codes Board_tour.create

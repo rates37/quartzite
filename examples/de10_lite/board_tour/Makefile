@@ -1,4 +1,4 @@
-# Driver for the blinker example
+# Driver for the board_tour example
 #
 # Everything here is a thin wrapper over the executable's own flags. No Quartus path or
 # version is written down below; quartzite finds the install at runtime.
@@ -16,10 +16,10 @@
 # Quartus that means a path below /mnt/
 
 ROOT    := $(CURDIR)/../../..
-TARGET  := examples/de10_lite/blinker/main.exe
+TARGET  := examples/de10_lite/board_tour/main.exe
 BUILD   ?= $(CURDIR)/build
 DUNE    ?= dune
-PROJECT := blinker
+PROJECT := board_tour
 
 QUARTUS_ROOT ?=
 QUARTUS_VERSION ?=

@@ -1,4 +1,4 @@
-(* blinker.ml *)
+(* board_tour.ml *)
 
 (* A DE10-Lite design that uses most fixed parts of the board interface
 

@@ -2,8 +2,8 @@
 ; the command line. Copy this layout for a new example.
 
 (library
- (name blinker)
- (modules blinker)
+ (name board_tour)
+ (modules board_tour)
  (libraries base hardcaml quartzite quartzite_de10_lite)
  (preprocess
   (pps ppx_hardcaml ppx_jane)))
@@ -11,4 +11,4 @@
 (executable
  (name main)
  (modules main)
- (libraries blinker))
+ (libraries board_tour))

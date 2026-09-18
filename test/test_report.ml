@@ -1,7 +1,13 @@
 (* test_report.ml *)
 
 (* The report parser, run against trimmed copies of real Quartus 18.1 output so it can be
-   tested without a compile. *)
+   tested without a compile.
+
+   The fixtures are named blinker because that is the project name Quartus compiled, and
+   it appears inside the files, in the panel headings and the hierarchy names. The example
+   they came from is now examples/de10_lite/board_tour. Renaming the fixtures would mean
+   recapturing them from a fresh compile, moving every number in this file for a reason
+   unrelated to the parser. *)
 
 open! Core
 open Quartzite
