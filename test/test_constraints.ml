@@ -8,6 +8,7 @@
 open! Core
 open Quartzite
 module De10_lite = Quartzite_de10_lite.De10_lite
+module Constraints = Constraints.Make (De10_lite)
 
 let lines_matching text ~substring =
   String.split_lines text
@@ -17,8 +18,7 @@ let lines_matching text ~substring =
 let%expect_test "a pin cannot reach the .qsf without its I/O standard" =
   (* Negative control for the check in [Board_tests]. [Pin.to_qsf_lines] is what keeps the
      counts equal, so the guard is only worth anything if it would notice them differing. *)
-  let module C = Constraints.Make (De10_lite) in
-  let qsf = C.qsf ~project:"p" ~top:"t" () in
+  let qsf = Constraints.qsf ~project:"p" ~top:"t" () in
   let sabotaged =
     String.split_lines qsf
     |> List.filter ~f:(fun line ->
@@ -33,8 +33,7 @@ let%expect_test "a pin cannot reach the .qsf without its I/O standard" =
 ;;
 
 let%expect_test "identity comes from the board, not from a literal" =
-  let module C = Constraints.Make (De10_lite) in
-  let qsf = C.qsf ~project:"my_project" ~top:"my_top" () in
+  let qsf = Constraints.qsf ~project:"my_project" ~top:"my_top" () in
   String.split_lines qsf
   |> List.filter ~f:(fun line ->
     List.exists [ "FAMILY"; "DEVICE"; "TOP_LEVEL_ENTITY"; "SDC_FILE" ] ~f:(fun name ->
@@ -50,8 +49,7 @@ let%expect_test "identity comes from the board, not from a literal" =
 ;;
 
 let%expect_test "asynchronous ports are false-pathed, timed ones are not" =
-  let module C = Constraints.Make (De10_lite) in
-  let sdc = C.sdc () in
+  let sdc = Constraints.sdc () in
   List.iter [ "sw"; "key"; "ledr"; "hex5"; "vga_r"; "dram_dq" ] ~f:(fun port ->
     printf
       "%-8s %s\n"
@@ -73,8 +71,7 @@ let%expect_test "[write_all] produces the three files" =
   let dir = "write_all_output" in
   (try Stdlib.Sys.mkdir dir 0o755 with
    | Sys_error _ -> ());
-  let module C = Constraints.Make (De10_lite) in
-  C.write_all ~dir ~project:"proj" ~top:"top" ~quartus_version:"18.1" ();
+  Constraints.write_all ~dir ~project:"proj" ~top:"top" ~quartus_version:"18.1" ();
   Stdlib.Sys.readdir dir
   |> Array.to_list
   |> List.sort ~compare:String.compare
