@@ -17,6 +17,7 @@ open Quartzite
 (** {1 Identity} *)
 
 val name : string
+val sanitised_name : string
 val device : string
 
 module Device = Quartzite_cyclone4.Device_ep4ce115

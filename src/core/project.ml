@@ -6,11 +6,7 @@ module Make (B : Board_intf.S) = struct
   module Constraints = Constraints.Make (B)
 
   let top_name = Rtl_generator.top_name
-
-  let default_project_name =
-    String.map (String.lowercase B.name) ~f:(fun c ->
-      if Char.is_alphanum c then c else '_')
-  ;;
+  let default_project_name = B.sanitised_name
 
   let rec ensure_directory dir =
     if not (String.is_empty dir || Stdlib.Sys.file_exists dir)

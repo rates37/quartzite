@@ -13,7 +13,6 @@ open Quartzite
 
 module Make (P : sig
     val part : Part.t
-
     val pin_banks : (string * string) list option
 
     (** The serial configuration device the FPGA loads from, e.g. "EPCS64". Chosen by

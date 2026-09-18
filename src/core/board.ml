@@ -1,8 +1,14 @@
 (* board.ml *)
 open! Base
 
+let sanitise_name name =
+  String.map (String.lowercase name) ~f:(fun c -> if Char.is_alphanum c then c else '_')
+;;
+
 module Make (B : Board_intf.Basic) = struct
   include B
+
+  let sanitised_name = sanitise_name B.name
 
   (* Board data is static, so these run as soon as the board is linked. *)
   let () =

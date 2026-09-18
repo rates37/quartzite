@@ -7,12 +7,7 @@ module Make (B : Board_intf.S) = struct
 
   (* The name of the generated module, which is also what the .qsf has to give as
      TOP_LEVEL_ENTITY. *)
-  let top_name =
-    String.map (String.lowercase B.name) ~f:(fun c ->
-      if Char.is_alphanum c then c else '_')
-    ^ "_top"
-  ;;
-
+  let top_name = B.sanitised_name ^ "_top"
   let num_clocks = List.length B.clocks
   let display_bits = if B.seven_segment_decimal_point then 8 else 7
 

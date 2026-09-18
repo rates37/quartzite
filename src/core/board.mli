@@ -14,6 +14,10 @@ open! Base
     would hide the record fields of their [I] and [O] interfaces and leave users unable to
     write designs against them. *)
 
+(** Lowercases [name] and replaces anything but a letter or digit with an underscore.
+    [Make] applies this to a board's [name] to give [sanitised_name]. *)
+val sanitise_name : string -> string
+
 module Make (B : Board_intf.Basic) :
   Board_intf.S
   with module Device = B.Device

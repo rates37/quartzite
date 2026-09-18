@@ -20,10 +20,6 @@ open! Core
 open Hardcaml
 open Quartzite
 
-let sanitise name =
-  String.map (String.lowercase name) ~f:(fun c -> if Char.is_alphanum c then c else '_')
-;;
-
 (* The checks are functions rather than inline tests so the negative-control tests can
    hand them a deliberately broken board and watch them complain. *)
 
@@ -188,7 +184,7 @@ let check_reference_pin_table (module B : Board_intf.S) =
   match B.reference_qsf with
   | None -> ()
   | Some _ ->
-    let vendored = "reference/" ^ sanitise B.name ^ ".qsf" in
+    let vendored = "reference/" ^ B.sanitised_name ^ ".qsf" in
     if not (Stdlib.Sys.file_exists vendored)
     then
       print_s

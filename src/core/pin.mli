@@ -48,6 +48,11 @@ type t =
 (** What Quartus calls this assignment: "hex0[3]", or just "clock_50" for a scalar. *)
 val name : t -> string
 
+(** Normalises a device pin location to its bare form: "A8". Accepts the .qsf spelling,
+    "PIN_A8", and the .pin file spelling, "A8", in either case and with surrounding
+    whitespace. Compare two locations by their normalised forms. *)
+val normalise_location : string -> string
+
 (** The whole port written as a get_ports pattern: "sw[*]" for one bit of a bus,
     "clock_50" for a scalar. Used when building .sdc port lists. *)
 val port_pattern : t -> string

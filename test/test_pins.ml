@@ -40,6 +40,19 @@ let%expect_test "[bus] indexes LSB first, from [first_index]" =
     |}]
 ;;
 
+let%expect_test "[normalise_location] accepts the .qsf and the .pin spelling" =
+  List.iter [ "PIN_A8"; "A8"; "pin_a8"; " a8 "; "PIN_AA10" ] ~f:(fun location ->
+    printf "%S -> %s\n" location (Pin.normalise_location location));
+  [%expect
+    {|
+    "PIN_A8" -> A8
+    "A8" -> A8
+    "pin_a8" -> A8
+    " a8 " -> A8
+    "PIN_AA10" -> AA10
+    |}]
+;;
+
 let%expect_test "[to_qsf_lines]" =
   let show pin = List.iter (Pin.to_qsf_lines pin) ~f:print_endline in
   show (Pin.scalar ~port:"clock_50" ~io_standard:Lvttl_3v3 "PIN_P11");

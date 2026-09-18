@@ -18,6 +18,7 @@ open Quartzite
 (** {1 Identity} *)
 
 val name : string
+val sanitised_name : string
 val device : string
 
 module Device = Quartzite_max10.Device_10m50

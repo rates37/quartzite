@@ -18,23 +18,17 @@ let unknown_vccio pins =
   List.filter pins ~f:(fun (pin : Pin.t) -> Option.is_none (vccio_volts pin.io_standard))
 ;;
 
-(* A .pin file writes "A8" and a .qsf writes "PIN_A8". *)
-let normalise_location location =
-  let location = String.uppercase (String.strip location) in
-  Option.value (String.chop_prefix location ~prefix:"PIN_") ~default:location
-;;
-
 let volts_to_string volts = Printf.sprintf "%.1f V" volts
 let describe (pin : Pin.t) = Printf.sprintf "%s (%s)" (Pin.name pin) pin.location
 
 (* The bank a pin is in, or [None] where the package has no such pin. *)
 let banks_of_pins ~pin_banks pins =
   let by_location =
-    List.map pin_banks ~f:(fun (location, bank) -> normalise_location location, bank)
+    List.map pin_banks ~f:(fun (location, bank) -> Pin.normalise_location location, bank)
     |> Map.of_alist_reduce (module String) ~f:(fun _ last -> last)
   in
   List.map pins ~f:(fun (pin : Pin.t) ->
-    pin, Map.find by_location (normalise_location pin.location))
+    pin, Map.find by_location (Pin.normalise_location pin.location))
 ;;
 
 let missing_pin_lines pins =

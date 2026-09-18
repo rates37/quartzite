@@ -35,6 +35,11 @@ let name t =
   | Some index -> Printf.sprintf "%s[%d]" t.port index
 ;;
 
+let normalise_location location =
+  let location = String.uppercase (String.strip location) in
+  Option.value (String.chop_prefix location ~prefix:"PIN_") ~default:location
+;;
+
 let port_pattern t =
   match t.index with
   | None -> t.port

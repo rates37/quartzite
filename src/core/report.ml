@@ -640,12 +640,6 @@ let assert_fits_within t (budget : resources) =
       [%message "Design does not fit within budget" ~_:(over : (string * int * int) list)]
 ;;
 
-(* The .qsf spells a location like "PIN_A8" and the .pin file spells the same pin as "A8". *)
-let normalise_location location =
-  let location = String.strip location |> String.uppercase in
-  Option.value (String.chop_prefix location ~prefix:"PIN_") ~default:location
-;;
-
 type pin_problem =
   | Not_assigned
   | Placed_elsewhere of
@@ -681,8 +675,8 @@ let assert_pins_honoured t pins =
         match Map.find placed (String.lowercase name) with
         | None -> Some Not_assigned
         | Some assignment ->
-          let asked = normalise_location pin.location in
-          let placed = normalise_location assignment.location in
+          let asked = Pin.normalise_location pin.location in
+          let placed = Pin.normalise_location assignment.location in
           if not (String.equal asked placed)
           then Some (Placed_elsewhere { asked; placed })
           else if

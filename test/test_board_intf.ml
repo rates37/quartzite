@@ -171,6 +171,21 @@ let%expect_test "derived pin lists follow the peripherals" =
     |}]
 ;;
 
+let%expect_test "the top level is named after [sanitised_name]" =
+  let module Board = Board.Make (struct
+      include Dummy_basic
+
+      let name = "DE2-115 Rev. B"
+    end)
+  in
+  let module Project = Project.Make (Board) in
+  print_s [%message "" ~sanitised_name:Board.sanitised_name ~top_name:Project.top_name];
+  [%expect
+    {|
+    ((sanitised_name de2_115_rev__b) (top_name de2_115_rev__b_top))
+    |}]
+;;
+
 let%expect_test "[primary_clock] must be one of [clocks]" =
   (match
      let module _ = Board.Make (struct

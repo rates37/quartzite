@@ -196,6 +196,12 @@ end
 module type S = sig
   include Without_pins
 
+  (** [name] lowercased, with anything but a letter or digit replaced by an underscore:
+      "de10_lite" for "DE10-Lite". The generated top level is this plus "_top", the default
+      Quartus project name is this, and a board's vendored reference .qsf is
+      test/reference/<this>.qsf. *)
+  val sanitised_name : string
+
   module Pins : sig
     val core : Pin.t list
 
