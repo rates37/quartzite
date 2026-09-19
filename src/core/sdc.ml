@@ -97,6 +97,30 @@ let to_lines = function
 let false_path_from_pins pins = False_path_from_ports (Pin.port_patterns pins)
 let false_path_to_pins pins = False_path_to_ports (Pin.port_patterns pins)
 
+let asynchronous_clock_groups ~clocks ~related =
+  let groups =
+    List.filter_map clocks ~f:(fun clock ->
+      match List.find related ~f:(List.exists ~f:(Clock.equal clock)) with
+      | None -> Some [ clock.Clock.name ]
+      | Some group ->
+        (* One entry per group at the position of its first member in [clocks] and in
+           [clocks] order within, so the line does not depend on how the board wrote the
+           group down. A clock in [related] but not in [clocks] is dropped;
+           [Board.check_related_clock_groups] is what rejects one. *)
+        let members =
+          List.filter clocks ~f:(fun clock -> List.exists group ~f:(Clock.equal clock))
+        in
+        if Clock.equal (List.hd_exn members) clock
+        then Some (List.map members ~f:(fun clock -> clock.Clock.name))
+        else None)
+  in
+  match groups with
+  (* A single group cuts nothing: a clock in no group is related to every other clock,
+     so one group of everything is the same as saying nothing at all. *)
+  | [] | [ _ ] -> Asynchronous_clock_groups []
+  | groups -> Asynchronous_clock_groups groups
+;;
+
 (* Clock definitions have to come first, since everything else refers to them by name.
    [derive_clock_uncertainty] belongs with them and after [derive_pll_clocks], because it
    applies to the clocks that exist at the point it runs. Exceptions come last: a false

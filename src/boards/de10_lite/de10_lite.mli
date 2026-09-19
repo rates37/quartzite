@@ -42,6 +42,11 @@ val clk2 : Clock.t
     [i.other_clocks.adc]. *)
 val adc_clk : Clock.t
 
+(** [\[\]]: the three oscillators are separate crystals, so each is analysed on its own
+    and no path between two of them is analysed at all. A design carrying a signal from
+    one to another must resynchronise it with [Utilities.synchronizer]. *)
+val related_clock_groups : Clock.t list list
+
 (** {1 Counts. Zero means the board lacks it entirely.} *)
 
 val num_switches : int

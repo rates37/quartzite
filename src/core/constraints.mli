@@ -56,6 +56,36 @@ module Make (_ : Board_intf.S) : sig
       default period for it. The cost is a Quartus warning if the fitter optimises the
       port away.
 
+      The board's [related_clock_groups] becomes one [set_clock_groups -asynchronous]
+      covering every clock it declares: one group per list, and a group of its own for
+      every clock named in none. Without it the timing analyser relates all three
+      DE10-Lite oscillators, and a path between two separate crystals is reported as
+      meeting timing on a phase relationship that does not exist. A design carrying a
+      signal from one group to another has to resynchronise it with
+      [Utilities.synchronizer]. Nothing analyses the crossing, so nothing reports it
+      going wrong.
+
+      PLL outputs are not covered. [Sdc.Derive_pll_clocks] declares each against the
+      reference it was generated from, which relates those two, and leaves the generated
+      clock in no group: a clock named in none is related to every other clock, so a path
+      from a second oscillator into a PLL domain is still analysed. A design with a PLL
+      that crosses such a domain boundary contributes the group itself through
+      [build_inputs], naming the generated clock alongside its reference:
+
+      {[
+        Build_inputs.sdc
+          [ Sdc.Derive_pll_clocks
+          ; Sdc.Asynchronous_clock_groups
+              [ [ "clk50"; "pixel_pll|auto_generated|pll1|clk[0]" ]
+              ; [ "clk50_2" ]
+              ; [ "adc_clk" ]
+              ]
+          ]
+      ]}
+
+      [set_clock_groups] statements accumulate, so that one cuts the PLL domain from the
+      other two oscillators and leaves this one in place.
+
       The list is sorted with [Sdc.sort] rather than emitted in the order it was
       assembled, since a .sdc has to declare a clock before anything refers to it. One
       blank line separates each group of constraints from the next. *)

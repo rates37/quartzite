@@ -69,6 +69,46 @@ let check_named_clocks (module B : Board_intf.Basic) =
                along with its pin"])
 ;;
 
+let check_related_clock_groups (module B : Board_intf.Basic) =
+  (* A group naming a clock the board does not have puts a name in [set_clock_groups]
+     that no [create_clock] defines, and Quartus reads it as a pattern matching nothing.
+     A clock in two groups is a contradiction the .sdc cannot express. *)
+  List.iter B.related_clock_groups ~f:(fun group ->
+    if List.length group < 2
+    then
+      raise_s
+        [%message
+          "Board declares a related clock group of fewer than two clocks, which says \
+           nothing"
+            ~board:(B.name : string)
+            ~(group : Clock.t list)
+            ~hint:
+              "a clock in no group is already analysed on its own; drop the group, or \
+               name the clock it shares a time base with"];
+    List.iter group ~f:(fun clock ->
+      if not (List.exists B.clocks ~f:(Clock.equal clock))
+      then
+        raise_s
+          [%message
+            "Board's [related_clock_groups] names a clock that is not one of its [clocks]"
+              ~board:(B.name : string)
+              ~(clock : Clock.t)
+              ~clocks:(B.clocks : Clock.t list)]));
+  match
+    List.concat_map
+      B.related_clock_groups
+      ~f:(List.map ~f:(fun clock -> clock.Clock.name))
+    |> List.find_all_dups ~compare:String.compare
+  with
+  | [] -> ()
+  | duplicated ->
+    raise_s
+      [%message
+        "Board's [related_clock_groups] names the same clock twice"
+          ~board:(B.name : string)
+          ~clocks:(duplicated : string list)]
+;;
+
 let check_device (module B : Board_intf.Basic) =
   (* Catches a board paired with a device module for a different part. Left alone it would
      show up much later as something like wrong flash geometry, wrong number of ADC
@@ -197,6 +237,7 @@ module Make (B : Board_intf.Basic) = struct
   let () =
     check_clocks (module B);
     check_named_clocks (module B);
+    check_related_clock_groups (module B);
     check_device (module B);
     check_counts (module B);
     check_port_names (module B);

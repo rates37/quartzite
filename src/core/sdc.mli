@@ -61,6 +61,21 @@ val false_path_from_pins : Pin.t list -> t
 
 val false_path_to_pins : Pin.t list -> t
 
+(** One [Asynchronous_clock_groups] over [clocks]: the clocks of each list in [related]
+    share a group, and every other clock gets a group of its own. Each group is emitted
+    at the position of its first member in [clocks], and its members in [clocks] order,
+    so the result does not depend on the order the groups were written in. A clock in
+    [related] but not in [clocks] is dropped.
+
+    Produces a constraint that emits nothing when [clocks] yields fewer than two groups.
+    A clock in no group is related to every other clock, so one group covering everything
+    constrains nothing.
+
+    [related] is the board's [related_clock_groups]. [Board.check_related_clock_groups]
+    is what rejects a list naming a clock the board does not have, or naming one
+    twice. *)
+val asynchronous_clock_groups : clocks:Clock.t list -> related:Clock.t list list -> t
+
 (** Puts a list into the order a .sdc has to be read in: clocks before anything that
     references them, and [Derive_clock_uncertainty] after [Derive_pll_clocks], since
     uncertainty is derived for the clocks that exist when it runs.

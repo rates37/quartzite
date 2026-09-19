@@ -6,5 +6,7 @@ create_clock -name clk50_2 -period 20.000 [get_ports clock2_50]
 create_clock -name adc_clk -period 100.000 [get_ports clock_adc_10]
 derive_clock_uncertainty
 
+set_clock_groups -asynchronous -group {clk50} -group {clk50_2} -group {adc_clk}
+
 set_false_path -from [get_ports {sw[*] key[*]}] -to [all_registers]
 set_false_path -from * -to [get_ports {ledr[*] hex0[*] hex1[*] hex2[*] hex3[*] hex4[*] hex5[*]}]

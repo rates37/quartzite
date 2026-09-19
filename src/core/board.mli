@@ -33,6 +33,11 @@ val check_clocks : (module Board_intf.Basic) -> unit
     design-invisible oscillator gets a top-level port. *)
 val check_named_clocks : (module Board_intf.Basic) -> unit
 
+(** Every clock [related_clock_groups] names is one of [clocks] and is named once, and
+    every group holds at least two clocks. A group of one says nothing, since a clock in
+    no group is already analysed against nothing else. *)
+val check_related_clock_groups : (module Board_intf.Basic) -> unit
+
 (** [device] starts with the part its [Device] module describes, which catches a board
     paired with the device module for a different chip. *)
 val check_device : (module Board_intf.Basic) -> unit

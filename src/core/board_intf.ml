@@ -74,6 +74,29 @@ module type Without_pins = sig
       that has none. *)
   module Clocks : Clocks
 
+  (** Which oscillators share a time base. Each list is one group, and a clock named in
+      no list is a group of its own. [Constraints] turns this and [clocks] into the
+      .sdc's [set_clock_groups -asynchronous], so paths between two groups are not
+      analysed.
+
+      [\[\]] is the right answer for a board whose oscillators are separate crystals,
+      which is every board supported so far. Two crystals of the same nominal frequency
+      still drift apart, so analysing a path between them reports a result about a phase
+      relationship that does not exist.
+
+      A design crossing from one group to another must resynchronise every signal it
+      carries over with [Utilities.synchronizer], or with a FIFO built on it. Nothing
+      analyses that crossing, so nothing will report it going wrong.
+
+      Group two clocks only where they are genuinely one time base: the same oscillator
+      reaching the FPGA twice, for instance. PLL outputs cannot go here, being signals a
+      design produces rather than clocks the board declares. A design that crosses
+      between a PLL domain and an oscillator other than the PLL's reference contributes
+      its own group through [Build_inputs.sdc]. See [Constraints.sdc].
+
+      [Board.Make] checks that every clock named is one of [clocks] and is named once. *)
+  val related_clock_groups : Clock.t list list
+
   (** {1 Counts}
 
       [Board.Make] checks each of these. *)

@@ -67,6 +67,49 @@ let check_pin_assignments (module B : Board_intf.S) =
     then print_s [%message "Clock is not constrained" ~board:B.name ~_:(clock : Clock.t)])
 ;;
 
+(* Takes the .sdc text and the clocks separately so a negative control can hand it a file
+   that leaves a clock out, which no board that [Board.Make] accepts can produce. *)
+let check_clock_groups ~what ~clocks ~sdc =
+  (* A board with one oscillator has nothing to be unrelated to, and its .sdc says
+     nothing about clock groups. *)
+  if List.length clocks >= 2
+  then (
+    let named =
+      String.split_lines sdc
+      |> List.filter ~f:(fun line -> String.is_prefix line ~prefix:"set_clock_groups ")
+      |> List.concat_map ~f:(fun line ->
+        (* Everything inside a pair of braces, which is one -group. *)
+        String.split_on_chars line ~on:[ '{'; '}' ]
+        |> List.filteri ~f:(fun index _ -> index % 2 = 1)
+        |> List.concat_map ~f:(String.split ~on:' ')
+        |> List.filter ~f:(Fn.non String.is_empty))
+    in
+    let declared = List.map clocks ~f:(fun (clock : Clock.t) -> clock.name) in
+    (* A clock in no group is related to every other clock, so one left out of
+       [set_clock_groups] is analysed against oscillators it shares no time base with,
+       and the timing report says the design meets timing on a relationship that does not
+       exist. *)
+    let missing =
+      Set.diff (Set.of_list (module String) declared) (Set.of_list (module String) named)
+    in
+    if not (Set.is_empty missing)
+    then
+      print_s
+        [%message
+          "A clock is in no asynchronous clock group, so it is analysed against every \
+           other clock on the board"
+            ~board:what
+            ~clocks:(Set.to_list missing : string list)];
+    match List.find_all_dups named ~compare:String.compare with
+    | [] -> ()
+    | dups ->
+      print_s
+        [%message
+          "A clock is in more than one asynchronous clock group"
+            ~board:what
+            ~_:(dups : string list)])
+;;
+
 let check_ports_match_pins (module B : Board_intf.S) =
   let module Generator = Rtl_generator.Make (B) in
   let module Constraints = Constraints.Make (B) in
@@ -466,6 +509,11 @@ module Make (B : Board_intf.S) = struct
 
   let%expect_test "the Verilog ports and the .qsf targets are the same set" =
     check_ports_match_pins (module B);
+    [%expect {| |}]
+  ;;
+
+  let%expect_test "every oscillator is in exactly one asynchronous clock group" =
+    check_clock_groups ~what:B.name ~clocks:B.clocks ~sdc:(Constraints.sdc ());
     [%expect {| |}]
   ;;
 

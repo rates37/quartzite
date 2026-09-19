@@ -32,6 +32,27 @@ let%expect_test "a pin cannot reach the .qsf without its I/O standard" =
   [%expect {| locations=73 standards=71 |}]
 ;;
 
+let%expect_test "an oscillator left out of the clock groups is noticed" =
+  (* Negative control for [Board_tests.check_clock_groups]. No board [Board.Make] accepts
+     can produce either of these files so the check is aimed at the text instead. *)
+  let aim sdc =
+    Board_tests.check_clock_groups ~what:"Sabotaged" ~clocks:De10_lite.clocks ~sdc
+  in
+  aim (Constraints.sdc ());
+  aim "set_clock_groups -asynchronous -group {clk50} -group {clk50_2}";
+  aim "set_clock_groups -asynchronous -group {clk50 adc_clk} -group {clk50_2 adc_clk}";
+  aim "derive_clock_uncertainty";
+  [%expect
+    {|
+    ("A clock is in no asynchronous clock group, so it is analysed against every other clock on the board"
+     (board Sabotaged) (clocks (adc_clk)))
+    ("A clock is in more than one asynchronous clock group" (board Sabotaged)
+     (adc_clk))
+    ("A clock is in no asynchronous clock group, so it is analysed against every other clock on the board"
+     (board Sabotaged) (clocks (adc_clk clk50 clk50_2)))
+    |}]
+;;
+
 let%expect_test "identity comes from the board, not from a literal" =
   let qsf = Constraints.qsf ~project:"my_project" ~top:"my_top" () in
   String.split_lines qsf

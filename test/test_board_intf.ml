@@ -88,6 +88,7 @@ module Dummy_basic = struct
 
   module Clocks = Board_intf.No_other_clocks
 
+  let related_clock_groups = []
   let num_switches = 1
   let num_keys = 1
   let num_leds = 1
@@ -310,6 +311,51 @@ let%expect_test "a board's [Clocks] and its [clocks] must agree" =
      (clock ((name clk50) (port clk50) (frequency_hz 50000000))))
     one clock under two names, which leaves another unreachable
     ("Board's [Clocks] names the same clock twice" (board Dummy) (ports (clk10)))
+    |}]
+;;
+
+let%expect_test "[related_clock_groups] must partition clocks the board has" =
+  let clk25 = { Clock.name = "clk25"; port = "clk25"; frequency_hz = 25_000_000 } in
+  reject
+    "a group naming a clock the board does not have"
+    Board.check_related_clock_groups
+    (module struct
+      include Dummy_basic
+
+      let related_clock_groups = [ [ dummy_clock; clk10 ] ]
+    end);
+  reject
+    "the same clock in two groups"
+    Board.check_related_clock_groups
+    (module struct
+      include Dummy_basic
+
+      let clocks = [ dummy_clock; clk10; clk25 ]
+      let related_clock_groups = [ [ dummy_clock; clk10 ]; [ clk10; clk25 ] ]
+    end);
+  reject
+    "a group of one"
+    Board.check_related_clock_groups
+    (module struct
+      include Dummy_basic
+
+      let clocks = [ dummy_clock; clk10 ]
+      let related_clock_groups = [ [ dummy_clock ] ]
+    end);
+  [%expect
+    {|
+    a group naming a clock the board does not have
+    ("Board's [related_clock_groups] names a clock that is not one of its [clocks]"
+     (board Dummy) (clock ((name clk10) (port clk10) (frequency_hz 10000000)))
+     (clocks (((name clk50) (port clk50) (frequency_hz 50000000)))))
+    the same clock in two groups
+    ("Board's [related_clock_groups] names the same clock twice" (board Dummy)
+     (clocks (clk10)))
+    a group of one
+    ("Board declares a related clock group of fewer than two clocks, which says nothing"
+     (board Dummy) (group (((name clk50) (port clk50) (frequency_hz 50000000))))
+     (hint
+      "a clock in no group is already analysed on its own; drop the group, or name the clock it shares a time base with"))
     |}]
 ;;
 

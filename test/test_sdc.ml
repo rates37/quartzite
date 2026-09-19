@@ -44,6 +44,28 @@ let%expect_test "the constraints a design writes by hand" =
     |}]
 ;;
 
+let%expect_test "board clocks become one group each unless the board relates them" =
+  let clk50_2 = clock "clk50_2" "clock2_50" 50_000_000 in
+  let adc_clk = clock "adc_clk" "clock_adc_10" 10_000_000 in
+  let clocks = [ clk50; clk50_2; adc_clk ] in
+  let grouped related = show (Sdc.asynchronous_clock_groups ~clocks ~related) in
+  grouped [];
+  (* A group is emitted where its first member sits in [clocks], so writing the group
+     the other way round gives the same line. *)
+  grouped [ [ clk50; adc_clk ] ];
+  grouped [ [ adc_clk; clk50 ] ];
+  (* One group over everything relates every clock to every other, which is what saying
+     nothing already does. *)
+  grouped [ [ clk50; clk50_2; adc_clk ] ];
+  show (Sdc.asynchronous_clock_groups ~clocks:[ clk50 ] ~related:[]);
+  [%expect
+    {|
+    set_clock_groups -asynchronous -group {clk50} -group {clk50_2} -group {adc_clk}
+    set_clock_groups -asynchronous -group {clk50 adc_clk} -group {clk50_2}
+    set_clock_groups -asynchronous -group {clk50 adc_clk} -group {clk50_2}
+    |}]
+;;
+
 let%expect_test "a bus becomes one pattern, not one per bit" =
   let leds =
     Pin.bus

@@ -101,7 +101,9 @@ module Make (B : Board_intf.S) = struct
     let constraints =
       List.concat
         [ List.map B.clocks ~f:(fun clock -> Sdc.Create_clock clock)
-        ; [ Sdc.Derive_clock_uncertainty ]
+        ; [ Sdc.Derive_clock_uncertainty
+          ; Sdc.asynchronous_clock_groups ~clocks:B.clocks ~related:B.related_clock_groups
+          ]
         ; B.sdc_constraints
         ; B.Peripherals.sdc_constraints
         ; Build_inputs.sdc_constraints build_inputs

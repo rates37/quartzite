@@ -22,6 +22,9 @@ module Basic = struct
 
   module Clocks = Board_clocks
 
+  (* Three separate 50 MHz crystals. Equal nominal frequency is not a shared time base
+     so anything crossing between them needs a synchroniser. *)
+  let related_clock_groups = []
   let num_switches = 18
   let num_keys = 4
   let num_leds = 18

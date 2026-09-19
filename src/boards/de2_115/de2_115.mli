@@ -39,6 +39,12 @@ val clk2 : Clock.t
 (** 50 MHz on CLOCK3_50. Reached from a design as [i.other_clocks.clk3]. *)
 val clk3 : Clock.t
 
+(** [\[\]]: the three oscillators are separate crystals of the same nominal frequency, so
+    each is analysed on its own and no path between two of them is analysed at all. A
+    design carrying a signal from one to another must resynchronise it with
+    [Utilities.synchronizer]. *)
+val related_clock_groups : Clock.t list list
+
 (** {1 Counts. Zero means the board lacks it entirely.} *)
 
 val num_switches : int
