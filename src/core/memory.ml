@@ -88,7 +88,15 @@ module Make (D : Device_intf.S) = struct
         ~depth
         ()
     =
-    let width = Signal.width (Array.get write_ports 0).Write_port.write_data in
+    if Array.is_empty write_ports
+    then
+      raise_s
+        [%message
+          "A memory needs at least one write port"
+            ~hint:
+              "the data width comes from the first write port, so a memory nothing \
+               writes has no width; a read-only memory is a [rom]"];
+    let width = Signal.width write_ports.(0).Write_port.write_data in
     check_style style ~width ~depth;
     Ram.create
       ~attributes:[ ram_style style ]

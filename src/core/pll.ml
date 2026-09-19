@@ -80,6 +80,15 @@ module Make (Device : sig
       post_scale, ppm ~actual ~requested:target_hz
     ;;
 
+    (* A configuration is ranked by its worst output first, since it is only as good as
+       the output that misses by most, and by the total error second, so a tie does not
+       depend on the order the VCO frequencies were tried in. *)
+    let compare_cost (worst, total) (worst', total') =
+      match Float.compare worst worst' with
+      | 0 -> Float.compare total total'
+      | ordering -> ordering
+    ;;
+
     (* Every VCO frequency the part can produce from this reference, tried against every
        output. The bounds keep this to a few hundred iterations: the phase-frequency
        detector's lower limit caps [n] at ten for a 50 MHz reference, and the VCO's range
@@ -107,15 +116,12 @@ module Make (Device : sig
               List.map targets ~f:(fun target_hz -> post_scale_for ~vco_hz ~target_hz)
             in
             let errors = List.map solved ~f:(fun (_, error) -> Float.abs error) in
-            (* Worst output first, since a config is only as good as the output that
-               misses by most, then the total, so a tie does not depend on the order the
-               VCO frequencies were tried in. *)
             let cost =
               ( Option.value_exn (List.max_elt errors ~compare:Float.compare)
               , List.fold errors ~init:0. ~f:( +. ) )
             in
             match !best with
-            | Some (previous, _, _, _) when Poly.( <= ) previous cost -> ()
+            | Some (previous, _, _, _) when compare_cost previous cost <= 0 -> ()
             | _ ->
               best
               := Some (cost, multiply_by, divide_by, List.map solved ~f:(fun (c, _) -> c))

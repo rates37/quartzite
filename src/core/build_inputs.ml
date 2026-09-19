@@ -15,7 +15,12 @@ let empty =
 
 (* Order is contribution order and a repeat of something already there gets dropped. Two
    instances of the same IP contribute the same timing constraint, and the .sdc needs one
-   copy of it. *)
+   copy of it.
+
+   Quadratic in the length of the result, since each value is searched for in what has been
+   kept and then appended. A design contributes a handful of assignments and constraints,
+   so the lists are tens of entries at most. A design that made these long enough to
+   matter would want a set keyed on the assignment name. *)
 let append_new existing added ~equal =
   List.fold added ~init:existing ~f:(fun kept value ->
     if List.mem kept value ~equal then kept else kept @ [ value ])

@@ -26,7 +26,12 @@ module Make (B : Board_intf.S) = struct
   let bounce_segments = 8
   let waveform t = t.waveform
 
-  (* Ports are a [Bits.t ref]. Changing one switch means rebuilding the whole word. *)
+  (* Ports are a [Bits.t ref]. Changing one switch means rebuilding the whole word.
+
+     The word goes through an OCaml [int], so this holds only for a port of 62 bits or
+     fewer. The widest input port on a board is its switch bank, 18 bits on the DE2-115,
+     and a board with more than 62 switches does not exist. [set_switches] takes an [int]
+     for the same reason and checks its argument against the width. *)
   let set_bit port ~index ~high =
     let width = Bits.width !port in
     if index < 0 || index >= width

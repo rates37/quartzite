@@ -263,8 +263,8 @@ let check_build_directory t ~dir =
                fails on a path it cannot open, several hundred lines into its log"])
 ;;
 
-(* [on_output] is called with each line as it is read, which keeps a compile from
-   being a silent long pause. *)
+(* The tool runs with the working directory set to [dir] and its arguments left as given,
+   because a Windows Quartus under WSL cannot open a /mnt/c path. *)
 let shell_command t tool args ~dir =
   let command =
     List.map (bin t tool :: args) ~f:Filename.quote |> String.concat ~sep:" "
@@ -272,6 +272,8 @@ let shell_command t tool args ~dir =
   Printf.sprintf "cd %s && %s" (Filename.quote dir) command
 ;;
 
+(* [on_output] is called with each line as it is read, which keeps a compile from being a
+   silent long pause. Without it the whole output is read at once. *)
 let run ?on_output t tool args ~dir =
   let channel = Core_unix.open_process_in (shell_command t tool args ~dir ^ " 2>&1") in
   let output =
@@ -450,34 +452,6 @@ let quartus_output_directories =
 let seeds_directory = "seeds"
 let sweep_log = "compile.log"
 
-let is_real_directory path =
-  match Core_unix.lstat path with
-  | { st_kind = S_DIR; _ } -> true
-  | _ -> false
-  | exception _ -> false
-;;
-
-let rec remove_tree path =
-  if is_real_directory path
-  then (
-    Array.iter (Stdlib.Sys.readdir path) ~f:(fun entry -> remove_tree (path ^/ entry));
-    Core_unix.rmdir path)
-  else if exists path
-  then Stdlib.Sys.remove path
-;;
-
-let rec copy_tree ~src ~dst ~skip =
-  let entries = Stdlib.Sys.readdir src in
-  Core_unix.mkdir_p dst;
-  Array.iter entries ~f:(fun entry ->
-    let from = src ^/ entry in
-    if not (List.mem skip entry ~equal:String.equal)
-    then
-      if is_real_directory from
-      then copy_tree ~src:from ~dst:(dst ^/ entry) ~skip:[]
-      else Out_channel.write_all (dst ^/ entry) ~data:(In_channel.read_all from))
-;;
-
 let processor_count () =
   match Core_unix.sysconf NPROCESSORS_ONLN with
   | Some count when Int64.(count > 0L) -> Int64.to_int_exn count
@@ -533,8 +507,8 @@ let sweep_seeds ?jobs ?(on_output = echo) t ~dir ~project ~seeds =
         let seed_dir = seed_dir seed in
         (* Deleted and recopied without Quartus' output directories, so each seed starts
            with no db/ and needs no [clear_messages]. *)
-        remove_tree seed_dir;
-        copy_tree
+        Directory_tree.remove seed_dir;
+        Directory_tree.copy
           ~src:dir
           ~dst:seed_dir
           ~skip:(seeds_directory :: quartus_output_directories);
