@@ -10,13 +10,14 @@ module Attribute = Quartzite_max10.Attribute
    release. A synthesis tool that merged the two registers would leave neither,
    which is what the attributes on them are for. *)
 let%expect_test "the synchroniser in the generated Verilog" =
-  let clear =
+  let domain =
     Reset.synchronize
       (module Attribute)
       ~clock:(input "pixel_clock" 1)
+      ~spec:{ Clock.name = "pixel"; port = "pixel_clock"; frequency_hz = 25_175_000 }
       ~locked:(input "locked" 1)
   in
-  Rtl.print Verilog (Circuit.create_exn ~name:"probe" [ output "clear" clear ]);
+  Rtl.print Verilog (Circuit.create_exn ~name:"probe" [ output "clear" domain.clear ]);
   [%expect
     {|
     module probe (
@@ -67,14 +68,15 @@ let%expect_test "the synchroniser in the generated Verilog" =
 
 let%expect_test "how deep the chain is" =
   let depth stages =
-    let clear =
+    let domain =
       Reset.synchronize
         ~stages
         (module Attribute)
         ~clock:(input "clock" 1)
+        ~spec:{ Clock.name = "pixel"; port = "pixel_clock"; frequency_hz = 25_175_000 }
         ~locked:(input "locked" 1)
     in
-    Circuit.create_exn ~name:"probe" [ output "clear" clear ]
+    Circuit.create_exn ~name:"probe" [ output "clear" domain.clear ]
     |> Circuit.signal_graph
     |> Signal_graph.filter ~f:(function
       | Signal.Type.Reg _ -> true

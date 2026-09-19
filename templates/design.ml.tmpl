@@ -6,7 +6,7 @@
    - HEX1:HEX0 count seconds in hexadecimal
    - holding button 0 stops the count
 
-   [clock_spec] is the clock the design is built for. It defaults to the board's, and the
+   [spec] is the frequency the design is built for. It defaults to the board's, and the
    test builds the design against a slower one, so that a second is a hundred simulated
    cycles instead of fifty million. *)
 
@@ -17,12 +17,14 @@ open Quartzite
 module Board = Design.Make ({{board_module}})
 open Board
 
-let create ?(clock_spec = primary_clock) (i : Signal.t I.t) =
-  let tick = Utilities.strobe_hz ~clock_spec ~clock:i.clock ~clear:i.clear ~hz:1.0 in
+let create ?spec (i : Signal.t I.t) =
+  (* The clock, its clear and the frequency it runs at, so a helper timed in wall-clock
+     units converts against the right one. *)
+  let domain = primary_domain ?spec i in
+  let tick = Utilities.With_domain.strobe_hz ~domain ~hz:1.0 in
   let seconds =
-    Utilities.free_running_counter
-      ~clock:i.clock
-      ~clear:i.clear
+    Utilities.With_domain.free_running_counter
+      ~domain
       ~enable:(tick &: ~:(i.buttons.:(0)))
       ~width:8
   in

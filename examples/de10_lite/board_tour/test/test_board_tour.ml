@@ -14,11 +14,11 @@ open Board
 (* The design ticks once a second. Building it for a 100 Hz clock rather than the board's
    50 MHz makes that 100 cycles instead of 50 million, so a test can watch the counter
    advance. The simulation is told the same clock, so [Sim.elapse] agrees with it. *)
-let clock_spec = { Board.primary_clock with frequency_hz = 100 }
+let spec = { Board.primary_clock with frequency_hz = 100 }
 let cycles_per_tick = 100
 
 let start () =
-  let sim = Sim.create_simple ~clock:clock_spec (create ~clock_spec) in
+  let sim = Sim.create_simple ~clock:spec (create ~spec) in
   Sim.release_reset sim;
   sim
 ;;

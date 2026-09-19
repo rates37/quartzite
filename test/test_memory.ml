@@ -18,6 +18,8 @@ module Cyclone_iv_e = Quartzite.Memory.Make (struct
 
     module Pll = Quartzite.Pll.Make (struct
         let family = Family.Cyclone_iv_e
+
+        module Attribute = Quartzite_cyclone4.Attribute
       end)
 
     module Attribute = Quartzite_cyclone4.Attribute

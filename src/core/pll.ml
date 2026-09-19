@@ -4,6 +4,10 @@ open Hardcaml
 
 module Make (Device : sig
     val family : Family.t
+
+    (** The device's synthesis attributes, for the reset synchroniser of each output
+        domain. Core names no device, so it arrives as a parameter here. *)
+    module Attribute : Attribute_intf.S
   end) : Pll_intf.S = struct
   let primitive = "altpll"
 
@@ -319,7 +323,17 @@ module Make (Device : sig
   type t =
     { clocks : Signal.t list
     ; locked : Signal.t
+    ; domains : Domain.t list
     }
+
+  (* One domain per output: the output clock, the frequency it actually runs at, and a
+     clear held until the PLL locks. A design that times anything on a derived clock
+     needs all three, and the frequency is the one place the requested value and the
+     reachable one differ. *)
+  let domains config ~clocks ~locked =
+    List.map2_exn clocks (Config.output_clocks config) ~f:(fun clock spec ->
+      Reset.synchronize (module Device.Attribute) ~clock ~spec ~locked)
+  ;;
 
   module Sim = struct
     let lock_cycles = 8
@@ -334,9 +348,9 @@ module Make (Device : sig
           ~width:(Int.ceil_log2 (lock_cycles + 1))
           ~f:(fun count -> mux2 (count ==:. lock_cycles) count (count +:. 1))
       in
-      { clocks = List.map (Config.outputs config) ~f:(fun _ -> clock)
-      ; locked = count ==:. lock_cycles
-      }
+      let clocks = List.map (Config.outputs config) ~f:(fun _ -> clock) in
+      let locked = count ==:. lock_cycles in
+      { clocks; locked; domains = domains config ~clocks ~locked }
     ;;
   end
 
@@ -360,9 +374,10 @@ module Make (Device : sig
           ~outputs:[ "clk", max_outputs; "locked", 1 ]
       in
       let clk = Map.find_exn instantiation "clk" in
-      { clocks =
-          List.mapi (Config.outputs config) ~f:(fun index _ -> Signal.bit clk index)
-      ; locked = Map.find_exn instantiation "locked"
-      })
+      let clocks =
+        List.mapi (Config.outputs config) ~f:(fun index _ -> Signal.bit clk index)
+      in
+      let locked = Map.find_exn instantiation "locked" in
+      { clocks; locked; domains = domains config ~clocks ~locked })
   ;;
 end

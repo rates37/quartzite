@@ -22,5 +22,5 @@ let allowed_message_codes =
 let () =
   Board_tour_de2_115.Board_tour.Board.main_simple
     ~allowed_message_codes
-    (Board_tour_de2_115.Board_tour.create ?clock_spec:None ?other_clock_specs:None)
+    (Board_tour_de2_115.Board_tour.create ?spec:None ?other_specs:None)
 ;;

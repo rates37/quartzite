@@ -9,10 +9,10 @@ open Board
 
 (* At a hundred hertz one second is a hundred cycles. The design and the simulation are
    given the same clock, so they agree on how long [Sim.elapse] waits. *)
-let clock_spec = { primary_clock with frequency_hz = 100 }
+let spec = { primary_clock with frequency_hz = 100 }
 
 let start () =
-  let sim = Sim.create_simple ~clock:clock_spec (create ~clock_spec) in
+  let sim = Sim.create_simple ~clock:spec (create ~spec) in
   Sim.release_reset sim;
   sim
 ;;

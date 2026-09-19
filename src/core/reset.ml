@@ -16,7 +16,7 @@ let power_on ~clock =
   ~:(count ==:. power_on_cycles - 1)
 ;;
 
-let synchronize ?(stages = 2) (module A : Attribute_intf.S) ~clock ~locked =
+let synchronize ?(stages = 2) (module A : Attribute_intf.S) ~clock ~spec ~locked =
   if stages < 1
   then raise_s [%message "A reset synchroniser needs a stage" ~(stages : int)];
   (* The chain resets asynchronously to 0 while [locked] is low, which is the half that
@@ -29,9 +29,9 @@ let synchronize ?(stages = 2) (module A : Attribute_intf.S) ~clock ~locked =
      [locked], which is the one behaviour this function exists to get right. In hardware
      the clear is redundant: both force the register to zero. *)
   let not_locked = ~:locked -- "pll_not_locked" in
-  let spec = Reg_spec.create () ~clock ~reset:not_locked ~clear:not_locked in
+  let reg_spec = Reg_spec.create () ~clock ~reset:not_locked ~clear:not_locked in
   let released =
-    Utilities.register_chain (module A) ~spec ~name:"reset_sync" ~stages vdd
+    Utilities.register_chain (module A) ~spec:reg_spec ~name:"reset_sync" ~stages vdd
   in
-  ~:released
+  Domain.create ~clock ~clear:~:released ~spec
 ;;

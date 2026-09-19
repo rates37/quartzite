@@ -47,15 +47,27 @@ module Make (B : Board_intf.S) = struct
   (** Simulates the whole board, pins and everything, etc. *)
   module Sim = Board_sim.Make (B)
 
-  (** Helpers that take the clock they run against as [clock_spec]. Pass
-      [primary_clock], or whatever clock a design was built for. *)
+  (** Helpers that take the clock they run against. [Utilities.With_domain] takes it as
+      a [Domain.t], built by [primary_domain] below or handed back by [Pll.create]. *)
   module Utilities = Utilities
+
+  (** A clock, the clear that belongs to it and the frequency it runs at. *)
+  module Domain = Domain
 
   (** [User_application.I] and [O] under the names a design types. The full names stay
       available for anything that wants to be explicit. *)
   module I = User_application.I
 
   module O = User_application.O
+
+  (** The board's primary clock domain, taken from a design's own inputs: [i.clock],
+      [i.clear] and the board's [primary_clock].
+
+      [spec] overrides the frequency, for a test that builds the design against a slower
+      clock and tells [Sim.create] the same one. *)
+  let primary_domain ?(spec = B.primary_clock) (i : Signal.t I.t) =
+    Domain.create ~clock:i.clock ~clear:i.clear ~spec
+  ;;
 
   (** Every output at its correct width, to override with [{ empty_output with ... }].
       Only the fields a design drives have to be named. *)

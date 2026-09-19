@@ -25,25 +25,26 @@ open Quartzite
 module Board = Design.Make (Quartzite_de10_lite.De10_lite)
 open Board
 
-(* [clock_spec] is the clock this design is being built for, and it is a parameter so the
+(* [spec] is the frequency this design is being built for, and it is a parameter so the
    design can be tested. It defaults to the board's, where one tick of the 1 Hz counter
    below is 50 million clock cycles and Cyclesim would take minutes. A test builds the
    same design against a clock of a hundred hertz, so a tick is a hundred cycles, and runs
    the simulation at that frequency too. Copy this shape for any design with timing in it:
    nothing else makes wall-clock behaviour testable. *)
-let create ?(clock_spec = primary_clock) (i : Signal.t I.t) =
-  let spec = Reg_spec.create () ~clock:i.clock ~clear:i.clear in
-  let tick = Utilities.strobe_hz ~clock_spec ~clock:i.clock ~clear:i.clear ~hz:1.0 in
+let create ?spec (i : Signal.t I.t) =
+  let domain = primary_domain ?spec i in
+  let reg_spec = Domain.reg_spec domain in
+  let tick = Utilities.With_domain.strobe_hz ~domain ~hz:1.0 in
   let advance = tick &: ~:(i.buttons.:(0)) in
   (* The scanner walks from one end of the LED bank to the other and back. [going_up] and
      [position] each depend on the other, so [going_up] gets declared as a wire first. *)
   let going_up = wire 1 in
   let position =
-    reg_fb spec ~enable:advance ~width:(Int.ceil_log2 num_leds) ~f:(fun p ->
+    reg_fb reg_spec ~enable:advance ~width:(Int.ceil_log2 num_leds) ~f:(fun p ->
       mux2 going_up (p +:. 1) (p -:. 1))
   in
   going_up
-  <== reg_fb spec ~enable:vdd ~width:1 ~f:(fun direction ->
+  <== reg_fb reg_spec ~enable:vdd ~width:1 ~f:(fun direction ->
     mux2 (position ==:. num_leds - 1) gnd (mux2 (position ==:. 0) vdd direction));
   let scanner =
     mux position (List.init num_leds ~f:(fun k -> of_int ~width:num_leds (1 lsl k)))

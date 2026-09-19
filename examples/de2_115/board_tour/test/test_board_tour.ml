@@ -12,17 +12,13 @@ open Board
    50 MHz makes that 100 cycles instead of 50 million. The simulation is told the same
    primary clock, so [Sim.elapse] agrees with it. Cyclesim steps every register on every
    cycle whichever clock it names, so the other two inputs are given the same frequency. *)
-let clock_spec = { Board.primary_clock with frequency_hz = 100 }
+let spec = { Board.primary_clock with frequency_hz = 100 }
 let slow (clock : Quartzite.Clock.t) = { clock with frequency_hz = 100 }
-
-let other_clock_specs =
-  Quartzite_de2_115.Clocks.map Quartzite_de2_115.Clocks.clocks ~f:slow
-;;
-
+let other_specs = Quartzite_de2_115.Clocks.map Quartzite_de2_115.Clocks.clocks ~f:slow
 let cycles_per_tick = 100
 
 let start () =
-  let sim = Sim.create_simple ~clock:clock_spec (create ~clock_spec ~other_clock_specs) in
+  let sim = Sim.create_simple ~clock:spec (create ~spec ~other_specs) in
   Sim.release_reset sim;
   sim
 ;;

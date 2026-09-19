@@ -20,8 +20,14 @@ val power_on_cycles : int
     counter starts from zero with no reset of its own. *)
 val power_on : clock:Signal.t -> Signal.t
 
-(** Reset for a domain clocked by a PLL output: asserted asynchronously as soon as
-    [locked] goes low, and released synchronously [stages] clock edges after it goes high.
+(** The domain clocked by a PLL output: [clock], the frequency [spec] says it runs at, and
+    a clear asserted asynchronously as soon as [locked] goes low and released
+    synchronously [stages] clock edges after it goes high.
+
+    [spec] is the frequency [clock] actually runs at, which for a PLL output is an entry
+    of [Pll.Config.output_clocks] and not the frequency that was requested.
+    [Pll.create] builds this domain for every output, so calling this directly is for a
+    clock that arrives some other way.
 
     Asynchronous assertion has to work without a clock, since a PLL losing lock takes
     its output clock with it. Synchronous release stops every register in the domain
@@ -44,5 +50,6 @@ val synchronize
   :  ?stages:int
   -> (module Attribute_intf.S)
   -> clock:Signal.t
+  -> spec:Clock.t
   -> locked:Signal.t
-  -> Signal.t
+  -> Domain.t

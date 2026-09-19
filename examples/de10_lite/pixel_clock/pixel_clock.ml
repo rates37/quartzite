@@ -22,10 +22,9 @@ open Quartzite
 module Board = Design.Make (Quartzite_de10_lite.De10_lite)
 open Board
 
-(* The PLL and the synthesis attributes belong to the device, and the board names its
-   device, so a design reaches both without naming a chip. *)
+(* The PLL belongs to the device, and the board names its device, so a design reaches it
+   without naming a chip. *)
 module Pll = Device.Pll
-module Attribute = Device.Attribute
 
 let pixel_clock_hz = 25_175_000
 
@@ -46,29 +45,25 @@ let config =
    that is timed in wall-clock units has to be given this rather than [primary_clock]. *)
 let pixel_clock_spec = List.hd_exn (Pll.Config.output_clocks config)
 
-let blinker ~clock_spec ~clock ~clear ~hz =
-  let tick = Utilities.strobe_hz ~clock_spec ~clock ~clear ~hz in
-  reg_fb (Reg_spec.create () ~clock ~clear) ~enable:tick ~width:1 ~f:( ~: )
+let blinker ~domain ~hz =
+  let tick = Utilities.With_domain.strobe_hz ~domain ~hz in
+  reg_fb (Domain.reg_spec domain) ~enable:tick ~width:1 ~f:( ~: )
 ;;
 
 (* [hz] is a parameter so a test can build the design with a blink rate it can simulate
-   the same reason the board tour example takes [clock_spec]. *)
+   the same reason the board tour example takes its clock as a parameter. *)
 let create ?(hz = 1.0) scope (i : Signal.t I.t) =
   let pll =
     Pll.create ~instance:"pixel_pll" scope config ~clock:i.clock ~areset:i.clear
   in
-  let pixel_clock = List.hd_exn pll.clocks in
-  (* The board's power-on reset is a counter on the board's oscillator, and a counter on a
-     clock that is not running until the PLL locks never counts. A derived domain takes
-     this instead: asserted asynchronously, released synchronously, held while the PLL is
-     unlocked. *)
-  let pixel_clear =
-    Reset.synchronize (module Attribute) ~clock:pixel_clock ~locked:pll.locked
-  in
-  let system = blinker ~clock_spec:primary_clock ~clock:i.clock ~clear:i.clear ~hz in
-  let pixel =
-    blinker ~clock_spec:pixel_clock_spec ~clock:pixel_clock ~clear:pixel_clear ~hz
-  in
+  (* One domain per PLL output: the output clock, the frequency it actually reaches, and
+     its clear. The board's power-on reset is a counter on the board's oscillator, and a
+     counter on a clock that is not running until the PLL locks never counts, so the
+     derived domain's clear comes from [locked] instead: asserted asynchronously,
+     released synchronously. *)
+  let pixel_domain = List.hd_exn pll.domains in
+  let system = blinker ~domain:(primary_domain i) ~hz in
+  let pixel = blinker ~domain:pixel_domain ~hz in
   let byte value = of_int ~width:8 value in
   { empty_output with
     leds = concat_msb [ pll.locked; zero (num_leds - 3); pixel; system ]

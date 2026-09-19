@@ -294,13 +294,14 @@ let%expect_test "the instantiation in the generated Verilog" =
    held in reset until the PLL locks. *)
 let pixel_counter scope (i : Signal.t Board.I.t) =
   let pll = Pll.create scope (single 25_175_000) ~clock:i.clock ~areset:i.clear in
-  let pixel_clock = List.hd_exn pll.clocks in
-  let pixel_clear =
-    Reset.synchronize (module Attribute) ~clock:pixel_clock ~locked:pll.locked
-  in
-  let spec = Reg_spec.create () ~clock:pixel_clock ~clear:pixel_clear in
+  let pixel = List.hd_exn pll.domains in
   { Board.empty_output with
-    leds = reg_fb spec ~enable:vdd ~width:De10_lite.num_leds ~f:(fun count -> count +:. 1)
+    leds =
+      reg_fb
+        (Domain.reg_spec pixel)
+        ~enable:vdd
+        ~width:De10_lite.num_leds
+        ~f:(fun count -> count +:. 1)
   }
 ;;
 

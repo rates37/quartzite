@@ -19,9 +19,8 @@ let run circuit stimulus =
   let clock = input "clock" 1 in
   let clear = input "clear" 1 in
   let d = input "d" 1 in
-  let circuit =
-    Circuit.create_exn ~name:"probe" [ output "q" (circuit ~clock ~clear d) ]
-  in
+  let domain = Domain.create ~clock ~clear ~spec:slow_clock in
+  let circuit = Circuit.create_exn ~name:"probe" [ output "q" (circuit ~domain d) ] in
   let sim = Cyclesim.create circuit in
   let d_port = Cyclesim.in_port sim "d" in
   (* [Before] is the output with this cycle's input applied and before the clock edge,
@@ -47,7 +46,7 @@ let%expect_test "debounce passes a level that holds and absorbs one that does no
   (* Five cycles of chatter, then a settled high. The output goes high five cycles after
      the last transition, and the chatter before it produces nothing. *)
   show
-    (fun ~clock ~clear d -> Utilities.debounce ~clock_spec:slow_clock ~clock ~clear d)
+    (fun ~domain d -> Utilities.With_domain.debounce ~domain d)
     "__#_#_#_##################____#_#_____________";
   [%expect
     {|
@@ -59,8 +58,7 @@ let%expect_test "debounce passes a level that holds and absorbs one that does no
 let%expect_test "a longer window rejects a longer disturbance" =
   let window = Time_ns.Span.of_ms 10.0 in
   show
-    (fun ~clock ~clear d ->
-       Utilities.debounce ~window ~clock_spec:slow_clock ~clock ~clear d)
+    (fun ~domain d -> Utilities.With_domain.debounce ~window ~domain d)
     "____########____########################";
   [%expect
     {|
@@ -70,13 +68,13 @@ let%expect_test "a longer window rejects a longer disturbance" =
 ;;
 
 let%expect_test "edge detectors" =
-  show Utilities.rising_edge "__##__####___#_";
+  show Utilities.With_domain.rising_edge "__##__####___#_";
   [%expect
     {|
     in  __##__####___#_
     out __#___#______#_
     |}];
-  show Utilities.falling_edge "__##__####___#_";
+  show Utilities.With_domain.falling_edge "__##__####___#_";
   [%expect
     {|
     in  __##__####___#_
@@ -86,7 +84,7 @@ let%expect_test "edge detectors" =
 
 let%expect_test "key_pressed is one pulse per settled press" =
   show
-    (fun ~clock ~clear d -> Utilities.key_pressed ~clock_spec:slow_clock ~clock ~clear d)
+    (fun ~domain d -> Utilities.With_domain.key_pressed ~domain d)
     "__#_#_#_##############_#_#____________________";
   [%expect
     {|
@@ -98,8 +96,7 @@ let%expect_test "key_pressed is one pulse per settled press" =
 let%expect_test "pulse_stretcher holds a one-cycle event" =
   let span = Time_ns.Span.of_ms 6.0 in
   show
-    (fun ~clock ~clear d ->
-       Utilities.pulse_stretcher ~span ~clock_spec:slow_clock ~clock ~clear d)
+    (fun ~domain d -> Utilities.With_domain.pulse_stretcher ~span ~domain d)
     "__#_______#__#________";
   [%expect
     {|
@@ -225,23 +222,25 @@ let%expect_test "a synchroniser needs two stages" =
 (* The rest of this file is the whole-board test: a design that counts presses of KEY0 on
    its LEDs, simulated against a key that bounces the way a real one does. *)
 
-let press_counter ~clock_spec (i : Signal.t Board.I.t) =
-  let spec = Reg_spec.create () ~clock:i.clock ~clear:i.clear in
-  let pressed =
-    Utilities.key_pressed ~clock_spec ~clock:i.clock ~clear:i.clear i.buttons.:(0)
-  in
+let press_counter ~spec (i : Signal.t Board.I.t) =
+  let domain = Board.primary_domain ~spec i in
+  let pressed = Utilities.With_domain.key_pressed ~domain i.buttons.:(0) in
   { Board.empty_output with
-    leds = reg_fb spec ~enable:pressed ~width:Board.num_leds ~f:(fun c -> c +:. 1)
+    leds =
+      reg_fb (Domain.reg_spec domain) ~enable:pressed ~width:Board.num_leds ~f:(fun c ->
+        c +:. 1)
   }
 ;;
 
 (* The same design with the debouncer taken out, which is the negative control: it counts
    every edge of the chatter. *)
 let undebounced_press_counter (i : Signal.t Board.I.t) =
-  let spec = Reg_spec.create () ~clock:i.clock ~clear:i.clear in
-  let pressed = Utilities.rising_edge ~clock:i.clock ~clear:i.clear i.buttons.:(0) in
+  let domain = Board.primary_domain ~spec:slow_clock i in
+  let pressed = Utilities.With_domain.rising_edge ~domain i.buttons.:(0) in
   { Board.empty_output with
-    leds = reg_fb spec ~enable:pressed ~width:Board.num_leds ~f:(fun c -> c +:. 1)
+    leds =
+      reg_fb (Domain.reg_spec domain) ~enable:pressed ~width:Board.num_leds ~f:(fun c ->
+        c +:. 1)
   }
 ;;
 
@@ -274,7 +273,7 @@ let%expect_test
     done
   in
   print_endline "with Utilities.key_pressed:";
-  run_design (fun i -> press_counter ~clock_spec:slow_clock i);
+  run_design (fun i -> press_counter ~spec:slow_clock i);
   print_endline "with a bare edge detector on the pin:";
   run_design undebounced_press_counter;
   [%expect

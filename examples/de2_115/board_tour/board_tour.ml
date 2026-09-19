@@ -24,44 +24,45 @@ open Quartzite
 module Board = Design.Make (Quartzite_de2_115.De2_115)
 open Board
 
-(* One bit that flips twice a second, so an LED driven by it blinks once a second.
-   [clock_spec] is the clock it is counted on. *)
-let blink ~clock_spec ~clock ~clear =
-  let half_second = Utilities.strobe_hz ~clock_spec ~clock ~clear ~hz:2.0 in
-  reg_fb (Reg_spec.create () ~clock ~clear) ~enable:half_second ~width:1 ~f:( ~: )
+(* One bit that flips twice a second, so an LED driven by it blinks once a second. The
+   domain carries the clock it is counted on and the rate that clock runs at. *)
+let blink ~domain =
+  let half_second = Utilities.With_domain.strobe_hz ~domain ~hz:2.0 in
+  reg_fb (Domain.reg_spec domain) ~enable:half_second ~width:1 ~f:( ~: )
 ;;
 
-(* [clock_spec] and [other_clock_specs] are the clocks this design is built for, and they
-   are parameters so the design can be tested: see the DE10-Lite board tour, which explains
+(* [spec] and [other_specs] are the frequencies this design is built for, and they are
+   parameters so the design can be tested: see the DE10-Lite board tour, which explains
    the shape. *)
-let create
-      ?(clock_spec = primary_clock)
-      ?(other_clock_specs = Quartzite_de2_115.Clocks.clocks)
-      (i : Signal.t I.t)
-  =
-  let spec = Reg_spec.create () ~clock:i.clock ~clear:i.clear in
-  let tick = Utilities.strobe_hz ~clock_spec ~clock:i.clock ~clear:i.clear ~hz:1.0 in
+let create ?spec ?(other_specs = Quartzite_de2_115.Clocks.clocks) (i : Signal.t I.t) =
+  let domain = primary_domain ?spec i in
+  let reg_spec = Domain.reg_spec domain in
+  let tick = Utilities.With_domain.strobe_hz ~domain ~hz:1.0 in
   let advance = tick &: ~:(i.buttons.:(0)) in
   let going_up = wire 1 in
   let position =
-    reg_fb spec ~enable:advance ~width:(Int.ceil_log2 num_leds) ~f:(fun p ->
+    reg_fb reg_spec ~enable:advance ~width:(Int.ceil_log2 num_leds) ~f:(fun p ->
       mux2 going_up (p +:. 1) (p -:. 1))
   in
   going_up
-  <== reg_fb spec ~enable:vdd ~width:1 ~f:(fun direction ->
+  <== reg_fb reg_spec ~enable:vdd ~width:1 ~f:(fun direction ->
     mux2 (position ==:. num_leds - 1) gnd (mux2 (position ==:. 0) vdd direction));
   let scanner =
     mux position (List.init num_leds ~f:(fun k -> of_int ~width:num_leds (1 lsl k)))
   in
   let counter =
-    Utilities.free_running_counter ~clock:i.clock ~clear:i.clear ~enable:tick ~width:8
+    Utilities.With_domain.free_running_counter ~domain ~enable:tick ~width:8
   in
   (* [clear] is synchronous to the primary clock only. The other two inputs have no reset,
      so their registers start from the zero they are configured to. *)
   let heartbeats =
-    [ blink ~clock_spec ~clock:i.clock ~clear:i.clear
-    ; blink ~clock_spec:other_clock_specs.clk2 ~clock:i.other_clocks.clk2 ~clear:gnd
-    ; blink ~clock_spec:other_clock_specs.clk3 ~clock:i.other_clocks.clk3 ~clear:gnd
+    [ blink ~domain
+    ; blink
+        ~domain:
+          (Domain.create ~clock:i.other_clocks.clk2 ~clear:gnd ~spec:other_specs.clk2)
+    ; blink
+        ~domain:
+          (Domain.create ~clock:i.other_clocks.clk3 ~clear:gnd ~spec:other_specs.clk3)
     ]
   in
   let unused_green_leds =

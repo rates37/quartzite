@@ -5,9 +5,14 @@ open Hardcaml
 (** Small pieces that designs need over and over.
 
     Nothing here holds a clock frequency of its own. A helper works in cycles, or takes
-    the clock it runs against as [clock_spec]. That keeps it correct on a PLL-derived
-    domain, and lets a test build the same design against a slower clock. [Design.Make]
-    re-exports this module and the board's [primary_clock] to pass to it. *)
+    the clock it runs against. That keeps it correct on a PLL-derived domain, and lets a
+    test build the same design against a slower clock.
+
+    [With_domain] at the bottom is the form to write new code against: one [Domain.t]
+    carries the clock, its clear and its frequency together, so a helper cannot be given
+    the frequency of one clock and the signal of another. [Design.Make] re-exports this
+    module and a [primary_domain] to pass to it. The helpers that take [clock_spec],
+    [clock] and [clear] separately are the earlier form and are deprecated. *)
 
 (** Counts up by one per enabled cycle, wrapping at [2 ^ width]. *)
 val free_running_counter
@@ -41,6 +46,7 @@ val strobe_hz
   -> clear:Signal.t
   -> hz:float
   -> Signal.t
+[@@deprecated "use [With_domain.strobe_hz], which takes the clock and its rate together"]
 
 (** How long an input has to hold a value before [debounce] passes it on, and how long a
     mechanical contact is assumed to chatter for. [Board_sim.press ~bounce] generates
@@ -68,6 +74,7 @@ val debounce
   -> clear:Signal.t
   -> Signal.t
   -> Signal.t
+[@@deprecated "use [With_domain.debounce], which takes the clock and its rate together"]
 
 (** High for one cycle after [input] goes from low to high. One bit in, one bit out. *)
 val rising_edge : clock:Signal.t -> clear:Signal.t -> Signal.t -> Signal.t
@@ -90,6 +97,8 @@ val key_pressed
   -> clear:Signal.t
   -> Signal.t
   -> Signal.t
+[@@deprecated
+  "use [With_domain.key_pressed], which takes the clock and its rate together"]
 
 (** Holds the output high for [span] after [input] goes high, so a one-cycle event is
     visible on an LED. At 50 MHz a cycle is 20 ns, which no eye resolves.
@@ -103,6 +112,8 @@ val pulse_stretcher
   -> clear:Signal.t
   -> Signal.t
   -> Signal.t
+[@@deprecated
+  "use [With_domain.pulse_stretcher], which takes the clock and its rate together"]
 
 (** A pulse-width modulated output: high while a free-running [bits]-wide counter is below
     [duty], so the period is [2 ^ bits] cycles and the duty cycle is [duty / 2 ^ bits].
@@ -157,3 +168,35 @@ val synchronizer
   -> clock:Signal.t
   -> Signal.t
   -> Signal.t
+
+(** Every helper above against one [Domain.t], which carries the clock, the clear that
+    belongs to it and the frequency it runs at.
+
+    The documentation above applies unchanged, except that a helper timed in wall-clock
+    units converts against the frequency of the clock driving it, since the two arrive
+    together. [strobe_hz ~clock_spec:primary_clock ~clock:pixel_clock ~hz:1.0] counts 50
+    million cycles of a 25 MHz clock and ticks once every two seconds.
+    [With_domain.strobe_hz ~domain ~hz:1.0] has no second clock to name.
+
+    A design gets its domains from [Design.Make]'s [primary_domain] and from [Pll.create],
+    which returns one per output clock. *)
+module With_domain : sig
+  val free_running_counter : domain:Domain.t -> enable:Signal.t -> width:int -> Signal.t
+  val strobe : domain:Domain.t -> cycles:int -> Signal.t
+  val strobe_hz : domain:Domain.t -> hz:float -> Signal.t
+  val debounce : ?window:Time_ns.Span.t -> domain:Domain.t -> Signal.t -> Signal.t
+  val rising_edge : domain:Domain.t -> Signal.t -> Signal.t
+  val falling_edge : domain:Domain.t -> Signal.t -> Signal.t
+  val key_pressed : ?window:Time_ns.Span.t -> domain:Domain.t -> Signal.t -> Signal.t
+  val pulse_stretcher : ?span:Time_ns.Span.t -> domain:Domain.t -> Signal.t -> Signal.t
+  val pwm : domain:Domain.t -> bits:int -> duty:Signal.t -> Signal.t
+
+  (** The domain's [clear] is unused: a synchroniser has none, for the reason given
+      above. *)
+  val synchronizer
+    :  ?stages:int
+    -> (module Attribute_intf.S)
+    -> domain:Domain.t
+    -> Signal.t
+    -> Signal.t
+end

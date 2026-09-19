@@ -79,8 +79,9 @@ let start () =
 
 (* Cycle 0 is the end of the power-on reset, which is also the PLL's areset, so the lock
    delay starts there. The pixel blinker cannot toggle before the PLL reports lock and the
-   two synchroniser stages have released the domain. Take [Reset.synchronize] out of the
-   design and it toggles from cycle zero. *)
+   two synchroniser stages have released the domain. Drive the pixel blinker from
+   [i.clear] instead of the clear the PLL's domain carries and it toggles from cycle
+   zero. *)
 let%expect_test "the derived domain is held in reset until the PLL locks" =
   let sim = start () in
   let at = ref 0 in
@@ -109,5 +110,46 @@ let%expect_test "the derived domain is held in reset until the PLL locks" =
         30       1      0       0
         40       1      1       0
         55       1      1       1
+    |}]
+;;
+
+(* The counter behind each blinker is sized from the frequency of its own clock: at 1 MHz
+   of blinking that is 50 cycles of the board's 50 MHz oscillator and 25 of the 25.17 MHz
+   PLL output. Cyclesim clocks both domains at the same rate, so the intervals below are
+   the counter lengths and nothing else.
+
+   This is the mistake [Domain.t] exists to prevent. Build the pixel blinker against
+   [primary_clock] rather than the domain [Pll.create] handed back and its interval
+   becomes 50, which on the board is a blink at half the rate asked for.
+
+   The first interval of each is longer than the rest: it is measured from cycle zero, and
+   each counter starts when its domain comes out of reset. *)
+let%expect_test "each blinker counts in cycles of the clock it runs on" =
+  let sim = start () in
+  let bit index = (Bits.to_int (Sim.Physical.leds sim) lsr index) land 1 in
+  let pixel_bit = 1
+  and system_bit = 0 in
+  let previous = ref (bit pixel_bit, bit system_bit) in
+  let last = ref (0, 0) in
+  let gaps = ref ([], []) in
+  for cycle = 1 to 200 do
+    Sim.cycles sim 1;
+    let now = bit pixel_bit, bit system_bit in
+    if fst now <> fst !previous
+    then (
+      gaps := (cycle - fst !last) :: fst !gaps, snd !gaps;
+      last := cycle, snd !last);
+    if snd now <> snd !previous
+    then (
+      gaps := fst !gaps, (cycle - snd !last) :: snd !gaps;
+      last := fst !last, cycle);
+    previous := now
+  done;
+  print_s [%message "pixel" ~toggles_every:(List.rev (fst !gaps) : int list)];
+  print_s [%message "system" ~toggles_every:(List.rev (snd !gaps) : int list)];
+  [%expect
+    {|
+    (pixel (toggles_every (34 25 25 25 25 25 25)))
+    (system (toggles_every (49 50 50 50)))
     |}]
 ;;

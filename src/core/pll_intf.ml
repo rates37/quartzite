@@ -10,10 +10,11 @@ open Hardcaml
     parameter names reaches a design. [Pll.Make] is the altpll implementation, which each
     altpll device library applies once.
 
-    Two things a design has to do with what it gets back. Hold the derived domain in reset
-    until [locked] is high, with [Reset.synchronize]. The output clock is not trustworthy
-    before that. And check [Config.actual_frequencies_hz] against what was asked for,
-    since a PLL reaches a ratio of integers and not an arbitrary frequency. *)
+    [create] returns one [Domain.t] per output, which is what a design should use: it
+    carries the output clock, a clear held until [locked] is high, and the frequency the
+    output actually runs at. A PLL reaches a ratio of integers and not an arbitrary
+    frequency, so that last one is not what was asked for. [Config.error_ppm] says how
+    far off it is. *)
 
 module type S = sig
   (** The megafunction to instantiate in the generated RTL. *)
@@ -124,8 +125,14 @@ module type S = sig
   type t =
     { clocks : Signal.t list (** One clock per requested output in the order asked for. *)
     ; locked : Signal.t
-      (** Goes high once the PLL has locked. Hold the derived domain in reset until then
-              with [Reset.synchronize]. The output clocks aren't trustworthy before it. *)
+      (** Goes high once the PLL has locked. The output clocks aren't trustworthy before
+              it, so a derived domain is held in reset until then. *)
+    ; domains : Domain.t list
+      (** One domain per output, in the same order: the output clock, its reset
+              synchronised off [locked] by [Reset.synchronize], and the frequency the
+              output actually runs at from [Config.actual_frequencies_hz]. Time anything
+              on a derived clock against this, since the reachable frequency is not the
+              requested one. *)
     }
 
   (** Instantiates the family's PLL, and contributes [Sdc.Derive_pll_clocks] to the

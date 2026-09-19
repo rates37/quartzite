@@ -14,6 +14,8 @@ module Dummy_attribute = Attribute.Make (struct
    device the megafunction is generated for changes. *)
 module Dummy_pll = Pll.Make (struct
     let family = Family.Cyclone_iv_e
+
+    module Attribute = Dummy_attribute
   end)
 
 module Dummy_adc = struct

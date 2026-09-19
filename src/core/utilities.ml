@@ -133,3 +133,55 @@ let synchronizer ?(stages = 2) (module A : Attribute_intf.S) ~clock input =
   let spec = Reg_spec.create () ~clock in
   register_chain (module A) ~spec ~name:"sync" ~stages input
 ;;
+
+module With_domain = struct
+  let free_running_counter ~(domain : Domain.t) ~enable ~width =
+    free_running_counter ~clock:domain.clock ~clear:domain.clear ~enable ~width
+  ;;
+
+  let strobe ~(domain : Domain.t) ~cycles =
+    strobe ~clock:domain.clock ~clear:domain.clear ~cycles
+  ;;
+
+  let strobe_hz ~(domain : Domain.t) ~hz =
+    strobe_hz ~clock_spec:domain.spec ~clock:domain.clock ~clear:domain.clear ~hz
+  ;;
+
+  let debounce ?window ~(domain : Domain.t) input =
+    debounce ?window ~clock_spec:domain.spec ~clock:domain.clock ~clear:domain.clear input
+  ;;
+
+  let rising_edge ~(domain : Domain.t) input =
+    rising_edge ~clock:domain.clock ~clear:domain.clear input
+  ;;
+
+  let falling_edge ~(domain : Domain.t) input =
+    falling_edge ~clock:domain.clock ~clear:domain.clear input
+  ;;
+
+  let key_pressed ?window ~(domain : Domain.t) key =
+    key_pressed
+      ?window
+      ~clock_spec:domain.spec
+      ~clock:domain.clock
+      ~clear:domain.clear
+      key
+  ;;
+
+  let pulse_stretcher ?span ~(domain : Domain.t) input =
+    pulse_stretcher
+      ?span
+      ~clock_spec:domain.spec
+      ~clock:domain.clock
+      ~clear:domain.clear
+      input
+  ;;
+
+  let pwm ~(domain : Domain.t) ~bits ~duty =
+    pwm ~clock:domain.clock ~clear:domain.clear ~bits ~duty
+  ;;
+
+  let synchronizer ?stages attribute ~(domain : Domain.t) input =
+    synchronizer ?stages attribute ~clock:domain.clock input
+  ;;
+end
