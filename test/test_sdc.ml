@@ -20,15 +20,31 @@ let%expect_test "a clock constraint takes its period from the frequency" =
 let%expect_test "the constraints a design writes by hand" =
   show Derive_pll_clocks;
   show Derive_clock_uncertainty;
-  show (Input_delay { clock = "clk50"; min_ns = 1.5; max_ns = 5.4; ports = [ "sw[*]" ] });
+  show
+    (Input_delay
+       { clock = "clk50"
+       ; min_ns = 1.5
+       ; max_ns = 5.4
+       ; ports = [ "sw[*]" ]
+       ; add_delay = false
+       });
   show
     (Output_delay
-       { clock = "sdram_clk"; min_ns = -0.8; max_ns = 1.5; ports = [ "dram_dq[*]" ] });
+       { clock = "sdram_clk"
+       ; min_ns = -0.8
+       ; max_ns = 1.5
+       ; ports = [ "dram_dq[*]" ]
+       ; add_delay = false
+       });
   show
-    (Multicycle
-       { from_ = "[get_clocks clk50]"; to_ = "[get_clocks vga_clk]"; setup = 2; hold = 1 });
+    (Sdc.multicycle
+       ~from_:(Clocks [ "clk50" ])
+       ~to_:(Clocks [ "vga_clk" ])
+       ~setup:2
+       ~hold:1
+       ());
   show (Asynchronous_clock_groups [ [ "clk50" ]; [ "vga_clk"; "sdram_clk" ] ]);
-  show (Raw "set_max_delay -from [get_ports gpio[0]] 4.0");
+  show (Raw "set_annotated_delay -net_delay");
   [%expect
     {|
     derive_pll_clocks
@@ -37,10 +53,102 @@ let%expect_test "the constraints a design writes by hand" =
     set_input_delay -clock clk50 -max 5.400 [get_ports {sw[*]}]
     set_output_delay -clock sdram_clk -min -0.800 [get_ports {dram_dq[*]}]
     set_output_delay -clock sdram_clk -max 1.500 [get_ports {dram_dq[*]}]
-    set_multicycle_path -from [get_clocks clk50] -to [get_clocks vga_clk] -setup -end 2
-    set_multicycle_path -from [get_clocks clk50] -to [get_clocks vga_clk] -hold -end 1
+    set_multicycle_path -from [get_clocks {clk50}] -to [get_clocks {vga_clk}] -setup -end 2
+    set_multicycle_path -from [get_clocks {clk50}] -to [get_clocks {vga_clk}] -hold -end 1
     set_clock_groups -asynchronous -group {clk50} -group {vga_clk sdram_clk}
-    set_max_delay -from [get_ports gpio[0]] 4.0
+    set_annotated_delay -net_delay
+    |}]
+;;
+
+let%expect_test "a clock forwarded out of a pin" =
+  (* The SDRAM case: DRAM_CLK leaves the FPGA phase-shifted from the controller clock,
+     and the memory's setup and hold are measured against the clock at the pin. *)
+  show
+    (Create_generated_clock
+       { name = "dram_clk_out"
+       ; source = Raw "[get_pins {pll|altpll_component|auto_generated|pll1|clk[1]}]"
+       ; target = Ports [ "dram_clk" ]
+       ; multiply_by = None
+       ; divide_by = None
+       ; phase_degrees = None
+       ; invert = false
+       });
+  show
+    (Create_generated_clock
+       { name = "spi_sclk"
+       ; source = Clocks [ "clk50" ]
+       ; target = Ports [ "gpio[0]" ]
+       ; multiply_by = Some 1
+       ; divide_by = Some 4
+       ; phase_degrees = Some (-54.)
+       ; invert = true
+       });
+  [%expect
+    {|
+    create_generated_clock -name dram_clk_out -source [get_pins {pll|altpll_component|auto_generated|pll1|clk[1]}] [get_ports {dram_clk}]
+    create_generated_clock -name spi_sclk -source [get_clocks {clk50}] -multiply_by 1 -divide_by 4 -phase -54.000 -invert [get_ports {gpio[0]}]
+    |}]
+;;
+
+let%expect_test "a virtual clock, and a bus with delays against two of them" =
+  (* An input delay is measured against the clock that launched the data. For a
+     source-synchronous input that clock is off-chip and has no port on the FPGA. *)
+  show (Create_virtual_clock { name = "cam_pclk_virtual"; period_ns = 40. });
+  show
+    (Input_delay
+       { clock = "cam_pclk_virtual"
+       ; min_ns = 1.
+       ; max_ns = 3.
+       ; ports = [ "cam_d[*]" ]
+       ; add_delay = false
+       });
+  (* [-add_delay] keeps the constraint above. Without it the second call replaces the
+     first and the bus is analysed against one clock only. *)
+  show
+    (Input_delay
+       { clock = "clk50"
+       ; min_ns = 2.
+       ; max_ns = 6.
+       ; ports = [ "cam_d[*]" ]
+       ; add_delay = true
+       });
+  [%expect
+    {|
+    create_clock -name cam_pclk_virtual -period 40.000
+    set_input_delay -clock cam_pclk_virtual -min 1.000 [get_ports {cam_d[*]}]
+    set_input_delay -clock cam_pclk_virtual -max 3.000 [get_ports {cam_d[*]}]
+    set_input_delay -clock clk50 -add_delay -min 2.000 [get_ports {cam_d[*]}]
+    set_input_delay -clock clk50 -add_delay -max 6.000 [get_ports {cam_d[*]}]
+    |}]
+;;
+
+let%expect_test "an exception over any pair of collections" =
+  show (Sdc.false_path ~from_:(Clocks [ "clk50" ]) ~to_:(Clocks [ "vga_clk" ]) ());
+  show (Sdc.false_path ~from_:(Keepers [ "*" ]) ~to_:(Cells [ "reset_sync|*" ]) ());
+  show (Sdc.false_path ~through:(Cells [ "cdc_sync|*" ]) ());
+  show
+    (Sdc.multicycle
+       ~from_:(Clocks [ "clk50" ])
+       ~through:(Cells [ "divider|*" ])
+       ~to_:Registers
+       ~setup:4
+       ~hold:3
+       ());
+  show
+    (Sdc.max_delay ~from_:(Keepers [ "*" ]) ~to_:(Ports [ "gpio[0]" ]) ~delay_ns:6.5 ());
+  show
+    (Sdc.min_delay ~from_:(Keepers [ "*" ]) ~to_:(Ports [ "gpio[0]" ]) ~delay_ns:0.5 ());
+  show (Exclusive_clock_groups [ [ "clk50" ]; [ "clk50_2" ] ]);
+  [%expect
+    {|
+    set_false_path -from [get_clocks {clk50}] -to [get_clocks {vga_clk}]
+    set_false_path -from [get_keepers {*}] -to [get_cells {reset_sync|*}]
+    set_false_path -through [get_cells {cdc_sync|*}]
+    set_multicycle_path -from [get_clocks {clk50}] -through [get_cells {divider|*}] -to [all_registers] -setup -end 4
+    set_multicycle_path -from [get_clocks {clk50}] -through [get_cells {divider|*}] -to [all_registers] -hold -end 3
+    set_max_delay -from [get_keepers {*}] -to [get_ports {gpio[0]}] 6.500
+    set_min_delay -from [get_keepers {*}] -to [get_ports {gpio[0]}] 0.500
+    set_clock_groups -exclusive -group {clk50} -group {clk50_2}
     |}]
 ;;
 
@@ -95,8 +203,14 @@ let%expect_test "a constraint over no ports says nothing at all" =
   (* [get_ports {}] matches nothing and Quartus warns about it, so a board with no
      asynchronous outputs should produce no line rather than an empty pattern. *)
   show (Sdc.false_path_from_pins []);
-  show (Input_delay { clock = "clk50"; min_ns = 0.; max_ns = 1.; ports = [] });
+  show
+    (Input_delay
+       { clock = "clk50"; min_ns = 0.; max_ns = 1.; ports = []; add_delay = false });
   show (Asynchronous_clock_groups []);
+  show (Exclusive_clock_groups []);
+  (* An exception with no clause at all would apply to every path in the design. *)
+  show (Sdc.false_path ());
+  show (Sdc.max_delay ~from_:(Clocks []) ~delay_ns:1. ());
   [%expect {| |}]
 ;;
 
@@ -104,8 +218,15 @@ let%expect_test "sorting puts the file in an order Quartus can read" =
   let scrambled =
     [ Sdc.Raw "# last"
     ; Sdc.false_path_to_pins []
-    ; Output_delay { clock = "clk50"; min_ns = 0.; max_ns = 1.; ports = [ "ledr[*]" ] }
+    ; Output_delay
+        { clock = "clk50"
+        ; min_ns = 0.
+        ; max_ns = 1.
+        ; ports = [ "ledr[*]" ]
+        ; add_delay = false
+        }
     ; Derive_clock_uncertainty
+    ; Sdc.max_delay ~from_:(Keepers [ "*" ]) ~to_:(Ports [ "gpio[0]" ]) ~delay_ns:6.5 ()
     ; Asynchronous_clock_groups [ [ "clk50" ]; [ "vga_clk" ] ]
     ; Create_clock pixel_clock
     ; Derive_pll_clocks
@@ -121,9 +242,35 @@ let%expect_test "sorting puts the file in an order Quartus can read" =
     0 Derive_pll_clocks
     0 Derive_clock_uncertainty
     1 (Asynchronous_clock_groups((clk50)(vga_clk)))
-    2 (Output_delay(clock clk50)(min_ns 0)(max_ns 1)(ports(ledr[*])))
-    3 (False_path_to_ports())
+    2 (Output_delay(clock clk50)(min_ns 0)(max_ns 1)(ports(ledr[*]))(add_delay false))
+    3 (False_path(from_((Raw *)))(to_((Ports())))(through()))
+    3 (Max_delay(from_((Keepers(*))))(to_((Ports(gpio[0]))))(through())(delay_ns 6.5))
     4 (Raw"# last")
+    |}]
+;;
+
+let%expect_test "a generated clock lands after the clock it comes from" =
+  let generated =
+    Sdc.Create_generated_clock
+      { name = "dram_clk_out"
+      ; source = Clocks [ "clk50" ]
+      ; target = Ports [ "dram_clk" ]
+      ; multiply_by = None
+      ; divide_by = None
+      ; phase_degrees = None
+      ; invert = false
+      }
+  in
+  List.iter
+    (Sdc.sort
+       [ Derive_clock_uncertainty; generated; Derive_pll_clocks; Create_clock clk50 ])
+    ~f:(fun t -> List.iter (Sdc.to_lines t) ~f:print_endline);
+  [%expect
+    {|
+    create_clock -name clk50 -period 20.000 [get_ports clock_50]
+    derive_pll_clocks
+    create_generated_clock -name dram_clk_out -source [get_clocks {clk50}] [get_ports {dram_clk}]
+    derive_clock_uncertainty
     |}]
 ;;
 
