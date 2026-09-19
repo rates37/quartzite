@@ -73,10 +73,6 @@ module Make (B : Board_intf.S) = struct
     end
   end
 
-  (* The primary clock is a board oscillator, so the saturating counter in [Reset] is the
-     right reset for it. A domain clocked by a PLL output is not, and takes
-     [Reset.synchronize] instead. *)
-  (* Exposed so [Board_sim.release_reset] doesn't have to repeat the number. *)
   let power_on_reset_cycles = Reset.power_on_cycles
 
   let create user_create scope (i : Signal.t Top.I.t) =
@@ -111,9 +107,8 @@ module Make (B : Board_intf.S) = struct
         ; peripherals = i.peripherals
         }
     in
-    (* The decimal point is the top bit of the physical port where the board wires one,
-       and the whole lot gets inverted for a common-anode display. [Seven_segment.to_char]
-       decodes this layout, which is how the tests check the inversion. *)
+    (* [Seven_segment.to_char] decodes this layout, which is how the tests check the
+       inversion. *)
     let pack_display (display : Signal.t Seven_segment.t) =
       let packed =
         if B.seven_segment_decimal_point
@@ -136,8 +131,6 @@ module Make (B : Board_intf.S) = struct
     { Top.O.leds; seven_segment = List.map seven_segment ~f:pack_display; peripherals }
   ;;
 
-  (* Elaboration produces the build inputs: a driver contributes as it builds
-     signals, so the .qip a design needs is known only once the design has been run. *)
   let circuit user_create =
     let module Circuit = Circuit.With_interface (Top.I) (Top.O) in
     let scope = Scope.create ~flatten_design:false () in

@@ -16,7 +16,6 @@
 open! Base
 open Quartzite
 
-(** The three oscillators. [clock_adc_10] feeds the on-die ADC only. *)
 let clocks =
   [ Pin.scalar ~port:"clock_50" ~io_standard:Lvttl_3v3 "PIN_P11"
   ; Pin.scalar ~port:"clock2_50" ~io_standard:Lvttl_3v3 "PIN_N14"
@@ -41,7 +40,6 @@ let switches =
     ]
 ;;
 
-(** Schmitt-trigger inputs: mechanical contacts. *)
 let keys = Pin.bus ~port:"key" ~io_standard:Schmitt_trigger_3v3 [ "PIN_B8"; "PIN_A7" ]
 
 let leds =
@@ -61,7 +59,6 @@ let leds =
     ]
 ;;
 
-(** Six digits, segment [7] being the decimal point. *)
 let seven_segment =
   List.concat
     [ Pin.bus
@@ -139,7 +136,6 @@ let seven_segment =
     ]
 ;;
 
-(** 4 bits per channel through a resistor ladder. *)
 let vga =
   List.concat
     [ Pin.bus
@@ -159,7 +155,6 @@ let vga =
     ]
 ;;
 
-(** 64MB ISSI SDRAM. *)
 let sdram =
   List.concat
     [ Pin.bus
@@ -211,7 +206,6 @@ let sdram =
     ]
 ;;
 
-(** The 40-pin header, 36 of which are usable I/O. *)
 let gpio =
   Pin.bus
     ~port:"gpio"
@@ -255,7 +249,6 @@ let gpio =
     ]
 ;;
 
-(** Arduino Uno R3 shield header. *)
 let arduino =
   List.concat
     [ Pin.bus
@@ -282,7 +275,6 @@ let arduino =
     ]
 ;;
 
-(** ADXL345 over SPI. Its two interrupts are numbered from 1. *)
 let accelerometer =
   List.concat
     [ [ Pin.scalar ~port:"g_sensor_cs_n" ~io_standard:Lvttl_3v3 "PIN_AB16" ]
@@ -297,7 +289,6 @@ let accelerometer =
     ]
 ;;
 
-(** Every group, in the order they appear in the generated [.qsf]. *)
 let groups =
   [ "clocks", clocks
   ; "switches", switches
