@@ -69,6 +69,28 @@ let%expect_test "identity comes from the board, not from a literal" =
     |}]
 ;;
 
+let%expect_test "a seed sweep replaces the processor count rather than adding one" =
+  (* The generated .qsf sets NUM_PARALLEL_PROCESSORS so that no compile emits Warning
+     (18236). A sweep runs several compiles at once and needs a smaller number, so
+     [Toolchain.with_seed] has to strip the line it finds before appending its own. Two
+     lines would leave Quartus reading the last one, which is the sweep's, but only by
+     accident. *)
+  let qsf = Constraints.qsf ~project:"p" ~top:"t" () in
+  let show what text =
+    printf
+      "%-6s %d\n"
+      what
+      (lines_matching text ~substring:"-name NUM_PARALLEL_PROCESSORS")
+  in
+  show "base" qsf;
+  show "sweep" (Toolchain.with_seed ~qsf ~seed:3 ~processors:2);
+  [%expect
+    {|
+    base   1
+    sweep  1
+    |}]
+;;
+
 (* The board, this module and a design each write global assignments without seeing the
    others so the .qsf is the first place a disagreement between them is visible. *)
 let%expect_test "one global assignment cannot carry two values" =

@@ -30,6 +30,12 @@ module Make (_ : Board_intf.S) : sig
       slack. [Report.worst_paths] reads them, and without the assignment there is nothing
       to read.
 
+      NUM_PARALLEL_PROCESSORS is set to ALL. An unset assignment makes Quartus compile
+      on one processor and emit Warning (18236) on every design, so the file sets it
+      rather than the allowlist carrying the warning. [Toolchain.with_seed] strips the
+      line and writes a per-job count in its place, since a sweep runs several compiles
+      at once.
+
       [top] is the module [Rtl_generator] emits, and names both the VERILOG_FILE and by
       default the TOP_LEVEL_ENTITY. A design that supplies its own wrapper overrides the
       second through [build_inputs].

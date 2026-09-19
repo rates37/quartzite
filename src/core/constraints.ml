@@ -76,6 +76,10 @@ module Make (B : Board_intf.S) = struct
         ; global "DEVICE" B.device
         ; global "TOP_LEVEL_ENTITY" top_level_entity
         ; global "PROJECT_OUTPUT_DIRECTORY" "output_files"
+          (* Left unset, Quartus compiles single-threaded and warns (18236) on every
+             design. [Toolchain.with_seed] replaces this line with a per-job count
+             when several compiles run at once. *)
+        ; global "NUM_PARALLEL_PROCESSORS" "ALL"
         ; Line ""
           (* A backstop for pins this file doesn't assign. Every pin we do assign gets
              its own IO_STANDARD line below. Relying on this global instead is what makes

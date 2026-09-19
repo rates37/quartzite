@@ -222,7 +222,5 @@ let of_db_dir ?project dir =
 ;;
 
 let always_allowed_codes =
-  [ 18236 (* NUM_PARALLEL_PROCESSORS is not set in the .qsf. *)
-  ; 292013 (* LogicLock is a licensed feature and this is Quartus Prime Lite. *)
-  ]
+  [ 292013 (* LogicLock is a licensed feature and this is Quartus Prime Lite. *) ]
 ;;
