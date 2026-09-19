@@ -94,7 +94,13 @@ module Peripherals = Peripherals
 
 (** {1 Quartus} *)
 
-val extra_global_assignments : string list
+(** Empty. Cyclone IV E configures from an external device, so it has no equivalent of the
+    MAX 10 configuration settings the DE10-Lite sets. See
+    [Board_intf.Without_pins.global_assignments]. *)
+val global_assignments : (string * string) list
+
+(** Empty. See [Board_intf.Without_pins.raw_qsf_lines]. *)
+val raw_qsf_lines : string list
 
 (** AN 447 (code 169177), raised for the three 3.3 V clock inputs. Every compile for this board
     emits it. See [Board_intf.Without_pins.allowed_message_codes]. *)

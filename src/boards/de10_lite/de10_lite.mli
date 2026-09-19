@@ -97,7 +97,12 @@ module Peripherals = Peripherals
 
 (** {1 Quartus} *)
 
-val extra_global_assignments : string list
+(** ENABLE_CONFIGURATION_PINS and ENABLE_BOOT_SEL_PIN, both OFF. See
+    [Board_intf.Without_pins.global_assignments]. *)
+val global_assignments : (string * string) list
+
+(** Empty. See [Board_intf.Without_pins.raw_qsf_lines]. *)
+val raw_qsf_lines : string list
 
 (** AN 447 (code 169177), raised for the 3.3 V I/O. Every compile for this board
     emits it. See [Board_intf.Without_pins.allowed_message_codes]. *)

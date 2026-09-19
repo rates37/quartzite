@@ -309,7 +309,8 @@ let%expect_test "a ROM contributes the file, the assignment and the configuratio
         ~clock:(input "clock" 1)
         ~address:(input "address" 3))
   in
-  List.iter (Build_inputs.qsf_assignments build_inputs) ~f:print_endline;
+  List.iter (Build_inputs.assignments build_inputs) ~f:(fun (name, value) ->
+    print_endline (Build_inputs.qsf_line ~name ~value));
   List.iter (Build_inputs.files_to_write build_inputs) ~f:(fun (name, contents) ->
     printf "file %s: %d bytes\n" name (String.length contents));
   [%expect

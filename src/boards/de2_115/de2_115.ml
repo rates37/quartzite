@@ -69,7 +69,8 @@ module Basic = struct
 
   module Peripherals = Board_peripherals
 
-  let extra_global_assignments = []
+  let global_assignments = []
+  let raw_qsf_lines = []
 
   let allowed_message_codes =
     [ 169177

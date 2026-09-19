@@ -188,7 +188,22 @@ module type Without_pins = sig
 
   (** {1 Quartus global assignments specific to this board or device} *)
 
-  val extra_global_assignments : string list
+  (** Name and value for each [set_global_assignment] the board needs, e.g.
+      [[ "ENABLE_BOOT_SEL_PIN", "OFF" ]]. Quotes belong in the value where Quartus
+      requires them, as in [[ "INTERNAL_FLASH_UPDATE_MODE", {|"SINGLE IMAGE WITH ERAM"|} ]].
+
+      [Constraints.qsf] renders these the same way it renders its own assignments and
+      those a design contributes through [Build_inputs], and raises if two of the three
+      set one name to different values. *)
+  val global_assignments : (string * string) list
+
+  (** .qsf lines that are not [set_global_assignment], for something the field above
+      cannot express. Emitted verbatim after it.
+
+      Nothing checks these. A line here that sets a global assignment is invisible to the
+      collision check, so use [global_assignments] for anything that fits it. No board
+      needs this today. *)
+  val raw_qsf_lines : string list
 
   (** {1 Warnings} *)
 

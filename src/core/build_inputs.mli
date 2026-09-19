@@ -69,8 +69,14 @@ val generated_file : name:string -> contents:string -> t
 
 (** {1 What the project generator reads back} *)
 
-(** The .qsf lines, in contribution order. *)
-val qsf_assignments : t -> string list
+(** Name and value of each global assignment, in contribution order. *)
+val assignments : t -> (string * string) list
+
+(** One [set_global_assignment] line. The only place a global assignment becomes text:
+    [Constraints.qsf] renders its own assignments, the board's and these through it, so
+    every line in a .qsf has the same shape and the collision check works on names and
+    values throughout. *)
+val qsf_line : name:string -> value:string -> string
 
 val sdc_constraints : t -> Sdc.t list
 

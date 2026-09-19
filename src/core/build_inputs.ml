@@ -113,12 +113,8 @@ let seed seed = global_assignment ~name:"SEED" ~value:(Int.to_string seed)
 let sdc constraints = { empty with sdc_constraints = constraints }
 let top_level_entity entity = { empty with top_level_entity = Some entity }
 let generated_file ~name ~contents = { empty with files = [ name, contents ] }
-
-let qsf_assignments t =
-  List.map t.assignments ~f:(fun (name, value) ->
-    Printf.sprintf "set_global_assignment -name %s %s" name value)
-;;
-
+let qsf_line ~name ~value = Printf.sprintf "set_global_assignment -name %s %s" name value
+let assignments t = t.assignments
 let sdc_constraints t = t.sdc_constraints
 let files_to_write t = t.files
 let top_level_entity_override t = t.top_level_entity

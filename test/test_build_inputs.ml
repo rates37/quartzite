@@ -13,7 +13,8 @@ let show_raise f =
 ;;
 
 let show inputs =
-  List.iter (Build_inputs.qsf_assignments inputs) ~f:print_endline;
+  List.iter (Build_inputs.assignments inputs) ~f:(fun (name, value) ->
+    print_endline (Build_inputs.qsf_line ~name ~value));
   List.iter (Build_inputs.sdc_constraints inputs) ~f:(fun constraint_ ->
     List.iter (Sdc.to_lines constraint_) ~f:print_endline);
   List.iter (Build_inputs.files_to_write inputs) ~f:(fun (name, contents) ->

@@ -69,6 +69,48 @@ let%expect_test "identity comes from the board, not from a literal" =
     |}]
 ;;
 
+(* The board, this module and a design each write global assignments without seeing the
+   others so the .qsf is the first place a disagreement between them is visible. *)
+let%expect_test "one global assignment cannot carry two values" =
+  let show build_inputs ~name =
+    match Constraints.qsf ~build_inputs ~project:"p" ~top:"t" () with
+    | qsf ->
+      String.split_lines qsf
+      |> List.filter ~f:(String.is_substring ~substring:("-name " ^ name))
+      |> List.iter ~f:print_endline
+    | exception exn -> print_s [%sexp (exn : exn)]
+  in
+  (* The DE10-Lite sets ENABLE_BOOT_SEL_PIN itself, so a design that sets it too is the
+     board against a design. *)
+  show
+    (Build_inputs.global_assignment ~name:"ENABLE_BOOT_SEL_PIN" ~value:"ON")
+    ~name:"ENABLE_BOOT_SEL_PIN";
+  show
+    (Build_inputs.global_assignment ~name:"ENABLE_BOOT_SEL_PIN" ~value:"OFF")
+    ~name:"ENABLE_BOOT_SEL_PIN";
+  (* DEVICE comes from [qsf] itself, out of [B.device]. *)
+  show
+    (Build_inputs.global_assignment ~name:"DEVICE" ~value:"10M08SAU169C8G")
+    ~name:"DEVICE";
+  (* A file list carries one entry per line, so the design's source joins the top level
+     instead of replacing it. *)
+  show (Build_inputs.verilog_file "counter.v") ~name:"VERILOG_FILE";
+  [%expect
+    {|
+    ("Two contributors set one global assignment to different values"
+     (assignment ENABLE_BOOT_SEL_PIN) (first ON) (second OFF)
+     (hint
+      "Quartus keeps the last value, so one of these never reaches the fitter; set it in one place"))
+    set_global_assignment -name ENABLE_BOOT_SEL_PIN OFF
+    ("Two contributors set one global assignment to different values"
+     (assignment DEVICE) (first 10M50DAF484C7G) (second 10M08SAU169C8G)
+     (hint
+      "Quartus keeps the last value, so one of these never reaches the fitter; set it in one place"))
+    set_global_assignment -name VERILOG_FILE t.v
+    set_global_assignment -name VERILOG_FILE counter.v
+    |}]
+;;
+
 let%expect_test "asynchronous ports are false-pathed, timed ones are not" =
   let sdc = Constraints.sdc () in
   List.iter [ "sw"; "key"; "ledr"; "hex5"; "vga_r"; "dram_dq" ] ~f:(fun port ->

@@ -175,12 +175,8 @@ let%expect_test "a pixel clock off the board's oscillator" =
 ;;
 
 let%expect_test "MAX 10 configuration assignments Cyclone IV has no equivalent of" =
-  List.iter De10_lite.extra_global_assignments ~f:print_endline;
-  [%expect
-    {|
-    set_global_assignment -name ENABLE_CONFIGURATION_PINS OFF
-    set_global_assignment -name ENABLE_BOOT_SEL_PIN OFF
-    |}]
+  print_s [%sexp (De10_lite.global_assignments : (string * string) list)];
+  [%expect {| ((ENABLE_CONFIGURATION_PINS OFF) (ENABLE_BOOT_SEL_PIN OFF)) |}]
 ;;
 
 (* MAX 10 configures from flash on the same die, and a design with a ROM needs a

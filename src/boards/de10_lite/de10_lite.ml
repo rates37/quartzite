@@ -76,11 +76,11 @@ module Basic = struct
   (* MAX 10 configuration settings. The configuration mode itself is not here: a design
      with initialised memory needs a mode with ERAM, and the device contributes that
      through [Device_intf.S.memory_initialisation_assignments] when a memory is used. *)
-  let extra_global_assignments =
-    [ "set_global_assignment -name ENABLE_CONFIGURATION_PINS OFF"
-    ; "set_global_assignment -name ENABLE_BOOT_SEL_PIN OFF"
-    ]
+  let global_assignments =
+    [ "ENABLE_CONFIGURATION_PINS", "OFF"; "ENABLE_BOOT_SEL_PIN", "OFF" ]
   ;;
+
+  let raw_qsf_lines = []
 
   let allowed_message_codes =
     [ 169177

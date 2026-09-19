@@ -266,7 +266,9 @@ let%expect_test "the .qsf a seed compiles" =
 ;;
 
 let%expect_test "a seed recorded in the design" =
-  Build_inputs.seed 3 |> Build_inputs.qsf_assignments |> List.iter ~f:print_endline;
+  List.iter
+    (Build_inputs.assignments (Build_inputs.seed 3))
+    ~f:(fun (name, value) -> print_endline (Build_inputs.qsf_line ~name ~value));
   [%expect {| set_global_assignment -name SEED 3 |}]
 ;;
 

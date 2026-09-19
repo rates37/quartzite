@@ -10,27 +10,32 @@ module Make (B : Board_intf.S) = struct
     ]
   ;;
 
-  let global_prefix = "set_global_assignment -name "
-  let global name value = global_prefix ^ name ^ " " ^ value
   let quoted = Printf.sprintf "%S"
 
-  let name_and_value line =
-    let%bind.Option rest = String.chop_prefix line ~prefix:global_prefix in
-    let%map.Option name, value = String.lsplit2 (String.strip rest) ~on:' ' in
-    name, String.strip value
+  (* A .qsf is assembled as assignments and as text around them: comments, blank lines
+     and the pin assignments. Keeping the two apart means the collision check below reads
+     a name and a value it was given and never a line it has to take apart again. *)
+  type item =
+    | Line of string
+    | Assignment of string * string
+
+  let global name value = Assignment (name, value)
+
+  let to_line = function
+    | Line line -> line
+    | Assignment (name, value) -> Build_inputs.qsf_line ~name ~value
   ;;
 
   (* The board, the device through a design's build inputs, and the design itself each
      write global assignments without seeing the others. Quartus keeps the last value
      it reads for a name, so two values for one name means one contributor's value never
      reaches the fitter, silently. *)
-  let one_value_per_assignment lines =
+  let one_value_per_assignment items =
     let seen = Hashtbl.create (module String) in
-    List.filter lines ~f:(fun line ->
-      match name_and_value line with
-      | None -> true
-      | Some (name, _) when Build_inputs.assignment_is_repeatable name -> true
-      | Some (name, value) ->
+    List.filter items ~f:(function
+      | Line _ -> true
+      | Assignment (name, _) when Build_inputs.assignment_is_repeatable name -> true
+      | Assignment (name, value) ->
         (match Hashtbl.find seen name with
          | None ->
            Hashtbl.set seen ~key:name ~data:value;
@@ -55,42 +60,51 @@ module Make (B : Board_intf.S) = struct
     let pin_lines =
       List.concat_map B.Pins.groups ~f:(fun (group, pins) ->
         (Printf.sprintf "# %s" group :: List.concat_map pins ~f:Pin.to_qsf_lines) @ [ "" ])
+      |> List.map ~f:(fun line -> Line line)
+    in
+    (* A section of contributed assignments, with a blank line after it, or nothing at all
+       when the contributor has none. *)
+    let section assignments =
+      match assignments with
+      | [] -> []
+      | assignments ->
+        List.map assignments ~f:(fun (name, value) -> global name value) @ [ Line "" ]
     in
     List.concat
-      [ header "Pin and global assignments"
+      [ List.map (header "Pin and global assignments") ~f:(fun line -> Line line)
       ; [ global "FAMILY" (quoted (Family.to_string B.Device.family))
         ; global "DEVICE" B.device
         ; global "TOP_LEVEL_ENTITY" top_level_entity
         ; global "PROJECT_OUTPUT_DIRECTORY" "output_files"
-        ; ""
+        ; Line ""
           (* A backstop for pins this file doesn't assign. Every pin we do assign gets
              its own IO_STANDARD line below. Relying on this global instead is what makes
              I/O banks collide; see the note on [qsf] in the .mli. *)
         ; global "STRATIX_DEVICE_IO_STANDARD" (quoted "3.3-V LVTTL")
         ; global "RESERVE_ALL_UNUSED_PINS_WEAK_PULLUP" (quoted "AS INPUT TRI-STATED")
-        ; ""
+        ; Line ""
           (* Without these the .sta.rpt has one slack number per clock but nothing about
              where it came from. With them the timing analyser writes a panel per clock
              and corner listing the tightest paths, which is what [Report.worst_paths]
              reads. *)
         ; global "TIMEQUEST_REPORT_WORST_CASE_TIMING_PATHS" "ON"
         ; global "TIMEQUEST_REPORT_NUM_WORST_CASE_TIMING_PATHS" "20"
-        ; ""
+        ; Line ""
         ; global "VERILOG_FILE" (top ^ ".v")
         ; global "SDC_FILE" (project ^ ".sdc")
-        ; ""
+        ; Line ""
         ]
         (* After the board's own file list so a design's extra sources read as additions
            to it and not part of it. *)
-      ; (match Build_inputs.qsf_assignments build_inputs with
+      ; section (Build_inputs.assignments build_inputs)
+      ; section B.global_assignments
+      ; (match B.raw_qsf_lines with
          | [] -> []
-         | assignments -> assignments @ [ "" ])
-      ; (match B.extra_global_assignments with
-         | [] -> []
-         | assignments -> assignments @ [ "" ])
+         | lines -> List.map lines ~f:(fun line -> Line line) @ [ Line "" ])
       ; pin_lines
       ]
     |> one_value_per_assignment
+    |> List.map ~f:to_line
     |> String.concat_lines
   ;;
 

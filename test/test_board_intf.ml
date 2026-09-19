@@ -113,7 +113,8 @@ module Dummy_basic = struct
 
   module Peripherals = Peripheral.None
 
-  let extra_global_assignments = []
+  let global_assignments = []
+  let raw_qsf_lines = []
 
   (* The invented board has never been compiled for, so it knows of no warning it always
      produces. *)
