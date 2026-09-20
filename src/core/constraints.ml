@@ -105,6 +105,15 @@ module Make (B : Board_intf.S) = struct
       ; (match B.raw_qsf_lines with
          | [] -> []
          | lines -> List.map lines ~f:(fun line -> Line line) @ [ Line "" ])
+        (* A block of their own between the globals and the pins. The pins are instance
+           assignments too, so a design's read as a separate statement about named nodes
+           and not as an edit to the board's pin table. *)
+      ; (match Build_inputs.instance_assignments build_inputs with
+         | [] -> []
+         | assignments ->
+           List.map assignments ~f:(fun assignment ->
+             Line (Build_inputs.Instance_assignment.to_qsf_line assignment))
+           @ [ Line "" ])
       ; pin_lines
       ]
     |> one_value_per_assignment

@@ -15,6 +15,8 @@ let show_raise f =
 let show inputs =
   List.iter (Build_inputs.assignments inputs) ~f:(fun (name, value) ->
     print_endline (Build_inputs.qsf_line ~name ~value));
+  List.iter (Build_inputs.instance_assignments inputs) ~f:(fun assignment ->
+    print_endline (Build_inputs.Instance_assignment.to_qsf_line assignment));
   List.iter (Build_inputs.sdc_constraints inputs) ~f:(fun constraint_ ->
     List.iter (Sdc.to_lines constraint_) ~f:print_endline);
   List.iter (Build_inputs.files_to_write inputs) ~f:(fun (name, contents) ->
@@ -163,6 +165,38 @@ let%expect_test "a design disagreeing with the board about an assignment" =
     |}]
 ;;
 
+(* One instance assignment name covers as many nodes as a design names, so the pair of
+   name and target is what may only carry one value. *)
+let%expect_test "one instance assignment name over several targets" =
+  let fast to_ =
+    Build_inputs.instance_assignment ~name:"FAST_OUTPUT_REGISTER" ~value:"ON" ~to_
+  in
+  show
+    (Build_inputs.concat
+       [ fast "vga_r[*]"
+       ; fast "vga_g[*]"
+       ; fast "vga_r[*]"
+       ; Build_inputs.virtual_pin "data[31..0]"
+       ]);
+  show_raise (fun () ->
+    Build_inputs.combine
+      (fast "vga_r[*]")
+      (Build_inputs.instance_assignment
+         ~name:"FAST_OUTPUT_REGISTER"
+         ~value:"OFF"
+         ~to_:"vga_r[*]"));
+  [%expect
+    {|
+    set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to vga_r[*]
+    set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to vga_g[*]
+    set_instance_assignment -name VIRTUAL_PIN ON -to data[31..0]
+    ("Two contributors set one instance assignment to different values"
+     (assignment FAST_OUTPUT_REGISTER) (to_ vga_r[*]) (first ON) (second OFF)
+     (hint
+      "Quartus keeps the last value, so one of these never reaches the fitter; set it in one place"))
+    |}]
+;;
+
 let%expect_test "collect takes what was contributed inside it and nothing else" =
   Build_inputs.contribute (Build_inputs.qip_file "before.qip");
   let (), collected =
@@ -217,6 +251,47 @@ let%expect_test "what a design contributes reaches the project files" =
     set_global_assignment -name QIP_FILE pll/pll.qip
     derive_pll_clocks
     derive_clock_uncertainty
+    |}]
+;;
+
+let%expect_test "a design's instance assignments sit between the globals and the pins" =
+  let build_inputs =
+    Generator.generate
+      (fun _scope i ->
+         Build_inputs.contribute
+           (Build_inputs.concat
+              [ Build_inputs.virtual_pin "sw[*]"
+              ; Build_inputs.instance_assignment
+                  ~name:"GLOBAL_SIGNAL"
+                  ~value:"\"GLOBAL CLOCK\""
+                  ~to_:"pixel_clock"
+              ]);
+         { Generator.User_application.empty_output with leds = i.switches })
+      (To_buffer (Buffer.create 8192))
+  in
+  let lines =
+    Constraints.qsf ~build_inputs ~project:"p" ~top:Generator.top_name ()
+    |> String.split_lines
+  in
+  let index_of ~prefix =
+    List.findi lines ~f:(fun _ line -> String.is_prefix line ~prefix)
+    |> Option.value_exn
+    |> fst
+  in
+  let first = index_of ~prefix:"set_instance_assignment -name VIRTUAL_PIN" in
+  (* From the last global assignment through the first line of the pin table. *)
+  List.iteri lines ~f:(fun i line ->
+    if i >= first - 2 && i <= index_of ~prefix:"set_location_assignment"
+    then print_endline line);
+  [%expect
+    {|
+    set_global_assignment -name ENABLE_BOOT_SEL_PIN OFF
+
+    set_instance_assignment -name VIRTUAL_PIN ON -to sw[*]
+    set_instance_assignment -name GLOBAL_SIGNAL "GLOBAL CLOCK" -to pixel_clock
+
+    # core
+    set_location_assignment PIN_P11 -to clock_50
     |}]
 ;;
 

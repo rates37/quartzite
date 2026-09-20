@@ -1,8 +1,22 @@
 (* build_inputs.ml *)
 open! Base
 
+module Instance_assignment = struct
+  type t =
+    { name : string
+    ; value : string
+    ; to_ : string
+    }
+  [@@deriving sexp_of, equal]
+
+  let to_qsf_line { name; value; to_ } =
+    Printf.sprintf "set_instance_assignment -name %s %s -to %s" name value to_
+  ;;
+end
+
 type t =
   { assignments : (string * string) list
+  ; instance_assignments : Instance_assignment.t list
   ; sdc_constraints : Sdc.t list
   ; files : (string * string) list
   ; top_level_entity : string option
@@ -10,7 +24,12 @@ type t =
 [@@deriving sexp_of, equal]
 
 let empty =
-  { assignments = []; sdc_constraints = []; files = []; top_level_entity = None }
+  { assignments = []
+  ; instance_assignments = []
+  ; sdc_constraints = []
+  ; files = []
+  ; top_level_entity = None
+  }
 ;;
 
 (* Order is contribution order and a repeat of something already there gets dropped. Two
@@ -71,6 +90,32 @@ let append_assignments existing added =
       | Some _ | None -> kept @ [ assignment ]))
 ;;
 
+let append_instance_assignments existing added =
+  List.fold
+    added
+    ~init:existing
+    ~f:(fun kept ({ Instance_assignment.name; value; to_ } as assignment) ->
+      if List.mem kept assignment ~equal:Instance_assignment.equal
+      then kept
+      else (
+        match
+          List.find kept ~f:(fun kept ->
+            String.equal kept.name name && String.equal kept.to_ to_)
+        with
+        | Some first ->
+          raise_s
+            [%message
+              "Two contributors set one instance assignment to different values"
+                ~assignment:(name : string)
+                ~(to_ : string)
+                ~first:(first.value : string)
+                ~second:(value : string)
+                ~hint:
+                  "Quartus keeps the last value, so one of these never reaches the \
+                   fitter; set it in one place"]
+        | None -> kept @ [ assignment ]))
+;;
+
 let combine left right =
   let files =
     List.fold right.files ~init:left.files ~f:(fun files (name, contents) ->
@@ -97,6 +142,8 @@ let combine left right =
             ~hint:"only one thing can own the top level; drop one of them"]
   in
   { assignments = append_assignments left.assignments right.assignments
+  ; instance_assignments =
+      append_instance_assignments left.instance_assignments right.instance_assignments
   ; sdc_constraints =
       append_new left.sdc_constraints right.sdc_constraints ~equal:Sdc.equal
   ; files
@@ -110,11 +157,18 @@ let verilog_file file = global_assignment ~name:"VERILOG_FILE" ~value:file
 let qip_file file = global_assignment ~name:"QIP_FILE" ~value:file
 let mif_file file = global_assignment ~name:"MIF_FILE" ~value:file
 let seed seed = global_assignment ~name:"SEED" ~value:(Int.to_string seed)
+
+let instance_assignment ~name ~value ~to_ =
+  { empty with instance_assignments = [ { Instance_assignment.name; value; to_ } ] }
+;;
+
+let virtual_pin to_ = instance_assignment ~name:"VIRTUAL_PIN" ~value:"ON" ~to_
 let sdc constraints = { empty with sdc_constraints = constraints }
 let top_level_entity entity = { empty with top_level_entity = Some entity }
 let generated_file ~name ~contents = { empty with files = [ name, contents ] }
 let qsf_line ~name ~value = Printf.sprintf "set_global_assignment -name %s %s" name value
 let assignments t = t.assignments
+let instance_assignments t = t.instance_assignments
 let sdc_constraints t = t.sdc_constraints
 let files_to_write t = t.files
 let top_level_entity_override t = t.top_level_entity

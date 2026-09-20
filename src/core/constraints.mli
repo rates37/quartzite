@@ -50,7 +50,11 @@ module Make (_ : Board_intf.S) : sig
       emits one line. File lists and search paths are exempt, since a name there carries
       one entry per line; [Build_inputs.assignment_is_repeatable] holds that list.
 
-      A board's [raw_qsf_lines] are emitted verbatim and are not checked. *)
+      A board's [raw_qsf_lines] are emitted verbatim and are not checked.
+
+      A design's instance assignments follow all of that, in a block before the pin
+      table. They are checked when they combine, on the pair of name and target, since
+      one name applies to as many nodes as a design names. *)
   val qsf : ?build_inputs:Build_inputs.t -> project:string -> top:string -> unit -> string
 
   (** Timing constraints, from the board's [clocks] and [sdc_constraints] plus whatever
