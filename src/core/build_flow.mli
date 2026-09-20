@@ -98,18 +98,23 @@ val early_timing_estimate
   -> policy:Message_policy.t option
   -> Report.t
 
-(** Configures the FPGA with [sof] over JTAG and prints the file programmed. *)
+(** Configures the FPGA with [sof] over JTAG and prints the file programmed.
+    [jtag_idcode] is the board's [Device_intf.S.jtag_idcode], which finds the board on the
+    chain without a position; [cable] and [device_index] override it. See
+    {!Toolchain.program}. *)
 val program
   :  Toolchain.t
   -> sof:string
   -> ?cable:string
   -> ?device_index:int
+  -> ?jtag_idcode:int
   -> unit
   -> unit
 
 (** Converts [sof] into the configuration image [configuration_image] names, writes it
     into flash, and prints the image's path. [device] is the FPGA's ordering code, which
-    a .jic needs to name the serial flash loader. *)
+    a .jic needs to name the serial flash loader. The device on the chain is selected as
+    it is for [program]. *)
 val flash
   :  Toolchain.t
   -> sof:string
@@ -117,5 +122,6 @@ val flash
   -> device:string
   -> ?cable:string
   -> ?device_index:int
+  -> ?jtag_idcode:int
   -> unit
   -> unit

@@ -21,18 +21,29 @@ open! Core
 type t
 
 module Cable : sig
+  module Device : sig
+    type t =
+      { index : int
+        (** The device's position on the chain, counted from 1 in the order jtagconfig
+                lists them. This is what quartus_pgm's [@n] takes. *)
+      ; idcode : int (** The JTAG IDCODE, e.g. [0x031050DD]. *)
+      ; name : string
+        (** jtagconfig's name for the device, e.g. "10M50DA(.|ES)/10M50DC". For display
+                only: parts sharing an IDCODE share a name, so a DE2-115's EP4CE115 reads
+                as "10CL120(Y|Z)/EP3C120/..". Match on [idcode] through [same_part]
+                instead. *)
+      }
+    [@@deriving sexp_of, equal]
+  end
+
   type t =
     { index : int (** How jtagconfig numbers them, starting at 1. *)
     ; name : string (** e.g. "USB-Blaster [USB-0]". *)
-    ; idcode : int option
-      (** The JTAG IDCODE of the first device on the chain, e.g. [0x031050DD]. Compare it
-              with [Device_intf.S.jtag_idcode] through [same_part]. [None] when the chain
-              did not read. *)
-    ; device : string option
-      (** jtagconfig's name for the first device, e.g. "10M50DA(.|ES)/10M50DC". For
-              display only: parts sharing an IDCODE share a name, so a DE2-115's EP4CE115
-              reads as "10CL120(Y|Z)/EP3C120/..". [None] means the cable is there but the
-              chain did not read. *)
+    ; devices : Device.t list
+      (** Every device on this cable's chain, in chain order. Empty when the cable is
+              there but the chain did not read. A board with a configuration device or a
+              second FPGA ahead of its own puts more than one here, which is what
+              [Device.index] is for. *)
     }
   [@@deriving sexp_of, equal]
 
@@ -40,9 +51,22 @@ module Cable : sig
       and are ignored, so a device module's code matches every revision of its part. *)
   val same_part : int -> int -> bool
 
+  (** The cable and its chain on one line, which is how [quartzite cables] prints it and
+      how a JTAG error reports what was found. *)
+  val to_string_hum : t -> string
+
+  (** Finds the one device on the chain whose IDCODE is [jtag_idcode], so a caller with a
+      board in hand does not have to count positions. Pass [Device_intf.S.jtag_idcode].
+
+      An error if no device matches, listing what was on the chain, and an error if more
+      than one does, listing each as the [-cable] and [-device-index] pair that would pick
+      it. Two boards with the same part plugged in at once is the second case, and nothing
+      here can tell them apart: the user has to say which. *)
+  val select : t list -> jtag_idcode:int -> (t * Device.t) Or_error.t
+
   (** Parses jtagconfig output, exposed so it can be tested: the interesting cases (a
-      broken chain, more than one cable) are hard to arrange on demand and you shouldn't
-      need a board plugged in to check the parsing. *)
+      broken chain, more than one cable, two devices on one chain) are hard to arrange on
+      demand and you shouldn't need a board plugged in to check the parsing. *)
   val parse : string -> t list
 end
 
@@ -308,12 +332,14 @@ val slowest_fmax_mhz : Report.t -> float option
     without a compile. *)
 val check_build_directory : t -> dir:string -> unit Or_error.t
 
-(** Programs [sof] over JTAG. [cable] defaults to the first one jtagconfig reports.
+(** Programs [sof] over JTAG.
 
-    [device_index] is a position on the JTAG chain, the number [cables] reports against
-    each device. It defaults to 1, the first device on the chain. A board with another
-    device ahead of the FPGA, or a chain with two boards on it, needs the right position
-    passed.
+    Which device gets configured is settled in one of three ways. Given [jtag_idcode],
+    [Device_intf.S.jtag_idcode] for the board being programmed, the chain is enumerated and
+    the one device carrying that IDCODE is used, whichever cable it is on and wherever it
+    sits on that cable's chain. [cable] and [device_index] override that, each on its own:
+    [cable] is a number or a name as [cables] reports it, and [device_index] a position on
+    the chain. With neither an IDCODE nor an override, this programs device 1 on cable 1.
 
     A failure carries what [cables] says about the chain, since that is usually where the
     reason is.
@@ -326,6 +352,7 @@ val program
   -> sof:string
   -> ?cable:string
   -> ?device_index:int
+  -> ?jtag_idcode:int
   -> unit
   -> unit Or_error.t
 
@@ -383,14 +410,15 @@ val to_configuration_image
     has a limited number of program/erase cycles, so this must be explicitly requested,
     as opposed to happening automatically with [program].
 
-    [cable] defaults to the first one jtagconfig reports and [device_index] to 1, the
-    first device on the JTAG chain. [on_output] works as it does for [compile]. *)
+    [jtag_idcode], [cable] and [device_index] select the device as they do for [program].
+    [on_output] works as it does for [compile]. *)
 val program_flash
   :  ?on_output:(string -> unit)
   -> t
   -> image:string
   -> ?cable:string
   -> ?device_index:int
+  -> ?jtag_idcode:int
   -> unit
   -> unit Or_error.t
 

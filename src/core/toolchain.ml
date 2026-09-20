@@ -17,49 +17,102 @@ module Cable = struct
     let sexp_of_t t = Sexp.Atom (sprintf "0x%08X" t)
   end
 
+  module Device = struct
+    type t =
+      { index : int
+      ; idcode : Idcode.t
+      ; name : string
+      }
+    [@@deriving sexp_of, equal]
+  end
+
   type t =
     { index : int
     ; name : string
-    ; idcode : Idcode.t option
-    ; device : string option
+    ; devices : Device.t list
     }
   [@@deriving sexp_of, equal]
 
   (* The top four bits of an IDCODE are the silicon revision. *)
   let same_part a b = a land 0x0FFF_FFFF = b land 0x0FFF_FFFF
 
+  (* An indented line under a cable is a device when it starts with an eight-digit hex
+     IDCODE. Anything else there is a diagnostic, e.g. the broken-chain message. *)
+  let device_of_line ~index line =
+    match String.split line ~on:' ' |> List.filter ~f:(Fn.non String.is_empty) with
+    | idcode :: (_ :: _ as rest) when String.length idcode = 8 ->
+      Option.map
+        (Int.of_string_opt ("0x" ^ idcode))
+        ~f:(fun idcode -> { Device.index; idcode; name = String.concat rest ~sep:" " })
+    | _ -> None
+  ;;
+
   let parse output =
     (* 1) USB-Blaster [USB-0]
-         031050DD   10M50DA(.|ES)/10M50DC *)
+         031050DD   10M50DA(.|ES)/10M50DC
+         020B40DD   EP2C35 *)
     List.fold (strip_lines output) ~init:[] ~f:(fun cables line ->
       match String.lsplit2 line ~on:')' with
       | Some (index, name) when Option.is_some (Int.of_string_opt (String.strip index)) ->
         { index = Int.of_string (String.strip index)
         ; name = String.strip name
-        ; idcode = None
-        ; device = None
+        ; devices = []
         }
         :: cables
       | _ ->
         (match cables with
          | [] -> cables
          | cable :: rest ->
-           if String.is_empty line || Option.is_some cable.device
-           then cables
-           else (
-             match
-               String.split line ~on:' ' |> List.filter ~f:(Fn.non String.is_empty)
-             with
-             (* An idcode followed by a device name. Anything else on an indented line
-                is a diagnostic, e.g. the broken-chain message. *)
-             | [ idcode; device ] ->
-               { cable with
-                 idcode = Int.of_string_opt ("0x" ^ idcode)
-               ; device = Some device
-               }
-               :: rest
-             | _ -> cables)))
+           (* Devices come in chain order and quartus_pgm numbers them from 1, which is
+              what [Device.index] is. *)
+           (match device_of_line ~index:(List.length cable.devices + 1) line with
+            | None -> cables
+            | Some device -> { cable with devices = cable.devices @ [ device ] } :: rest)))
     |> List.rev
+  ;;
+
+  let to_string_hum t =
+    match t.devices with
+    | [] -> sprintf "%d) %s: the chain did not read" t.index t.name
+    | devices ->
+      sprintf
+        "%d) %s: %s"
+        t.index
+        t.name
+        (List.map devices ~f:(fun (device : Device.t) ->
+           sprintf "%d. %s (0x%08X)" device.index device.name device.idcode)
+         |> String.concat ~sep:", ")
+  ;;
+
+  let select cables ~jtag_idcode =
+    let matches =
+      List.concat_map cables ~f:(fun cable ->
+        List.filter_map cable.devices ~f:(fun (device : Device.t) ->
+          if same_part jtag_idcode device.idcode then Some (cable, device) else None))
+    in
+    let chain = List.map cables ~f:to_string_hum in
+    let hint = "pass -cable and -device-index to say which one" in
+    match matches with
+    | [ found ] -> Ok found
+    | [] ->
+      Or_error.error_s
+        [%message
+          "No device on the JTAG chain has the board's IDCODE"
+            ~expected:(Idcode.sexp_of_t jtag_idcode : Sexp.t)
+            ~(chain : string list)
+            ~hint:
+              "check the board is powered and its USB-Blaster is plugged in, or pass \
+               -cable and -device-index"]
+    | _ :: _ :: _ ->
+      Or_error.error_s
+        [%message
+          "More than one device on the JTAG chain has the board's IDCODE"
+            ~expected:(Idcode.sexp_of_t jtag_idcode : Sexp.t)
+            ~candidates:
+              (List.map matches ~f:(fun (cable, (device : Device.t)) ->
+                 sprintf "-cable %s -device-index %d" cable.name device.index)
+               : string list)
+            ~(hint : string)]
   ;;
 end
 
@@ -700,11 +753,28 @@ let cables t =
   go 2
 ;;
 
-let program t ~sof ?cable ?(device_index = 1) () =
+(* [cable] and [device_index] are positions or a name the caller chose, and override what
+   the chain says. With neither given and a [jtag_idcode] to look for, the chain is
+   enumerated and the one device carrying that IDCODE is used. With no IDCODE either,
+   the first device on the first cable is all there is to go on. *)
+let jtag_target t ~cable ~device_index ~jtag_idcode =
+  match cable, device_index, jtag_idcode with
+  | Some cable, Some device_index, _ -> Ok (cable, device_index)
+  | _, _, None ->
+    Ok (Option.value cable ~default:"1", Option.value device_index ~default:1)
+  | _, _, Some jtag_idcode ->
+    let open Or_error.Let_syntax in
+    let%bind cables = cables t in
+    let%map found, (device : Cable.Device.t) = Cable.select cables ~jtag_idcode in
+    ( Option.value cable ~default:found.name
+    , Option.value device_index ~default:device.index )
+;;
+
+let program t ~sof ?cable ?device_index ?jtag_idcode () =
   let open Or_error.Let_syntax in
   let dir = Filename.dirname sof in
   let%bind () = check_build_directory t ~dir in
-  let cable = Option.value cable ~default:"1" in
+  let%bind cable, device_index = jtag_target t ~cable ~device_index ~jtag_idcode in
   let output, status =
     run
       t
@@ -817,11 +887,11 @@ let flash_operations image =
           ~expected:"a .pof (MAX 10) or a .jic (an EPCS/EPCQ configuration device)"]
 ;;
 
-let program_flash ?(on_output = echo) t ~image ?cable ?(device_index = 1) () =
+let program_flash ?(on_output = echo) t ~image ?cable ?device_index ?jtag_idcode () =
   let open Or_error.Let_syntax in
   let dir = Filename.dirname image in
   let%bind () = check_build_directory t ~dir in
-  let cable = Option.value cable ~default:"1" in
+  let%bind cable, device_index = jtag_target t ~cable ~device_index ~jtag_idcode in
   match flash_operations image with
   | Error _ as error -> error
   | Ok operations ->

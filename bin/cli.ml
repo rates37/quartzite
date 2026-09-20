@@ -374,7 +374,9 @@ let cable_flag =
     flag
       "-cable"
       (optional string)
-      ~doc:"CABLE the cable, by number or name as [quartzite cables] lists it (default 1)")
+      ~doc:
+        "CABLE the cable, by number or name as [quartzite cables] lists it (default: the \
+         one the board is on)")
 ;;
 
 let device_index_flag =
@@ -382,19 +384,20 @@ let device_index_flag =
     flag
       "-device-index"
       (optional int)
-      ~doc:"N the FPGA's position on the JTAG chain (default 1)")
+      ~doc:
+        "N the FPGA's position on the JTAG chain (default: where the board's IDCODE was \
+         found)")
 ;;
 
-let program =
-  Command.basic
-    ~summary:"configure the FPGA over JTAG, until the board loses power"
-    (let%map_open.Command sof = sof_flag
-     and cable = cable_flag
-     and device_index = device_index_flag
-     and quartus_root = quartus_root_flag in
-     fun () ->
-       let toolchain = find_toolchain quartus_root in
-       Build_flow.program toolchain ~sof ?cable ?device_index ())
+(* Both [program] and [flash] take the board so the device can be found by its IDCODE
+   rather than by a position, and both infer it from the project's .qsf when it is not
+   given. *)
+let programmed_board_flag =
+  Command.Param.(
+    flag
+      "-board"
+      (optional string)
+      ~doc:"BOARD the board (default: the one whose device the project's .qsf names)")
 ;;
 
 let words line =
@@ -436,6 +439,37 @@ let board_of_bitstream boards ~sof =
              hint])
 ;;
 
+let program boards =
+  Command.basic
+    ~summary:"configure the FPGA over JTAG, until the board loses power"
+    ~readme:(fun () ->
+      "The board's JTAG IDCODE finds it on the chain, so a second cable or a device \
+       ahead of the FPGA needs no counting. The board comes from -board, or from the \
+       DEVICE line of the .qsf in the directory above the .sof's. -cable and \
+       -device-index override the search, for a chain it cannot work out.")
+    (let%map_open.Command sof = sof_flag
+     and board = programmed_board_flag
+     and cable = cable_flag
+     and device_index = device_index_flag
+     and quartus_root = quartus_root_flag in
+     fun () ->
+       let entry =
+         ok_or_die
+           (match board with
+            | Some board -> Board_entry.find boards board
+            | None -> board_of_bitstream boards ~sof)
+       in
+       let module B = (val entry.board) in
+       let toolchain = find_toolchain quartus_root in
+       Build_flow.program
+         toolchain
+         ~sof
+         ?cable
+         ?device_index
+         ~jtag_idcode:B.Device.jtag_idcode
+         ())
+;;
+
 let flash boards =
   Command.basic
     ~summary:"write a bitstream into configuration flash, so it survives a power cycle"
@@ -445,11 +479,7 @@ let flash boards =
        to the .sof, and programs it. The board comes from -board, or from the DEVICE \
        line of the .qsf in the directory above the .sof's.")
     (let%map_open.Command sof = sof_flag
-     and board =
-       flag
-         "-board"
-         (optional string)
-         ~doc:"BOARD the board (default: the one whose device the project's .qsf names)"
+     and board = programmed_board_flag
      and cable = cable_flag
      and device_index = device_index_flag
      and quartus_root = quartus_root_flag in
@@ -469,6 +499,7 @@ let flash boards =
          ~device:B.device
          ?cable
          ?device_index
+         ~jtag_idcode:B.Device.jtag_idcode
          ())
 ;;
 
@@ -481,12 +512,8 @@ let cables =
        match ok_or_die (Toolchain.cables toolchain) with
        | [] -> print_endline "no cables attached"
        | cables ->
-         List.iter cables ~f:(fun (cable : Toolchain.Cable.t) ->
-           printf
-             "%d) %s: %s\n"
-             cable.index
-             cable.name
-             (Option.value cable.device ~default:"the chain did not read")))
+         List.iter cables ~f:(fun cable ->
+           print_endline (Toolchain.Cable.to_string_hum cable)))
 ;;
 
 let report boards =
@@ -619,7 +646,7 @@ let command boards =
     ; "fit", fit
     ; "sta", sta
     ; "assemble", assemble
-    ; "program", program
+    ; "program", program boards
     ; "flash", flash boards
     ; "cables", cables
     ; "report", report boards

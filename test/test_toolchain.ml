@@ -293,20 +293,102 @@ let%expect_test "[jtagconfig] output parses" =
     \  031050DD   10M50DA(.|ES)/10M50DC\n\
      2) USB-Blaster [USB-1]\n\
     \  020F70DD   10CL120(Y|Z)/EP3C120/..\n";
+  (* A chain with a device ahead of the FPGA, which is what [device_index] exists for.
+     TODO: no such chain has been captured from a real board. This is the DE10-Lite
+     capture with a second device line added, so the shape is right and the exact
+     spacing jtagconfig uses for a second device is not confirmed. *)
+  show
+    "two devices on one chain"
+    "1) USB-Blaster [USB-0]\n\
+    \  020B40DD   EPM240/EPM570\n\
+    \  020F70DD   10CL120(Y|Z)/EP3C120/..\n";
   [%expect
     {|
     nothing attached:
       (no cables)
     a DE10-Lite on USB-0:
-      ((index 1) (name "USB-Blaster [USB-0]") (idcode (0x031050DD))
-     (device ("10M50DA(.|ES)/10M50DC")))
+      ((index 1) (name "USB-Blaster [USB-0]")
+     (devices (((index 1) (idcode 0x031050DD) (name "10M50DA(.|ES)/10M50DC")))))
     chain broken:
-      ((index 1) (name "USB-Blaster [USB-0]") (idcode ()) (device ()))
+      ((index 1) (name "USB-Blaster [USB-0]") (devices ()))
     two cables:
-      ((index 1) (name "USB-Blaster [USB-0]") (idcode (0x031050DD))
-     (device ("10M50DA(.|ES)/10M50DC")))
-      ((index 2) (name "USB-Blaster [USB-1]") (idcode (0x020F70DD))
-     (device ("10CL120(Y|Z)/EP3C120/..")))
+      ((index 1) (name "USB-Blaster [USB-0]")
+     (devices (((index 1) (idcode 0x031050DD) (name "10M50DA(.|ES)/10M50DC")))))
+      ((index 2) (name "USB-Blaster [USB-1]")
+     (devices (((index 1) (idcode 0x020F70DD) (name "10CL120(Y|Z)/EP3C120/..")))))
+    two devices on one chain:
+      ((index 1) (name "USB-Blaster [USB-0]")
+     (devices
+      (((index 1) (idcode 0x020B40DD) (name EPM240/EPM570))
+       ((index 2) (idcode 0x020F70DD) (name "10CL120(Y|Z)/EP3C120/..")))))
+    |}]
+;;
+
+let%expect_test "a device is selected by IDCODE, wherever it is on the chain" =
+  let module Cable = Toolchain.Cable in
+  let de10_lite = 0x031050DD in
+  let select what output ~jtag_idcode =
+    printf "%s:\n" what;
+    match Cable.select (Cable.parse output) ~jtag_idcode with
+    | Ok (cable, device) ->
+      printf "  -cable %s -device-index %d\n" cable.name device.index
+    | Error error -> printf !"  %{sexp: Error.t}\n" error
+  in
+  let two_cables =
+    "1) USB-Blaster [USB-1]\n\
+    \  020F70DD   10CL120(Y|Z)/EP3C120/..\n\
+     2) USB-Blaster [USB-0]\n\
+    \  031050DD   10M50DA(.|ES)/10M50DC\n"
+  in
+  select "a DE10-Lite on the second cable" two_cables ~jtag_idcode:de10_lite;
+  select
+    "behind another device on the chain"
+    "1) USB-Blaster [USB-0]\n\
+    \  020B40DD   EPM240/EPM570\n\
+    \  031050DD   10M50DA(.|ES)/10M50DC\n"
+    ~jtag_idcode:de10_lite;
+  (* The revision bits differ, and a device module's IDCODE still matches. *)
+  select
+    "another silicon revision"
+    "1) USB-Blaster [USB-0]\n  131050DD   10M50DA(.|ES)/10M50DC\n"
+    ~jtag_idcode:de10_lite;
+  select
+    "the board is not on the chain"
+    "1) USB-Blaster [USB-0]\n  020F70DD   10CL120(Y|Z)/EP3C120/..\n"
+    ~jtag_idcode:de10_lite;
+  select "nothing attached" "No JTAG hardware available\n" ~jtag_idcode:de10_lite;
+  select
+    "two of the same board"
+    "1) USB-Blaster [USB-0]\n\
+    \  031050DD   10M50DA(.|ES)/10M50DC\n\
+     2) USB-Blaster [USB-1]\n\
+    \  031050DD   10M50DA(.|ES)/10M50DC\n"
+    ~jtag_idcode:de10_lite;
+  [%expect
+    {|
+    a DE10-Lite on the second cable:
+      -cable USB-Blaster [USB-0] -device-index 1
+    behind another device on the chain:
+      -cable USB-Blaster [USB-0] -device-index 2
+    another silicon revision:
+      -cable USB-Blaster [USB-0] -device-index 1
+    the board is not on the chain:
+      ("No device on the JTAG chain has the board's IDCODE" (expected 0x031050DD)
+     (chain ("1) USB-Blaster [USB-0]: 1. 10CL120(Y|Z)/EP3C120/.. (0x020F70DD)"))
+     (hint
+      "check the board is powered and its USB-Blaster is plugged in, or pass -cable and -device-index"))
+    nothing attached:
+      ("No device on the JTAG chain has the board's IDCODE" (expected 0x031050DD)
+     (chain ())
+     (hint
+      "check the board is powered and its USB-Blaster is plugged in, or pass -cable and -device-index"))
+    two of the same board:
+      ("More than one device on the JTAG chain has the board's IDCODE"
+     (expected 0x031050DD)
+     (candidates
+      ("-cable USB-Blaster [USB-0] -device-index 1"
+       "-cable USB-Blaster [USB-1] -device-index 1"))
+     (hint "pass -cable and -device-index to say which one"))
     |}]
 ;;
 

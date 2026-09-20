@@ -211,7 +211,10 @@ module Make (B : Board_intf.S) = struct
         then (
           let (_ : Report.t) = Build_flow.compile toolchain ~dir ~project ~policy in
           let sof = Build_flow.sof ~dir ~project in
-          if !program then Build_flow.program toolchain ~sof ();
+          (* The board is known here, so its IDCODE finds it on the chain and neither
+             flag has a cable or a chain position to pass. *)
+          let jtag_idcode = B.Device.jtag_idcode in
+          if !program then Build_flow.program toolchain ~sof ~jtag_idcode ();
           if !flash
           then
             Build_flow.flash
@@ -219,6 +222,7 @@ module Make (B : Board_intf.S) = struct
               ~sof
               ~configuration_image:B.Device.configuration_image
               ~device:B.device
+              ~jtag_idcode
               ()))
   ;;
 

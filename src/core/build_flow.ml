@@ -92,16 +92,18 @@ let early_timing_estimate toolchain ~dir ~project ~policy =
   report
 ;;
 
-let program toolchain ~sof ?cable ?device_index () =
-  ok_or_die (Toolchain.program toolchain ~sof ?cable ?device_index ());
+let program toolchain ~sof ?cable ?device_index ?jtag_idcode () =
+  ok_or_die (Toolchain.program toolchain ~sof ?cable ?device_index ?jtag_idcode ());
   printf "programmed %s\n%!" sof
 ;;
 
-let flash toolchain ~sof ~configuration_image ~device ?cable ?device_index () =
+let flash toolchain ~sof ~configuration_image ~device ?cable ?device_index ?jtag_idcode ()
+  =
   let image =
     ok_or_die
       (Toolchain.to_configuration_image toolchain ~sof ~configuration_image ~device)
   in
-  ok_or_die (Toolchain.program_flash toolchain ~image ?cable ?device_index ());
+  ok_or_die
+    (Toolchain.program_flash toolchain ~image ?cable ?device_index ?jtag_idcode ());
   printf "flashed %s\n%!" image
 ;;
