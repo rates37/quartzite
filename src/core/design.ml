@@ -44,6 +44,10 @@ module Make (B : Board_intf.S) = struct
       assignments that put the file in the project, from one declaration. *)
   module External_rtl = External_rtl
 
+  (** Optimisation mode, fitter effort and physical synthesis, as a contribution. What to
+      change on a design that misses timing, before sweeping seeds. *)
+  module Compile_settings = Compile_settings
+
   (** Memories that reach the block RAM of the device this board carries, and the capacity
       check for that part. *)
   module Memory = Memory.Make (Device)
