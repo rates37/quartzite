@@ -81,6 +81,10 @@ module Make (B : Board_intf.S) = struct
     let compile = ref false in
     let program = ref false in
     let flash = ref false in
+    let fit = ref false in
+    let sta = ref false in
+    let assemble = ref false in
+    let estimate = ref false in
     let quartus_root = ref None in
     let usage =
       Printf.sprintf
@@ -100,6 +104,20 @@ module Make (B : Board_intf.S) = struct
         , Stdlib.Arg.Set flash
         , "  Compile, then write the design into configuration flash so it survives a \
            power cycle" )
+      ; ( "-fit"
+        , Stdlib.Arg.Set fit
+        , "  Run the fitter alone on the emitted project, which needs a netlist from an \
+           earlier -compile" )
+      ; ( "-sta"
+        , Stdlib.Arg.Set sta
+        , "  Re-run timing analysis against the fit already there, in seconds. The fast \
+           way to try a constraint" )
+      ; ( "-assemble"
+        , Stdlib.Arg.Set assemble
+        , "  Write the bitstream from the fit already there" )
+      ; ( "-estimate"
+        , Stdlib.Arg.Set estimate
+        , "  Estimate Fmax off an early placement, with no full fit and no bitstream" )
       ; ( "-o"
         , Stdlib.Arg.String (fun file -> output_file := Some file)
         , "FILE  Write Verilog to FILE instead of stdout" )
@@ -116,13 +134,16 @@ module Make (B : Board_intf.S) = struct
       (fun argument -> raise_s [%message "Unexpected argument" ~_:(argument : string)])
       usage;
     let compile = !compile || !program || !flash in
+    (* Every one of these needs the project emitted first, and a Quartus install to run
+       it with. Emitting alone is what happens when none was asked for. *)
+    let runs_quartus = compile || !estimate || !fit || !sta || !assemble in
     let dir = Option.value !emit_project ~default:"build" in
     (* Lazy because we only need to find Quartus if we're going to run it, or if no
        version was given for the .qpf. Writing out RTL and project files should work
        even on a machine with no Quartus installed. *)
     let toolchain = lazy (Toolchain.find ?hint:!quartus_root ()) in
     let toolchain_exn () = Build_flow.ok_or_die (force toolchain) in
-    match !emit_project, compile with
+    match !emit_project, runs_quartus with
     | None, false ->
       let (_ : Build_inputs.t) =
         Rtl_generator.generate
@@ -156,26 +177,48 @@ module Make (B : Board_intf.S) = struct
       Stdio.printf "emitted %s into %s:\n" !project dir;
       List.iter (emitted_files ~project:!project build_inputs) ~f:(Stdio.printf "  %s\n");
       Stdio.Out_channel.flush Stdio.stdout;
-      if compile
+      if runs_quartus
       then (
         let toolchain = toolchain_exn () in
-        let (_ : Report.t) =
-          Build_flow.compile
-            toolchain
-            ~dir
-            ~project:!project
-            ~allowed:allowed_message_codes
-        in
-        let sof = Build_flow.sof ~dir ~project:!project in
-        if !program then Build_flow.program toolchain ~sof ();
-        if !flash
-        then
-          Build_flow.flash
-            toolchain
-            ~sof
-            ~configuration_image:B.Device.configuration_image
-            ~device:B.device
-            ())
+        let allowed = allowed_message_codes in
+        let project = !project in
+        (* Run in the order the stages run in, so asking for several at once does the
+           same thing as asking for them one after another. *)
+        if !estimate
+        then (
+          let (_ : Report.t) =
+            Build_flow.early_timing_estimate toolchain ~dir ~project ~allowed
+          in
+          ());
+        if !fit
+        then (
+          let (_ : Quartus_message.t list) =
+            Build_flow.fit toolchain ~dir ~project ~allowed
+          in
+          ());
+        if !sta
+        then (
+          let (_ : Report.t) = Build_flow.sta toolchain ~dir ~project ~allowed in
+          ());
+        if !assemble
+        then (
+          let (_ : Quartus_message.t list) =
+            Build_flow.assemble toolchain ~dir ~project ~allowed
+          in
+          ());
+        if compile
+        then (
+          let (_ : Report.t) = Build_flow.compile toolchain ~dir ~project ~allowed in
+          let sof = Build_flow.sof ~dir ~project in
+          if !program then Build_flow.program toolchain ~sof ();
+          if !flash
+          then
+            Build_flow.flash
+              toolchain
+              ~sof
+              ~configuration_image:B.Device.configuration_image
+              ~device:B.device
+              ()))
   ;;
 
   let main_simple ?quartus_version ?allowed_message_codes create =

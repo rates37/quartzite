@@ -130,6 +130,78 @@ let compile =
        ())
 ;;
 
+let fit =
+  Command.basic
+    ~summary:"run the fitter alone: place and route what analysis and synthesis left"
+    ~readme:(fun () ->
+      "Needs a netlist, so [check] or [compile] must have run since the RTL last \
+       changed. Follow it with [sta] for timing and [assemble] for the bitstream.")
+    (let%map_open.Command dir = dir_flag
+     and project = project_flag
+     and allowed = allow_flag
+     and quartus_root = quartus_root_flag in
+     fun () ->
+       let toolchain = find_toolchain quartus_root in
+       let (_ : Quartus_message.t list) =
+         Build_flow.fit toolchain ~dir ~project ~allowed
+       in
+       ())
+;;
+
+let sta =
+  Command.basic
+    ~summary:"re-run timing analysis against a fit that already exists, in seconds"
+    ~readme:(fun () ->
+      "The .sdc is the only input that can change without the fitter having to run \
+       again, so a constraint can be edited and re-analysed in seconds. Quartus does not \
+       check this: after an RTL change, the numbers are for the netlist that was placed, \
+       and nothing says so. Re-run [compile] instead.")
+    (let%map_open.Command dir = dir_flag
+     and project = project_flag
+     and allowed = allow_flag
+     and quartus_root = quartus_root_flag in
+     fun () ->
+       let toolchain = find_toolchain quartus_root in
+       let (_ : Report.t) = Build_flow.sta toolchain ~dir ~project ~allowed in
+       ())
+;;
+
+let assemble =
+  Command.basic
+    ~summary:"run the assembler alone: write the .sof from the fit already there"
+    (let%map_open.Command dir = dir_flag
+     and project = project_flag
+     and allowed = allow_flag
+     and quartus_root = quartus_root_flag in
+     fun () ->
+       let toolchain = find_toolchain quartus_root in
+       let (_ : Quartus_message.t list) =
+         Build_flow.assemble toolchain ~dir ~project ~allowed
+       in
+       ())
+;;
+
+let estimate =
+  Command.basic
+    ~summary:"estimate Fmax without running the fitter"
+    ~readme:(fun () ->
+      "quartus_map, then quartus_fit --early_place, then quartus_sta. The feedback loop \
+       for an RTL change. What it skips is the fitter, so the saving grows with the \
+       design. The numbers come off a placement made to be quick and no bitstream comes \
+       out of it, so a design close to its target still has to be compiled. Quartus 18.1 \
+       has no early_timing_estimate flow, which is why these run separately.")
+    (let%map_open.Command dir = dir_flag
+     and project = project_flag
+     and allowed = allow_flag
+     and quartus_root = quartus_root_flag in
+     fun () ->
+       let toolchain = find_toolchain quartus_root in
+       let (_ : Report.t) =
+         Build_flow.early_timing_estimate toolchain ~dir ~project ~allowed
+       in
+       ())
+;;
+
 let sof_flag =
   Command.Param.(flag "-sof" (required string) ~doc:"FILE the bitstream, a .sof")
 ;;
@@ -366,6 +438,10 @@ let command boards =
     [ "init", init boards
     ; "check", check
     ; "compile", compile
+    ; "estimate", estimate
+    ; "fit", fit
+    ; "sta", sta
+    ; "assemble", assemble
     ; "program", program
     ; "flash", flash boards
     ; "cables", cables

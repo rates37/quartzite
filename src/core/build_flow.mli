@@ -51,6 +51,47 @@ val synthesize
   -> allowed:int list option
   -> Quartus_message.t list
 
+(** Runs the fitter alone and reports as [synthesize] does. Needs a netlist, so the RTL
+    must not have changed since [synthesize] or [compile] last ran. See {!Toolchain.fit}
+    for which stage invalidates which. *)
+val fit
+  :  Toolchain.t
+  -> dir:string
+  -> project:string
+  -> allowed:int list option
+  -> Quartus_message.t list
+
+(** Runs the timing analyser alone against the fit already in [dir], prints the report,
+    and puts it through [assert_allowed].
+
+    The fast path for a .sdc change: re-emit the project and run this, in seconds. Against
+    a fit made from different RTL the report describes the netlist that was placed, and
+    nothing says so. *)
+val sta
+  :  Toolchain.t
+  -> dir:string
+  -> project:string
+  -> allowed:int list option
+  -> Report.t
+
+(** Runs the assembler alone, writing the .sof from the fit already in [dir], and reports
+    as [synthesize] does. *)
+val assemble
+  :  Toolchain.t
+  -> dir:string
+  -> project:string
+  -> allowed:int list option
+  -> Quartus_message.t list
+
+(** Runs the early timing estimate flow, prints the report, and puts it through
+    [assert_allowed]. An estimated Fmax with no fit and no bitstream. *)
+val early_timing_estimate
+  :  Toolchain.t
+  -> dir:string
+  -> project:string
+  -> allowed:int list option
+  -> Report.t
+
 (** Configures the FPGA with [sof] over JTAG and prints the file programmed. *)
 val program
   :  Toolchain.t

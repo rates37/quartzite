@@ -99,12 +99,27 @@ type pin_assignment =
     one project's .qmsg files there. *)
 val of_output_dir : ?db_dir:string -> ?project:string -> string -> t Or_error.t
 
-(** For testing a parser change against a report you already have. *)
+(** [of_output_dir] for a directory the fitter may not have written to. The .sta.rpt is
+    required and everything else, the .fit.rpt included, is read only when it is there.
+
+    This is what [Toolchain.sta] reads back. quartus_sta run on its own rewrites the
+    .sta.rpt and touches no other report, and an early timing estimate writes no fitter
+    report at all.
+
+    With no .fit.rpt the resource figures are all absent, so [assert_fits_within],
+    [assert_fits_within_fraction] and [assert_capacity_matches] have nothing to compare
+    and raise. Use [of_output_dir] where a compile has run and the resource numbers are
+    the point. *)
+val timing_of_output_dir : ?db_dir:string -> ?project:string -> string -> t Or_error.t
+
+(** For testing a parser change against a report you already have. [fitter] left out gives
+    the same empty resource figures [timing_of_output_dir] gives for a directory with no
+    .fit.rpt in it. *)
 val of_strings
   :  ?map:string
   -> ?pin:string
+  -> ?fitter:string
   -> timing:string
-  -> fitter:string
   -> unit
   -> t Or_error.t
 

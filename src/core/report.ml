@@ -484,10 +484,26 @@ let parse_critical_warnings text =
     { Quartus_message.severity = Critical_warning; code; symbol = ""; tool = ""; text })
 ;;
 
-let of_strings ?map ?pin ~timing:timing_text ~fitter () =
+let no_resources =
+  { logic_elements = no_usage
+  ; registers = no_usage
+  ; memory_bits = no_usage
+  ; multipliers = no_usage
+  ; pins = no_usage
+  ; plls = no_usage
+  }
+;;
+
+let of_strings ?map ?pin ?fitter ~timing:timing_text () =
   let open Or_error.Let_syntax in
   let timing_tables = Table.parse timing_text in
-  let%map resources = parse_resources (Table.parse fitter) in
+  (* No fitter report means nothing placed the design this time round, so every resource
+     is absent rather than zero. The resource assertions raise on that. *)
+  let%map resources =
+    match fitter with
+    | None -> Ok no_resources
+    | Some fitter -> parse_resources (Table.parse fitter)
+  in
   let timing, slacks_by_corner = parse_timing timing_tables in
   { resources
   ; timing
@@ -498,7 +514,8 @@ let of_strings ?map ?pin ~timing:timing_text ~fitter () =
   ; pin_assignments = Option.value_map pin ~default:[] ~f:pin_assignments_of_string
   ; unconstrained_paths = parse_unconstrained timing_tables
   ; scraped_critical_warnings =
-      parse_critical_warnings timing_text @ parse_critical_warnings fitter
+      parse_critical_warnings timing_text
+      @ Option.value_map fitter ~default:[] ~f:parse_critical_warnings
       |> List.dedup_and_sort ~compare:Quartus_message.compare
   ; slacks_by_corner
   ; (* Messages come from the .qmsg files, which [of_strings] has not been given. *)
@@ -547,11 +564,11 @@ let find_report ?project dir ~suffix =
                 ~hint:"pass [~project] to say which one to read"]))
 ;;
 
-let of_output_dir ?db_dir ?project dir =
+(* [fitter] is the .fit.rpt when the caller requires one, and [None] when a missing one is
+   allowed to leave the resource figures empty. *)
+let read_output_dir ?db_dir ?project dir ~timing ~fitter =
   let open Or_error.Let_syntax in
   let find_report = find_report ?project in
-  let%bind timing = find_report dir ~suffix:".sta.rpt" in
-  let%bind fitter = find_report dir ~suffix:".fit.rpt" in
   (* The synthesis report and the pin-out file are not required. A directory holding only
      what the timing analyser and the fitter wrote still parses. *)
   let optional suffix =
@@ -561,16 +578,30 @@ let of_output_dir ?db_dir ?project dir =
     of_strings
       ?map:(optional ".map.rpt")
       ?pin:(optional ".pin")
+      ?fitter:(Option.map fitter ~f:In_channel.read_all)
       ~timing:(In_channel.read_all timing)
-      ~fitter:(In_channel.read_all fitter)
       ()
   in
-  let t = { t with sources = [ timing; fitter ] } in
+  let t = { t with sources = timing :: Option.to_list fitter } in
   match db_dir with
   | None -> return t
   | Some db_dir ->
     let%map messages = Quartus_message.of_db_dir ?project db_dir in
     { t with messages }
+;;
+
+let of_output_dir ?db_dir ?project dir =
+  let open Or_error.Let_syntax in
+  let%bind timing = find_report ?project dir ~suffix:".sta.rpt" in
+  let%bind fitter = find_report ?project dir ~suffix:".fit.rpt" in
+  read_output_dir ?db_dir ?project dir ~timing ~fitter:(Some fitter)
+;;
+
+let timing_of_output_dir ?db_dir ?project dir =
+  let open Or_error.Let_syntax in
+  let%bind timing = find_report ?project dir ~suffix:".sta.rpt" in
+  let fitter = find_report ?project dir ~suffix:".fit.rpt" |> Or_error.ok in
+  read_output_dir ?db_dir ?project dir ~timing ~fitter
 ;;
 
 (* An analysis that produced nothing passes every check made of its results, which is the

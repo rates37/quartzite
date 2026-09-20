@@ -240,6 +240,34 @@ let%expect_test "a run is not judged on an earlier run's messages" =
     |}]
 ;;
 
+let%expect_test "[sta] with no fit to analyse fails, naming the tool" =
+  (* The stage functions cannot be checked against a real project without a compile, which
+     is minutes. What can be checked cheaply is that a stage given nothing to work on
+     reports the tool that refused, rather than returning a report read from whatever was
+     already in the directory. [fit] and [assemble] go through the same [run_stage]. *)
+  match force installed with
+  | Error _ -> ()
+  | Ok toolchain ->
+    (* Under the current directory, not /tmp: a Windows Quartus cannot see the Linux side
+       of WSL, and a stage that failed to find the directory would prove nothing. *)
+    let dir = Core_unix.mkdtemp "quartzite_stage" in
+    (match Toolchain.sta ~on_output:ignore toolchain ~dir ~project:"nothing_here" with
+     | Ok _ -> print_s [%message "Analysed timing with no project"]
+     | Error error ->
+       if not (String.is_substring (Error.to_string_hum error) ~substring:"quartus_sta")
+       then print_s [%message "Error does not name the tool" ~_:(error : Error.t)]);
+    (* A stage that got as far as starting leaves a db/ and a log behind. *)
+    let rec remove path =
+      if Stdlib.Sys.is_directory path
+      then (
+        Array.iter (Stdlib.Sys.readdir path) ~f:(fun entry -> remove (path ^/ entry));
+        Core_unix.rmdir path)
+      else Stdlib.Sys.remove path
+    in
+    remove dir;
+    [%expect {| |}]
+;;
+
 let%expect_test "[jtagconfig] output parses" =
   let module Cable = Toolchain.Cable in
   let show what output =

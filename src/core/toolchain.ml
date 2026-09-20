@@ -364,14 +364,18 @@ let check ?(structured = []) ~what ~tool ~output ~status () =
           ~(diagnostics : string list)]
 ;;
 
+let output_files dir = dir ^/ "output_files"
+let db dir = dir ^/ "db"
+
 let compile ?(on_output = echo) t ~dir ~project =
   let open Or_error.Let_syntax in
   let%bind () = check_build_directory t ~dir in
+  (* The flow runs every stage, so the whole project's messages are this run's. *)
   clear_messages ~dir ~project;
   let output, status =
     run ~on_output t "quartus_sh" [ "--flow"; "compile"; project ] ~dir
   in
-  match
+  let%bind () =
     check
       ~structured:(structured_diagnostics ~dir ~project)
       ~what:"Quartus compilation failed"
@@ -379,12 +383,10 @@ let compile ?(on_output = echo) t ~dir ~project =
       ~output
       ~status
       ()
-  with
-  | Error _ as error -> error
-  | Ok () ->
-    (* The point of returning the report rather than unit: a compile that "worked" still
-       has to be checked for timing, resources and warnings nobody has looked at. *)
-    Report.of_output_dir ~db_dir:(dir ^/ "db") ~project (dir ^/ "output_files")
+  in
+  (* The point of returning the report rather than unit: a compile that "worked" still has
+     to be checked for timing, resources and warnings nobody has looked at. *)
+  Report.of_output_dir ~db_dir:(db dir) ~project (output_files dir)
 ;;
 
 let at_least_critical messages =
@@ -392,28 +394,126 @@ let at_least_critical messages =
     Quartus_message.compare_severity message.severity Critical_warning >= 0)
 ;;
 
-let synthesize ?(on_output = echo) t ~dir ~project =
+let stage_qmsg ~dir ~project ~stage = db dir ^/ sprintf "%s.%s.qmsg" project stage
+
+(* Quartus leaves the .qmsg of every stage in place, including the stages after the one
+   just run. Those describe a netlist this run has replaced, so a stage clears its own
+   file and the files of the stages its output invalidates. *)
+let clear_stage_messages ~dir ~project ~stages =
+  List.iter stages ~f:(fun stage ->
+    let file = stage_qmsg ~dir ~project ~stage in
+    if exists file then Stdlib.Sys.remove file)
+;;
+
+let stage_messages ~dir ~project ~stage =
+  let file = stage_qmsg ~dir ~project ~stage in
+  if exists file
+  then Quartus_message.of_qmsg_file file |> Result.ok |> Option.value ~default:[]
+  else []
+;;
+
+(* One stage executable, reading back the one .qmsg file it wrote. *)
+let run_stage
+      ?(on_output = echo)
+      ?(args = [])
+      t
+      ~tool
+      ~stage
+      ~invalidates
+      ~what
+      ~dir
+      ~project
+  =
   let open Or_error.Let_syntax in
   let%bind () = check_build_directory t ~dir in
-  clear_messages ~dir ~project;
-  let qmsg = dir ^/ "db" ^/ project ^ ".map.qmsg" in
-  let output, status = run ~on_output t "quartus_map" [ project ] ~dir in
-  (* Only this stage's file, since the fitter and the timing analyser do not run here. *)
-  let messages =
-    if exists qmsg
-    then Quartus_message.of_qmsg_file qmsg |> Result.ok |> Option.value ~default:[]
-    else []
-  in
+  clear_stage_messages ~dir ~project ~stages:(stage :: invalidates);
+  let output, status = run ~on_output t tool (args @ [ project ]) ~dir in
+  let messages = stage_messages ~dir ~project ~stage in
   let%map () =
     check
       ~structured:(at_least_critical messages |> List.map ~f:Quartus_message.to_string_hum)
-      ~what:"Analysis and synthesis failed"
-      ~tool:"quartus_map"
+      ~what
+      ~tool
       ~output
       ~status
       ()
   in
   messages
+;;
+
+let synthesize ?on_output t ~dir ~project =
+  run_stage
+    ?on_output
+    t
+    ~tool:"quartus_map"
+    ~stage:"map"
+    ~invalidates:[ "fit"; "sta"; "asm" ]
+    ~what:"Analysis and synthesis failed"
+    ~dir
+    ~project
+;;
+
+let fit ?on_output t ~dir ~project =
+  run_stage
+    ?on_output
+    t
+    ~tool:"quartus_fit"
+    ~stage:"fit"
+    ~invalidates:[ "sta"; "asm" ]
+    ~what:"Fitting failed"
+    ~dir
+    ~project
+;;
+
+let assemble ?on_output t ~dir ~project =
+  run_stage
+    ?on_output
+    t
+    ~tool:"quartus_asm"
+    ~stage:"asm"
+    ~invalidates:[]
+    ~what:"Assembly failed"
+    ~dir
+    ~project
+;;
+
+let sta ?on_output t ~dir ~project =
+  let open Or_error.Let_syntax in
+  let%bind (_ : Quartus_message.t list) =
+    run_stage
+      ?on_output
+      t
+      ~tool:"quartus_sta"
+      ~stage:"sta"
+      ~invalidates:[]
+      ~what:"Timing analysis failed"
+      ~dir
+      ~project
+  in
+  (* The fitter's report, and its messages, are left as they were: this stage re-analyses
+     the placement that is already there. *)
+  Report.timing_of_output_dir ~db_dir:(db dir) ~project (output_files dir)
+;;
+
+let early_timing_estimate ?on_output t ~dir ~project =
+  let open Or_error.Let_syntax in
+  (* Quartus 18.1 has no early_timing_estimate flow: "Error (293006): Flow or module
+     early_timing_estimate does not exist". The three tools it used to drive are still
+     there, and [quartus_fit --early_place] is the placement it ran. *)
+  let%bind (_ : Quartus_message.t list) = synthesize ?on_output t ~dir ~project in
+  let%bind (_ : Quartus_message.t list) =
+    run_stage
+      ?on_output
+      t
+      ~tool:"quartus_fit"
+      ~args:[ "--early_place" ]
+      ~stage:"fit"
+      ~invalidates:[ "sta"; "asm" ]
+      ~what:"Early placement failed"
+      ~dir
+      ~project
+  in
+  sta ?on_output t ~dir ~project
 ;;
 
 let seed_line_names = [ "SEED"; "NUM_PARALLEL_PROCESSORS" ]

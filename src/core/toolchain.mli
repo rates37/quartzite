@@ -102,8 +102,10 @@ val bin : t -> string -> string
     project on an earlier run. Files belonging to another project, and everything else in
     db/, are left alone. Does nothing if there is no db/ directory.
 
-    [compile] and [synthesize] call this before running anything, so every message read
-    afterwards comes from the run being judged. Quartus writes one file per stage and
+    [compile] and [early_timing_estimate] call this before running anything, so every
+    message read afterwards comes from the run being judged. A single stage clears less
+    than this: its own file and those of the stages it invalidates, leaving the messages
+    of the stages still valid. Quartus writes one file per stage and
     leaves the files of stages that do not run, so a mapper error today could otherwise be
     reported alongside a fitter error from last week, and a compile that now succeeds can
     be reported as failed on a message nothing in this run produced.
@@ -137,20 +139,125 @@ val compile
   -> project:string
   -> Report.t Or_error.t
 
+(** {2 One stage at a time}
+
+    A compile is four executables run in order, and each writes what the next one reads:
+
+    {v
+      quartus_map   analysis and synthesis   the netlist
+      quartus_fit   placement and routing    the placed netlist
+      quartus_sta   timing analysis          <project>.sta.rpt
+      quartus_asm   the assembler            <project>.sof
+    v}
+
+    [compile] runs all four. The four functions below run one each, against whatever the
+    previous run of the project left in [dir]. Quartus checks none of this: quartus_sta
+    against a fit that no longer matches the RTL reports timing for the old netlist and
+    says nothing about it. So the rule is the caller's to keep:
+
+    - changing the RTL, or anything in the .qsf the mapper reads, invalidates all four.
+      Run [compile], or [synthesize] then [fit] then [sta] then [assemble].
+    - changing a fitter setting or a pin assignment invalidates the fit, and so also the
+      timing analysis and the bitstream.
+    - {b changing only the .sdc invalidates the timing analysis alone.} [sta] re-analyses
+      an existing fit in seconds, which is what makes writing constraints tolerable. The
+      .sdc is the only input that can change without the fitter having to run again.
+    - the bitstream comes from the fit, so [assemble] is what turns a manual [fit] into a
+      .sof.
+
+    Each clears its own [db/<project>.<stage>.qmsg] and those of the stages it
+    invalidates, then reads its own back, so the messages returned are the ones that stage
+    produced on this run. [on_output] works as it does for [compile]. *)
+
 (** Runs Analysis & Synthesis alone (quartus_map) on [project] in [dir]: no fitter, no
     timing analysis, no assembler. It catches most errors in the RTL and the .qsf in a
     fraction of the time a full compile takes, and produces no bitstream.
 
     Returns the messages from [db/<project>.map.qmsg], every severity included, so a
     caller can print the warnings or check them against an allowlist. A failure carries
-    the errors and critical warnings, as [compile]'s does. [on_output] works as it does
-    for [compile]. Earlier runs' messages are cleared first, through [clear_messages]. *)
+    the errors and critical warnings, as [compile]'s does. *)
 val synthesize
   :  ?on_output:(string -> unit)
   -> t
   -> dir:string
   -> project:string
   -> Quartus_message.t list Or_error.t
+
+(** Runs the fitter alone (quartus_fit), placing and routing the netlist [synthesize]
+    left. The expensive stage: minutes on a design where the other three are seconds.
+
+    Returns the messages from [db/<project>.fit.qmsg]. Resource usage goes to
+    [output_files/<project>.fit.rpt], which [Report.of_output_dir] reads.
+
+    Requires a netlist, so [synthesize] or [compile] has to have run since the RTL last
+    changed. quartus_fit on no netlist at all fails; on a stale one it succeeds and places
+    the wrong design. *)
+val fit
+  :  ?on_output:(string -> unit)
+  -> t
+  -> dir:string
+  -> project:string
+  -> Quartus_message.t list Or_error.t
+
+(** Runs the timing analyser alone (quartus_sta) against the fit already in [dir], and
+    returns what it wrote.
+
+    This is the one worth reaching for. Edit the .sdc, re-emit the project, run this, and
+    a constraint that was wrong costs seconds instead of a full compile.
+
+    The report comes from [output_files/<project>.sta.rpt] through
+    [Report.timing_of_output_dir], so it carries timing, paths and unconstrained paths.
+    The resource figures come from the .fit.rpt beside it when the fitter has written one,
+    and are absent otherwise.
+
+    Requires a fit. Against a fit made from different RTL the numbers are for the netlist
+    that was placed, not for the one in [dir] now, and nothing reports the mismatch. *)
+val sta
+  :  ?on_output:(string -> unit)
+  -> t
+  -> dir:string
+  -> project:string
+  -> Report.t Or_error.t
+
+(** Runs the assembler alone (quartus_asm), writing [output_files/<project>.sof] from the
+    fit already in [dir]. Returns the messages from [db/<project>.asm.qmsg].
+
+    Requires a fit. The assembler reads the placed netlist and nothing else, so a .sof it
+    writes is the design the fitter placed. *)
+val assemble
+  :  ?on_output:(string -> unit)
+  -> t
+  -> dir:string
+  -> project:string
+  -> Quartus_message.t list Or_error.t
+
+(** Fmax without a full fit: [synthesize], then quartus_fit --early_place, then [sta].
+
+    What it saves is the fitter, so the saving grows with the design. On the DE10-Lite
+    board tour, where synthesis is most of the 30 s a compile takes, it runs in 24 s and
+    is barely worth it.
+
+    Quartus 18.1 has no early_timing_estimate flow. quartus_sh rejects the name with
+    "Error (293006): Flow or module early_timing_estimate does not exist", and lists
+    compile, implement, finalize, recompile, signalprobe, export_database and
+    import_database as the flows it has. The three tools that flow drove are still there,
+    so this runs them.
+
+    The numbers are estimates, from a placement made to be quick rather than good. They
+    are the feedback loop for an RTL change, not a figure to report or to gate a build on.
+    A design close to its target has to be compiled to find out whether it closes. That
+    applies to the resource figures too: --early_place writes a .fit.rpt, and what it
+    counts is the early placement.
+
+    Every stage this runs is a stage a compile runs, so it invalidates the whole compile:
+    there is no bitstream at the end of it, and the fit it leaves behind is not one to
+    assemble. *)
+val early_timing_estimate
+  :  ?on_output:(string -> unit)
+  -> t
+  -> dir:string
+  -> project:string
+  -> Report.t Or_error.t
 
 (** Compiles [project] once per seed and returns every result with the seed that produced
     it, best Fmax first. Placement is randomised from the seed, so a design that misses

@@ -49,6 +49,13 @@ module Make (B : Board_intf.S) : sig
       [B.Device.configuration_image]. Also accepts [-o FILE], [-project NAME],
       [-quartus-version V] and [-quartus-root DIR].
 
+      [-fit], [-sta], [-assemble] and [-estimate] run one stage against whatever an
+      earlier [-compile] left in the directory, each re-emitting the project first.
+      [-sta] is the one to reach for: an edited constraint reaches the timing analyser in
+      seconds, since the .sdc is the only input the fitter does not have to see again.
+      {!Toolchain.sta} says which stage invalidates which, and what a stale fit reports.
+      Several given at once run in stage order.
+
       [-quartus-root] is the escape hatch for an install somewhere [Toolchain.find]
       doesn't look. Given it, nowhere else is searched.
 

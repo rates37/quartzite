@@ -34,18 +34,58 @@ let compile toolchain ~dir ~project ~allowed =
   report
 ;;
 
-let synthesize toolchain ~dir ~project ~allowed =
-  let messages = ok_or_die (Toolchain.synthesize toolchain ~dir ~project) in
+(* A stage that returns messages rather than a report is reported the same way whichever
+   stage it was: print what it complained about, say how much, then apply the allowlist. *)
+let stage toolchain ~what ~run ~allowed =
+  let messages = ok_or_die (run toolchain) in
   let warnings =
     List.filter messages ~f:(fun (message : Quartus_message.t) ->
       Quartus_message.compare_severity message.severity Warning >= 0)
   in
   List.iter warnings ~f:(fun message ->
     print_endline (Quartus_message.to_string_hum message));
-  printf "analysis and synthesis passed, %d warnings\n%!" (List.length warnings);
+  printf "%s, %d warnings\n%!" what (List.length warnings);
   Option.iter allowed ~f:(fun allowed ->
     or_die_on_raise (fun () -> Report.assert_messages_allowed warnings ~allowed));
   messages
+;;
+
+let synthesize toolchain ~dir ~project ~allowed =
+  stage
+    toolchain
+    ~what:"analysis and synthesis passed"
+    ~run:(fun toolchain -> Toolchain.synthesize toolchain ~dir ~project)
+    ~allowed
+;;
+
+let fit toolchain ~dir ~project ~allowed =
+  stage
+    toolchain
+    ~what:"fitted"
+    ~run:(fun toolchain -> Toolchain.fit toolchain ~dir ~project)
+    ~allowed
+;;
+
+let assemble toolchain ~dir ~project ~allowed =
+  stage
+    toolchain
+    ~what:"assembled"
+    ~run:(fun toolchain -> Toolchain.assemble toolchain ~dir ~project)
+    ~allowed
+;;
+
+let sta toolchain ~dir ~project ~allowed =
+  let report = ok_or_die (Toolchain.sta toolchain ~dir ~project) in
+  printf "timing analysed\n%s%!" (Report.to_string_hum report);
+  assert_allowed report ~allowed;
+  report
+;;
+
+let early_timing_estimate toolchain ~dir ~project ~allowed =
+  let report = ok_or_die (Toolchain.early_timing_estimate toolchain ~dir ~project) in
+  printf "estimated\n%s%!" (Report.to_string_hum report);
+  assert_allowed report ~allowed;
+  report
 ;;
 
 let program toolchain ~sof ?cable ?device_index () =

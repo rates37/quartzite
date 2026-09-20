@@ -406,6 +406,40 @@ let%expect_test "[~project] names the report it could not find" =
     |}]
 ;;
 
+let%expect_test "[timing_of_output_dir] reads a timing report with no fit beside it" =
+  (* What a directory looks like after [Toolchain.sta] on a project whose fitter report
+     is not there: the analyser rewrote the .sta.rpt and nothing else. *)
+  (match Report.timing_of_output_dir ~project:"unanalysed" "reference" with
+   | Error error -> print_s [%sexp (error : Error.t)]
+   | Ok report ->
+     print_s [%message "clocks" ~_:(List.length (Report.timing report) : int)];
+     print_s [%sexp (Report.resources report : Report.resources)];
+     (* Nothing placed the design, so every resource assertion has to say so rather than
+        pass on numbers that are not there. *)
+     (match Report.assert_fits_within_fraction report ~fraction:0.9 with
+      | () -> print_endline "did not raise"
+      | exception exn -> print_s [%sexp (exn : exn)]));
+  (* Reading the blinker the same way finds the .fit.rpt beside it and uses it. *)
+  (match Report.timing_of_output_dir ~project:"blinker" "reference" with
+   | Error error -> print_s [%sexp (error : Error.t)]
+   | Ok report ->
+     print_s [%sexp ((Report.resources report).logic_elements : Report.usage)]);
+  [%expect
+    {|
+    (clocks 0)
+    ((logic_elements ((used 0) (available ())))
+     (registers ((used 0) (available ())))
+     (memory_bits ((used 0) (available ())))
+     (multipliers ((used 0) (available ()))) (pins ((used 0) (available ())))
+     (plls ((used 0) (available ()))))
+    ("The fitter report gives no capacity for any resource, so nothing was checked"
+     (read (reference/unanalysed.sta.rpt))
+     (hint
+      "the Fitter Summary writes each figure as \"used / available\"; check that the report is a fitter report and that it parsed"))
+    ((used 113) (available (49760)))
+    |}]
+;;
+
 let with_messages =
   lazy (Report.of_output_dir ~db_dir:"reference" ~project:"blinker" "reference" |> ok_exn)
 ;;
