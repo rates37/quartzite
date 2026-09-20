@@ -1,0 +1,14 @@
+; The design is a library so that the tests can simulate it, with a separate
+; executable for the command line
+
+(library
+ (name popcount)
+ (modules popcount)
+ (libraries base hardcaml quartzite quartzite_de10_lite)
+ (preprocess
+  (pps ppx_hardcaml ppx_jane)))
+
+(executable
+ (name main)
+ (modules main)
+ (libraries popcount))

@@ -1,0 +1,8 @@
+; Inline tests for the example. `dune runtest`
+
+(library
+ (name popcount_test)
+ (inline_tests)
+ (libraries core hardcaml quartzite popcount)
+ (preprocess
+  (pps ppx_jane ppx_expect)))
