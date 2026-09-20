@@ -14,11 +14,26 @@ module Instance_assignment = struct
   ;;
 end
 
+(* Where a file that has to exist in the project directory comes from. A generated one
+   carries its contents, a copied one carries the path to read them from when the emitting
+   program runs. Both end up as a file next to the .qsf. *)
+module File_origin = struct
+  type t =
+    | Generated of string
+    | Copied_from of string
+  [@@deriving sexp_of, equal]
+
+  let describe = function
+    | Generated _ -> "generated contents"
+    | Copied_from path -> "a copy of " ^ path
+  ;;
+end
+
 type t =
   { assignments : (string * string) list
   ; instance_assignments : Instance_assignment.t list
   ; sdc_constraints : Sdc.t list
-  ; files : (string * string) list
+  ; files : (string * File_origin.t) list
   ; top_level_entity : string option
   }
 [@@deriving sexp_of, equal]
@@ -116,18 +131,31 @@ let append_instance_assignments existing added =
         | None -> kept @ [ assignment ]))
 ;;
 
+let conflicting_file ~name ~first ~second =
+  match (first : File_origin.t), (second : File_origin.t) with
+  | Generated _, Generated _ ->
+    raise_s
+      [%message
+        "Two contributors generate different files under the same name"
+          ~file:(name : string)
+          ~hint:"give one of them a different name"]
+  | _ ->
+    raise_s
+      [%message
+        "Two contributors put different files under one name in the project"
+          ~file:(name : string)
+          ~first:(File_origin.describe first : string)
+          ~second:(File_origin.describe second : string)
+          ~hint:"give one of them a different name"]
+;;
+
 let combine left right =
   let files =
-    List.fold right.files ~init:left.files ~f:(fun files (name, contents) ->
+    List.fold right.files ~init:left.files ~f:(fun files (name, origin) ->
       match List.Assoc.find files name ~equal:String.equal with
-      | Some existing when String.equal existing contents -> files
-      | Some _ ->
-        raise_s
-          [%message
-            "Two contributors generate different files under the same name"
-              ~file:(name : string)
-              ~hint:"give one of them a different name"]
-      | None -> files @ [ name, contents ])
+      | Some existing when File_origin.equal existing origin -> files
+      | Some existing -> conflicting_file ~name ~first:existing ~second:origin
+      | None -> files @ [ name, origin ])
   in
   let top_level_entity =
     match left.top_level_entity, right.top_level_entity with
@@ -157,6 +185,41 @@ let verilog_file file = global_assignment ~name:"VERILOG_FILE" ~value:file
 let qip_file file = global_assignment ~name:"QIP_FILE" ~value:file
 let mif_file file = global_assignment ~name:"MIF_FILE" ~value:file
 let seed seed = global_assignment ~name:"SEED" ~value:(Int.to_string seed)
+let search_path directory = global_assignment ~name:"SEARCH_PATH" ~value:directory
+
+(* The assignment name Quartus reads a source file under is fixed by the language it is
+   written in, so the extension picks it. *)
+let assignment_name_for_extension =
+  [ ".v", "VERILOG_FILE"
+  ; ".sv", "SYSTEMVERILOG_FILE"
+  ; ".vhd", "VHDL_FILE"
+  ; ".vhdl", "VHDL_FILE"
+  ; ".qip", "QIP_FILE"
+  ; ".qsys", "QSYS_FILE"
+  ; ".mif", "MIF_FILE"
+  ; ".hex", "HEX_FILE"
+  ; ".sdc", "SDC_FILE"
+  ]
+;;
+
+let source_file file =
+  let extension = String.lowercase (Stdlib.Filename.extension file) in
+  match List.Assoc.find assignment_name_for_extension extension ~equal:String.equal with
+  | Some name -> global_assignment ~name ~value:file
+  | None ->
+    raise_s
+      [%message
+        "No .qsf assignment is known for this file extension"
+          ~(file : string)
+          ~known:(List.map assignment_name_for_extension ~f:fst : string list)
+          ~hint:
+            "name the assignment yourself with [global_assignment], or rename the file"]
+;;
+
+let file_to_copy ?name path =
+  let name = Option.value name ~default:(Stdlib.Filename.basename path) in
+  { empty with files = [ name, File_origin.Copied_from path ] }
+;;
 
 let instance_assignment ~name ~value ~to_ =
   { empty with instance_assignments = [ { Instance_assignment.name; value; to_ } ] }
@@ -165,12 +228,28 @@ let instance_assignment ~name ~value ~to_ =
 let virtual_pin to_ = instance_assignment ~name:"VIRTUAL_PIN" ~value:"ON" ~to_
 let sdc constraints = { empty with sdc_constraints = constraints }
 let top_level_entity entity = { empty with top_level_entity = Some entity }
-let generated_file ~name ~contents = { empty with files = [ name, contents ] }
+
+let generated_file ~name ~contents =
+  { empty with files = [ name, File_origin.Generated contents ] }
+;;
+
 let qsf_line ~name ~value = Printf.sprintf "set_global_assignment -name %s %s" name value
 let assignments t = t.assignments
 let instance_assignments t = t.instance_assignments
 let sdc_constraints t = t.sdc_constraints
-let files_to_write t = t.files
+
+let files_to_write t =
+  List.filter_map t.files ~f:(function
+    | name, File_origin.Generated contents -> Some (name, contents)
+    | _, Copied_from _ -> None)
+;;
+
+let files_to_copy t =
+  List.filter_map t.files ~f:(function
+    | name, File_origin.Copied_from path -> Some (name, path)
+    | _, Generated _ -> None)
+;;
+
 let top_level_entity_override t = t.top_level_entity
 
 (* A stack rather than one accumulator so that a nested [collect] takes its own

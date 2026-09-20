@@ -24,12 +24,34 @@ module Make (B : Board_intf.S) = struct
         create
         (To_file (Stdlib.Filename.concat dir (top_name ^ ".v")))
     in
-    List.iter (Build_inputs.files_to_write build_inputs) ~f:(fun (name, contents) ->
+    let write_into_project ~name ~contents =
       let path = Stdlib.Filename.concat dir name in
-      (* A generated name may carry a directory, e.g. "ip/uart.qip", which is how IP
-         generated into its own folder reaches the project. *)
+      (* A name may carry a directory, e.g. "ip/uart.qip", which is how IP generated into
+         its own folder reaches the project. *)
       ensure_directory (Stdlib.Filename.dirname path);
-      Stdio.Out_channel.write_all path ~data:contents);
+      Stdio.Out_channel.write_all path ~data:contents
+    in
+    List.iter (Build_inputs.files_to_write build_inputs) ~f:(fun (name, contents) ->
+      write_into_project ~name ~contents);
+    (* A file the design named by its path on disk is copied in rather than referred to,
+       so the project directory holds everything Quartus reads. A relative path is
+       resolved against this program's working directory, which is why a failure says
+       where it was looking. *)
+    List.iter (Build_inputs.files_to_copy build_inputs) ~f:(fun (name, source) ->
+      let contents =
+        try Stdio.In_channel.read_all source with
+        | Sys_error message ->
+          raise_s
+            [%message
+              "Cannot read a file the design contributes to the project"
+                ~file:(source : string)
+                ~working_directory:(Stdlib.Sys.getcwd () : string)
+                ~error:(message : string)
+                ~hint:
+                  "the path is resolved when this program runs, so give an absolute one \
+                   or run from the directory it is relative to"]
+      in
+      write_into_project ~name ~contents);
     Constraints.write_all ~build_inputs ~dir ~project ~top:top_name ~quartus_version ();
     build_inputs
   ;;
@@ -38,6 +60,7 @@ module Make (B : Board_intf.S) = struct
     ((top_name ^ ".v")
      :: List.map [ ".qsf"; ".sdc"; ".qpf" ] ~f:(fun extension -> project ^ extension))
     @ List.map (Build_inputs.files_to_write build_inputs) ~f:fst
+    @ List.map (Build_inputs.files_to_copy build_inputs) ~f:fst
   ;;
 
   (* A design's list carries only the codes that design causes. The toolchain's and the

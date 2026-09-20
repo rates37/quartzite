@@ -17,7 +17,13 @@ module Make (B : Board_intf.S) : sig
 
   (** Writes four files into [dir], creating it if it doesn't exist: top_name.v, plus
       project.qsf, project.sdc and project.qpf. A design contributing files of its own,
-      a .mif or a wrapper, gets those written there too.
+      a .mif or a wrapper, gets those written there too, and a file it contributed by its
+      path on disk is copied in beside them.
+
+      A copy whose source cannot be read raises, naming the path and the working directory
+      the relative path was resolved against. That is a missing file rather than a Quartus
+      failure, and finding out here costs seconds instead of the several minutes it takes
+      the fitter to reach "Error (12006): Node instance instantiates undefined entity".
 
       Returns what the design contributed so a caller knows which files exist. *)
   val emit
@@ -27,10 +33,10 @@ module Make (B : Board_intf.S) : sig
     -> quartus_version:string
     -> Build_inputs.t
 
-  (** The names, relative to the project directory, of every file [emit] wrote for
-      [project]: the top level, the three project files, and each file the design
-      contributed. [main] prints this list after emitting, so a build rule naming the
-      files as targets can be checked against it. *)
+  (** The names, relative to the project directory, of every file [emit] put there for
+      [project]: the top level, the three project files, each file the design generated,
+      and each file it had copied in. [main] prints this list after emitting, so a build
+      rule naming the files as targets can be checked against it. *)
   val emitted_files : project:string -> Build_inputs.t -> string list
 
   (** Standard [main] for an example design.

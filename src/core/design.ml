@@ -40,6 +40,10 @@ module Make (B : Board_intf.S) = struct
       while it elaborates. *)
   module Build_inputs = Build_inputs
 
+  (** Verilog, VHDL or vendor IP a design did not write: the instantiation and the .qsf
+      assignments that put the file in the project, from one declaration. *)
+  module External_rtl = External_rtl
+
   (** Memories that reach the block RAM of the device this board carries, and the capacity
       check for that part. *)
   module Memory = Memory.Make (Device)

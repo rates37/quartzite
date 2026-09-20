@@ -33,8 +33,8 @@ type t [@@deriving sexp_of, equal]
 val empty : t
 
 (** Later assignments and files are appended after earlier ones, and duplicates are
-    dropped. Raises if the two disagree about the top-level entity, name the same
-    generated file with different contents, set one global assignment to two values
+    dropped. Raises if the two disagree about the top-level entity, put different contents
+    under one file name in the project, set one global assignment to two values
     (see [assignment_is_repeatable]), or set one instance assignment on one target to
     two values. *)
 val combine : t -> t -> t
@@ -49,6 +49,41 @@ val verilog_file : string -> t
 
 (** Generated IP, as a QIP_FILE assignment. *)
 val qip_file : string -> t
+
+(** An extra source, under the assignment name its extension implies: VERILOG_FILE for
+    [.v], SYSTEMVERILOG_FILE for [.sv], VHDL_FILE for [.vhd] and [.vhdl], QIP_FILE for
+    [.qip], QSYS_FILE for [.qsys], and MIF_FILE, HEX_FILE and SDC_FILE for [.mif], [.hex]
+    and [.sdc]. Raises on an extension not in that list, naming the ones it knows. A
+    Verilog header is not a source and does not go here: Quartus finds it through a
+    [search_path].
+
+    The path is relative to the project directory, so it names a file [Project.emit]
+    writes or copies there, or one reachable through a [search_path]. *)
+val source_file : string -> t
+
+(** A directory Quartus searches for a file it has been told to read but cannot find at
+    the path given, as a SEARCH_PATH assignment. Quartus resolves it, not this library, so
+    the directory has to be readable by the Quartus process: under WSL with a Windows
+    install that means a path below [/mnt/]. Copying the files in with [file_to_copy]
+    keeps the project directory self-contained and avoids the question. *)
+val search_path : string -> t
+
+(** A file on disk to copy into the project directory, so that the project holds
+    everything Quartus reads. [Project.emit] does the copying and reports the file the way
+    it reports one it wrote.
+
+    The path is resolved when the emitting program runs, not when it is compiled, so it is
+    either absolute or relative to that program's working directory. [name] is where the
+    copy lands relative to the project directory, and defaults to the basename. It may
+    carry a directory, e.g. [~name:"ip/uart.v"].
+
+    Copying is what makes a Windows Quartus driven from WSL work: the fitter cannot read
+    a path on the Linux side, and a path that resolves for [dune build] is not one it
+    resolves for the fitter.
+
+    This contributes no assignment. The file is named as a source by [source_file], or
+    read through a [.qip] that lists it. *)
+val file_to_copy : ?name:string -> string -> t
 
 (** Memory initialisation contents, as a MIF_FILE assignment. The file itself normally
     comes from [generated_file]. *)
@@ -117,6 +152,9 @@ val sdc_constraints : t -> Sdc.t list
 
 (** Name and contents of each file to write into the project directory. *)
 val files_to_write : t -> (string * string) list
+
+(** Name in the project directory and path on disk of each file to copy into it. *)
+val files_to_copy : t -> (string * string) list
 
 val top_level_entity_override : t -> string option
 
