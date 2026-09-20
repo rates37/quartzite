@@ -27,8 +27,11 @@ let%expect_test "resources" =
   print_s [%sexp (Report.resources (force blinker) : Report.resources)];
   [%expect
     {|
-    ((logic_elements 113) (registers 47) (memory_bits 0) (multipliers 0)
-     (pins 73) (plls 0))
+    ((logic_elements ((used 113) (available (49760))))
+     (registers ((used 47) (available ())))
+     (memory_bits ((used 0) (available (1677312))))
+     (multipliers ((used 0) (available (288))))
+     (pins ((used 73) (available (360)))) (plls ((used 0) (available (4)))))
     |}]
 ;;
 
@@ -48,12 +51,12 @@ let%expect_test "the whole thing, readably" =
   [%expect
     {|
     resources
-      logic elements 113
+      logic elements 113 / 49,760 (< 1%)
       registers      47
-      memory bits    0
-      multipliers    0
-      pins           73
-      plls           0
+      memory bits    0 / 1,677,312 (0%)
+      multipliers    0 / 288 (0%)
+      pins           73 / 360 (20%)
+      plls           0 / 4 (0%)
     timing
       clk50      fmax 218.25 MHz (restricted 218.25), worst setup 15.418 ns, worst hold 0.152 ns
         Fast 1200mV 0C         clk50    setup 18.080   hold 0.152
@@ -146,8 +149,11 @@ let%expect_test "a report with no timing tables still parses, and reports no tim
   print_s [%sexp (Report.timing report : Report.timing list)];
   [%expect
     {|
-    ((logic_elements 113) (registers 47) (memory_bits 0) (multipliers 0)
-     (pins 73) (plls 0))
+    ((logic_elements ((used 113) (available (49760))))
+     (registers ((used 47) (available ())))
+     (memory_bits ((used 0) (available (1677312))))
+     (multipliers ((used 0) (available (288))))
+     (pins ((used 73) (available (360)))) (plls ((used 0) (available (4)))))
     ()
     |}]
 ;;
@@ -194,12 +200,12 @@ let%expect_test "[assert_meets_timing] raises on a clock with no slack summary" 
     (((clock clk50) (fmax_mhz (218.25)) (restricted_fmax_mhz (218.25))
       (setup_slack_ns ()) (hold_slack_ns ())))
     resources
-      logic elements 113
+      logic elements 113 / 49,760 (< 1%)
       registers      47
-      memory bits    0
-      multipliers    0
-      pins           73
-      plls           0
+      memory bits    0 / 1,677,312 (0%)
+      multipliers    0 / 288 (0%)
+      pins           73 / 360 (20%)
+      plls           0 / 4 (0%)
     timing
       clk50      fmax 218.25 MHz (restricted 218.25), worst setup - ns, worst hold - ns
     ("The timing report has a clock with no slack summary, so that check was never made"
@@ -234,7 +240,7 @@ let%expect_test "[assert_fully_constrained]" =
 
 let%expect_test "[assert_fits_within]" =
   let report = force blinker in
-  let budget : Report.resources =
+  let budget : Capacity.t =
     { logic_elements = 200
     ; registers = 100
     ; memory_bits = 0
@@ -253,6 +259,106 @@ let%expect_test "[assert_fits_within]" =
     {|
     fits
     ("Design does not fit within budget" (("logic elements" 113 100)))
+    |}]
+;;
+
+let%expect_test "[assert_fits_within_fraction] measures against the report's own totals" =
+  let report = force blinker in
+  (* The blinker uses 113 of 49,760 logic elements and 73 of 360 pins, so it is under a
+     fifth of the part everywhere. *)
+  Report.assert_fits_within_fraction report ~fraction:0.25;
+  print_endline "fits in a quarter of the part";
+  (* The pins are the tightest at 20.3 per cent, and nothing else is close. *)
+  (match Report.assert_fits_within_fraction report ~fraction:0.2 with
+   | () -> print_endline "did not raise"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  (match Report.assert_fits_within_fraction report ~fraction:0.001 with
+   | () -> print_endline "did not raise"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    fits in a quarter of the part
+    ("Design uses more of the part than allowed"
+     (allowed "20.0% of each resource") ((pins 73 360)))
+    ("Design uses more of the part than allowed"
+     (allowed "0.1% of each resource")
+     (("logic elements" 113 49760) (pins 73 360)))
+    |}]
+;;
+
+let%expect_test "[assert_fits_within_fraction] rejects a fraction that is not one" =
+  (match Report.assert_fits_within_fraction (force blinker) ~fraction:90. with
+   | () -> print_endline "did not raise"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    ("A fraction of the part is between 0 and 1" (given 90)
+     (hint
+      "0.9 means 90 per cent of each resource the fit report gives a total for"))
+    |}]
+;;
+
+(* The two independent statements of what a 10M50 holds: the part record, transcribed from
+   the device overview and read before a compile, and the denominators the fitter printed
+   after placing a design on the real part. This is what settles the numbers. *)
+
+let%expect_test "[assert_capacity_matches] against the 10M50's declared capacity" =
+  print_s [%sexp (Quartzite_max10.Device_10m50.capacity : Capacity.t)];
+  Report.assert_capacity_matches (force blinker) Quartzite_max10.Device_10m50.capacity;
+  print_endline "the device and the fitter agree";
+  [%expect
+    {|
+    ((logic_elements 49760) (registers 49760) (memory_bits 1677312)
+     (multipliers 288) (pins 360) (plls 4))
+    the device and the fitter agree
+    |}]
+;;
+
+let%expect_test "[assert_capacity_matches] against the EP4CE115's declared capacity" =
+  (* The DE2-115 fixture is the Fitter Summary and nothing else, since the denominators are
+     the only thing it is here for. *)
+  let report =
+    Report.of_strings
+      ~timing:""
+      ~fitter:(In_channel.read_all "reference/de2_115_board_tour.fit.rpt")
+      ()
+    |> ok_exn
+  in
+  print_s [%sexp (Quartzite_cyclone4.Device_ep4ce115.capacity : Capacity.t)];
+  Report.assert_capacity_matches report Quartzite_cyclone4.Device_ep4ce115.capacity;
+  print_endline "the device and the fitter agree";
+  [%expect
+    {|
+    ((logic_elements 114480) (registers 114480) (memory_bits 3981312)
+     (multipliers 532) (pins 529) (plls 4))
+    the device and the fitter agree
+    |}]
+;;
+
+let%expect_test "[assert_capacity_matches] names a resource the device has wrong" =
+  let declared =
+    { Quartzite_max10.Device_10m50.capacity with logic_elements = 49_670; plls = 2 }
+  in
+  (match Report.assert_capacity_matches (force blinker) declared with
+   | () -> print_endline "did not raise"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  (* A capacity declaring nothing leaves the check with nothing to compare, which is a
+     failure rather than a pass. *)
+  (match Report.assert_capacity_matches (force blinker) Capacity.none with
+   | () -> print_endline "did not raise"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    ("The device declares a different capacity from the one the fitter reported"
+     (((resource "logic elements") (declared 49670) (fitter_reported 49760))
+      ((resource plls) (declared 2) (fitter_reported 4)))
+     (read ("the strings passed to [of_strings]"))
+     (hint
+      "the fitter is right about the part it fitted; correct the device module, which is where the numbers a design is checked against before a compile come from"))
+    ("Nothing in the fitter report and the declared capacity could be compared"
+     (read ("the strings passed to [of_strings]"))
+     (hint
+      "either the report carries no totals or the device declares none, so this check confirmed nothing"))
     |}]
 ;;
 
@@ -278,8 +384,11 @@ let%expect_test "[~project] reads that project's reports" =
    | Error error -> print_s [%sexp (error : Error.t)]);
   [%expect
     {|
-    ((logic_elements 113) (registers 47) (memory_bits 0) (multipliers 0)
-     (pins 73) (plls 0))
+    ((logic_elements ((used 113) (available (49760))))
+     (registers ((used 47) (available ())))
+     (memory_bits ((used 0) (available (1677312))))
+     (multipliers ((used 0) (available (288))))
+     (pins ((used 73) (available (360)))) (plls ((used 0) (available (4)))))
     |}]
 ;;
 
@@ -291,7 +400,8 @@ let%expect_test "[~project] names the report it could not find" =
   [%expect
     {|
     ("No such report in the output directory" (dir reference)
-     (looked_for unanalysed.fit.rpt) (found (blinker.fit.rpt))
+     (looked_for unanalysed.fit.rpt)
+     (found (blinker.fit.rpt de2_115_board_tour.fit.rpt))
      (hint "has the project been compiled?"))
     |}]
 ;;

@@ -8,16 +8,25 @@ open! Core
 
 type t
 
+(** One row of the fitter summary: what the design used, and what the part has. The fitter
+    writes most rows as "113 / 49,760 ( < 1 % )", and a few, "Total registers" among them,
+    as a bare count. [available] is [None] for those. *)
+type usage =
+  { used : int
+  ; available : int option
+  }
+[@@deriving sexp_of, equal]
+
 (** Normalised, because families don't agree on names. Cyclone IV counts logic elements
     and Cyclone V counts ALMs; whatever the report calls it ends up in
     [logic_elements]. *)
 type resources =
-  { logic_elements : int
-  ; registers : int
-  ; memory_bits : int
-  ; multipliers : int
-  ; pins : int
-  ; plls : int
+  { logic_elements : usage
+  ; registers : usage
+  ; memory_bits : usage
+  ; multipliers : usage
+  ; pins : usage
+  ; plls : usage
   }
 [@@deriving sexp_of, equal]
 
@@ -203,7 +212,33 @@ val assert_fully_constrained : t -> unit
 val assert_pins_honoured : t -> Pin.t list -> unit
 
 (** Raises if the design used more of anything than [budget] allows. A field of zero in
-    [budget] means "don't care" rather than "must be zero". *)
-val assert_fits_within : t -> resources -> unit
+    [budget] means "don't care" rather than "must be zero".
+
+    An absolute budget has to be looked up and rewritten whenever a design moves to
+    another part. [assert_fits_within_fraction] asks the same question without one. *)
+val assert_fits_within : t -> Capacity.t -> unit
+
+(** Raises if the design used more than [fraction] of any resource the fitter gave a total
+    for, naming each one with its usage and the part's capacity.
+
+    The limit comes out of the report itself, so this says "leave a tenth of the part
+    free" without naming the part. Resources the fitter reported as a bare count are not
+    checked, which on MAX 10 and Cyclone IV means registers.
+
+    Raises for a [fraction] outside 0 to 1, and for a report whose summary gave no total
+    at all, since that check would otherwise pass without comparing anything. *)
+val assert_fits_within_fraction : t -> fraction:float -> unit
+
+(** Raises if a resource the fitter counted out of a total disagrees with the same field
+    of [capacity], naming the resource and both numbers.
+
+    The two sources are independent: [Device_intf.S.capacity] is transcribed from the
+    part's overview table and used before a compile, and the denominators here come from
+    the fitter that placed the design. A test putting one against the other is what
+    settles a new part's numbers.
+
+    Zero on either side is "no number" and is skipped. Raises when that leaves nothing to
+    compare. *)
+val assert_capacity_matches : t -> Capacity.t -> unit
 
 val to_string_hum : t -> string

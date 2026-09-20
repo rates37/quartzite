@@ -26,6 +26,13 @@ type t =
           TODO: every other part's count will come from its overview table. Check each new
           one against a fit report's denominator, since [Memory.check_fits] rests
           entirely on this number. *)
+  ; logic_elements : int
+    (** Logic elements, 49,760 on the 10M50. [Device.Make] uses it for the register
+          count as well, since a MAX 10 logic element has one register. *)
+  ; multiplier_elements : int
+    (** Embedded multiplier 9-bit elements, 288 on the 10M50, which is the 144 18x18
+          multipliers its overview quotes. *)
+  ; plls : int
   ; jtag_idcode : int
     (** The JTAG IDCODE, as jtagconfig and bin64/pgm_parts.txt give it. [0x031050DD] for
           the 10M50DA. *)

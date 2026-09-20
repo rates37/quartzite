@@ -57,6 +57,9 @@ module Dummy_device = struct
   let block_ram_blocks = 4
   let memory_primitive = "altsyncram"
 
+  (* The invented part has no overview table, so it declares nothing. *)
+  let capacity = Capacity.none
+
   (* The [`Jic] arm below is a device that loads from an external serial memory, which
      needs nothing extra to initialise a memory. *)
   let memory_initialisation_assignments = []

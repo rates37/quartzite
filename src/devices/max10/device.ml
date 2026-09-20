@@ -27,6 +27,21 @@ struct
   let block_ram_blocks = P.part.block_ram_blocks
   let memory_primitive = "altsyncram"
 
+  let capacity =
+    { Capacity.logic_elements = P.part.logic_elements
+    ; (* A MAX 10 logic element holds one register, so the two totals are the same number.
+         The fitter prints no total beside "Total registers" to confirm it against. *)
+      registers = P.part.logic_elements
+    ; memory_bits = Block_ram.bits block_ram * block_ram_blocks
+    ; multipliers = P.part.multiplier_elements
+    ; (* The bank map lists exactly the pins of the package that can carry a signal, which
+         is the number a fit report counts pin usage out of. A device module given no map
+         declares no pin capacity. *)
+      pins = Option.value_map P.pin_banks ~default:0 ~f:List.length
+    ; plls = P.part.plls
+    }
+  ;;
+
   (* Without this the fitter stops at error 16031, "Current Internal Configuration mode
      does not support memory initialization or ROM. Select Internal Configuration mode with
      ERAM." MAX 10 configures from flash on the same die, and only the modes with ERAM in

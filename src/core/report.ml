@@ -1,13 +1,19 @@
 (* report.ml *)
 open! Core
 
+type usage =
+  { used : int
+  ; available : int option
+  }
+[@@deriving sexp_of, equal]
+
 type resources =
-  { logic_elements : int
-  ; registers : int
-  ; memory_bits : int
-  ; multipliers : int
-  ; pins : int
-  ; plls : int
+  { logic_elements : usage
+  ; registers : usage
+  ; memory_bits : usage
+  ; multipliers : usage
+  ; pins : usage
+  ; plls : usage
   }
 [@@deriving sexp_of, equal]
 
@@ -192,15 +198,32 @@ let leading_float text =
 let two_column_lookup table ~keys =
   List.find_map keys ~f:(fun key ->
     List.find_map table.Table.rows ~f:(function
-      | name :: value :: _ when String.equal (String.strip name) key -> leading_int value
+      | name :: value :: _ when String.equal (String.strip name) key -> Some value
       | _ -> None))
 ;;
+
+(* "113 / 49,760 ( < 1 % )" -> 113 out of 49,760, and "47" -> 47 out of nothing. The
+   fitter writes a bare count for a resource it gives no total for, which is why the
+   denominator is an option. *)
+let usage_of_cell cell =
+  match String.lsplit2 cell ~on:'/' with
+  | None -> Option.map (leading_int cell) ~f:(fun used -> { used; available = None })
+  | Some (used, available) ->
+    Option.map (leading_int used) ~f:(fun used ->
+      { used; available = leading_int available })
+;;
+
+let no_usage = { used = 0; available = None }
 
 let parse_resources tables =
   match Table.find tables ~title:"Fitter Summary" with
   | None -> Or_error.error_string "No Fitter Summary table in the fitter report"
   | Some summary ->
-    let get keys = Option.value (two_column_lookup summary ~keys) ~default:0 in
+    let get keys =
+      two_column_lookup summary ~keys
+      |> Option.bind ~f:usage_of_cell
+      |> Option.value ~default:no_usage
+    in
     Ok
       { (* Families disagree on what to call the basic logic unit. *)
         logic_elements =
@@ -650,23 +673,149 @@ let assert_no_unexpected_messages t ~allowed =
   assert_messages_allowed (messages_at_least t Warning) ~allowed
 ;;
 
-let assert_fits_within t (budget : resources) =
+(* 1677312 -> "1,677,312", the way the fitter writes its own totals. *)
+let with_thousands_separators n =
+  let digits = Int.to_string n in
+  let length = String.length digits in
+  String.foldi digits ~init:"" ~f:(fun index text c ->
+    let separate =
+      index > 0 && (length - index) % 3 = 0 && Char.is_digit digits.[index - 1]
+    in
+    text ^ (if separate then "," else "") ^ String.of_char c)
+;;
+
+(* Quartus rounds to whole per cent and writes "< 1 %" for a usage below one, so a printed
+   report can be compared with the fitter's own line. *)
+let percentage ~used ~available =
+  let fraction = Float.of_int used /. Float.of_int available in
+  if used > 0 && Float.(fraction < 0.01)
+  then "< 1%"
+  else Printf.sprintf "%.0f%%" (fraction *. 100.)
+;;
+
+let usage_to_string { used; available } =
+  match available with
+  | Some available when available > 0 ->
+    Printf.sprintf
+      "%s / %s (%s)"
+      (with_thousands_separators used)
+      (with_thousands_separators available)
+      (percentage ~used ~available)
+  | _ -> with_thousands_separators used
+;;
+
+(* The one list pairing a resource with its name, the report's figure and the same field
+   of a capacity. Printing, both budget checks and the capacity comparison all walk it, so
+   a resource cannot be covered by one of them and missed by another. *)
+let fields =
+  [ ( "logic elements"
+    , (fun (r : resources) -> r.logic_elements)
+    , fun (c : Capacity.t) -> c.logic_elements )
+  ; ("registers", (fun r -> r.registers), fun c -> c.registers)
+  ; ("memory bits", (fun r -> r.memory_bits), fun c -> c.memory_bits)
+  ; ("multipliers", (fun r -> r.multipliers), fun c -> c.multipliers)
+  ; ("pins", (fun r -> r.pins), fun c -> c.pins)
+  ; ("plls", (fun r -> r.plls), fun c -> c.plls)
+  ]
+;;
+
+let assert_fits_within t (budget : Capacity.t) =
   let over =
-    [ "logic elements", t.resources.logic_elements, budget.logic_elements
-    ; "registers", t.resources.registers, budget.registers
-    ; "memory bits", t.resources.memory_bits, budget.memory_bits
-    ; "multipliers", t.resources.multipliers, budget.multipliers
-    ; "pins", t.resources.pins, budget.pins
-    ; "PLLs", t.resources.plls, budget.plls
-    ]
-    (* Zero means "no budget given" rather than "must use none of it", so that a caller can
-       specify only the resources that matter to it. *)
-    |> List.filter ~f:(fun (_, used, allowed) -> allowed > 0 && used > allowed)
+    List.filter_map fields ~f:(fun (name, of_resources, of_capacity) ->
+      let used = (of_resources t.resources).used in
+      let allowed = of_capacity budget in
+      (* Zero means "no budget given" rather than "must use none of it", so that a caller
+         can specify only the resources that matter to it. *)
+      Option.some_if (allowed > 0 && used > allowed) (name, used, allowed))
   in
   if not (List.is_empty over)
   then
     raise_s
       [%message "Design does not fit within budget" ~_:(over : (string * int * int) list)]
+;;
+
+let assert_fits_within_fraction t ~fraction =
+  if Float.(fraction <= 0. || fraction > 1.)
+  then
+    raise_s
+      [%message
+        "A fraction of the part is between 0 and 1"
+          ~given:(fraction : float)
+          ~hint:"0.9 means 90 per cent of each resource the fit report gives a total for"];
+  let checked =
+    List.filter_map fields ~f:(fun (name, of_resources, _) ->
+      let { used; available } = of_resources t.resources in
+      Option.bind available ~f:(fun available ->
+        Option.some_if (available > 0) (name, used, available)))
+  in
+  (* A check made against nothing passes, which for a report whose fitter summary did not
+     parse would hide the design being over budget entirely. *)
+  if List.is_empty checked
+  then
+    raise_s
+      [%message
+        "The fitter report gives no capacity for any resource, so nothing was checked"
+          ~read:(t.sources : string list)
+          ~hint:
+            "the Fitter Summary writes each figure as \"used / available\"; check that \
+             the report is a fitter report and that it parsed"];
+  let over =
+    List.filter_map checked ~f:(fun (name, used, available) ->
+      Option.some_if
+        Float.(of_int used > of_int available * fraction)
+        (name, used, available))
+  in
+  if not (List.is_empty over)
+  then
+    raise_s
+      [%message
+        "Design uses more of the part than allowed"
+          ~allowed:(Printf.sprintf "%.1f%% of each resource" (fraction *. 100.) : string)
+          ~_:(over : (string * int * int) list)]
+;;
+
+type disagreement =
+  { resource : string
+  ; declared : int
+  ; fitter_reported : int
+  }
+[@@deriving sexp_of]
+
+let assert_capacity_matches t (capacity : Capacity.t) =
+  let compared =
+    List.filter_map fields ~f:(fun (name, of_resources, of_capacity) ->
+      let declared = of_capacity capacity in
+      (* A zero on either side is "no number", not a disagreement: the fitter prints no
+         total for registers, and a device module need not declare every resource. *)
+      Option.bind (of_resources t.resources).available ~f:(fun reported ->
+        Option.some_if
+          (declared > 0 && reported > 0)
+          { resource = name; declared; fitter_reported = reported }))
+  in
+  if List.is_empty compared
+  then
+    raise_s
+      [%message
+        "Nothing in the fitter report and the declared capacity could be compared"
+          ~read:(t.sources : string list)
+          ~hint:
+            "either the report carries no totals or the device declares none, so this \
+             check confirmed nothing"];
+  let differing =
+    List.filter compared ~f:(fun { declared; fitter_reported; _ } ->
+      declared <> fitter_reported)
+  in
+  if not (List.is_empty differing)
+  then
+    raise_s
+      [%message
+        "The device declares a different capacity from the one the fitter reported"
+          ~_:(differing : disagreement list)
+          ~read:(t.sources : string list)
+          ~hint:
+            "the fitter is right about the part it fitted; correct the device module, \
+             which is where the numbers a design is checked against before a compile \
+             come from"]
 ;;
 
 type pin_problem =
@@ -738,12 +887,8 @@ let to_string_hum t =
   let buffer = Buffer.create 512 in
   let line format = Printf.ksprintf (Buffer.add_string buffer) format in
   line "resources\n";
-  line "  logic elements %d\n" t.resources.logic_elements;
-  line "  registers      %d\n" t.resources.registers;
-  line "  memory bits    %d\n" t.resources.memory_bits;
-  line "  multipliers    %d\n" t.resources.multipliers;
-  line "  pins           %d\n" t.resources.pins;
-  line "  plls           %d\n" t.resources.plls;
+  List.iter fields ~f:(fun (name, of_resources, _) ->
+    line "  %-14s %s\n" name (usage_to_string (of_resources t.resources)));
   let show ~decimals =
     Option.value_map ~default:"-" ~f:(Printf.sprintf "%.*f" decimals)
   in

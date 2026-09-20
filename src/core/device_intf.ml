@@ -36,6 +36,17 @@ module type S = sig
       [Memory.block_ram_bits] multiplies the two, and shows that usage in a fit report. *)
   val block_ram_blocks : int
 
+  (** How much of each resource the part has, in the units a Quartus fitter summary
+      counts them in. [block_ram_blocks] is the same idea one resource at a time, and this
+      is the rest of the part's overview table.
+
+      A check against it runs before a compile rather than after one, which is what
+      [Memory.check_fits] does for block RAM. A field left at zero declares no number.
+
+      [Report.assert_capacity_matches] puts these against the denominators in a fit
+      report, which is how a part's numbers get confirmed. *)
+  val capacity : Capacity.t
+
   (** The megafunction an initialised memory is built from, "altsyncram" on every family
       here. Needed because Quartus infers no initialised memory from Verilog on MAX 10: it
       reports "MIF is not supported for the selected family" and builds the memory out of

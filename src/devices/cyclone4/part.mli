@@ -15,6 +15,13 @@ type t =
   ; block_ram_blocks : int
     (** M9K blocks. The EP4CE115 has 432, which a fit report for that part confirms by
           giving memory usage out of 3,981,312 bits, 432 times the 9216 bits of an M9K. *)
+  ; logic_elements : int
+    (** Logic elements, 114,480 on the EP4CE115. [Device.Make] uses it for the register
+          count as well, since a Cyclone IV E logic element has one register. *)
+  ; multiplier_elements : int
+    (** Embedded multiplier 9-bit elements, 532 on the EP4CE115, which is the 266 18x18
+          multipliers its overview quotes. *)
+  ; plls : int
   ; jtag_idcode : int
     (** The JTAG IDCODE, as jtagconfig and bin64/pgm_parts.txt give it. [0x020F70DD] for
           the EP4CE115, a code it shares with the EP3C120 and the 10CL120. *)

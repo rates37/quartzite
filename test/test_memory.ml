@@ -14,6 +14,7 @@ module Cyclone_iv_e = Quartzite.Memory.Make (struct
     let block_ram = Block_ram.M9k
     let block_ram_blocks = 432
     let memory_primitive = "altsyncram"
+    let capacity = Capacity.none
     let memory_initialisation_assignments = []
 
     module Pll = Quartzite.Pll.Make (struct
