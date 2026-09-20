@@ -26,6 +26,11 @@ val find_toolchain : ?hint:string -> unit -> Toolchain.t
     Both front ends hand this to [program] and [flash]. *)
 val sof : dir:string -> project:string -> string
 
+(** Runs [f], exiting with what it raised rather than raising the exception. The
+    assertions in [Report] and [Baseline] raise so that a test can catch them, and a front
+    end applying one wants an exit code and a message instead. *)
+val or_die_on_raise : (unit -> unit) -> unit
+
 (** Applies [Report.assert_no_unexpected_messages], exiting with what it says rather than
     raising. [allowed] of [None] skips the check, which is what a front end passes when
     its allowlist flag was not given. *)

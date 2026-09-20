@@ -5,7 +5,7 @@ type usage =
   { used : int
   ; available : int option
   }
-[@@deriving sexp_of, equal]
+[@@deriving sexp, equal]
 
 type resources =
   { logic_elements : usage
@@ -15,7 +15,7 @@ type resources =
   ; pins : usage
   ; plls : usage
   }
-[@@deriving sexp_of, equal]
+[@@deriving sexp, equal]
 
 type timing =
   { clock : string
@@ -24,7 +24,7 @@ type timing =
   ; setup_slack_ns : float option
   ; hold_slack_ns : float option
   }
-[@@deriving sexp_of, equal]
+[@@deriving sexp, equal]
 
 type path =
   { clock : string
@@ -748,6 +748,10 @@ let fields =
   ; ("pins", (fun r -> r.pins), fun c -> c.pins)
   ; ("plls", (fun r -> r.plls), fun c -> c.plls)
   ]
+;;
+
+let resource_fields =
+  List.map fields ~f:(fun (name, of_resources, _) -> name, of_resources)
 ;;
 
 let assert_fits_within t (budget : Capacity.t) =

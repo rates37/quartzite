@@ -3,6 +3,9 @@
  (modules :standard \ gen_golden)
  (inline_tests
   (deps
+   ; The gate flags are tested by running the command line and reading its exit code,
+   ; which is the thing under test.
+   ../bin/main.exe
    (glob_files reference/*.qsf)
    (glob_files reference/*.rpt)
    (glob_files reference/*.pin)

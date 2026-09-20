@@ -1,8 +1,10 @@
 (* test_cli.ml *)
 
 (* The parts of the command line that need no Quartus and no board: what [boards] and
-   [pins] print, what [init] writes, the host [doctor] describes, and the .qsf a seed
-   sweep compiles. *)
+   [pins] print, what [init] writes, the host [doctor] describes, the .qsf a seed sweep
+   compiles, and the gates [report] applies to the committed reference reports. The gates
+   are run by executing the command line itself, since the exit code is the thing being
+   tested. *)
 
 open! Core
 open Quartzite
@@ -364,6 +366,124 @@ let%expect_test "a disallowed warning reads the same from a report and from mess
       (hint
         "look each code up in Intel's message list, then either fix the design or add the code to [~allowed] with a comment saying why it is acceptable"))
     allowed (169026): allowed
+    |}]
+;;
+
+(* The gates are assertions [Report] and [Baseline] already carry, so what is tested here
+   is the command line: that each flag reaches its assertion, and that a build that fails
+   one exits non-zero rather than printing a line in the middle of a report. The reference
+   reports are a blinker that passes all four gates. *)
+let quartzite args =
+  let stderr_file = Filename_unix.temp_file "quartzite" ".err" in
+  let status =
+    Stdlib.Sys.command
+      (String.concat
+         ~sep:" "
+         (("../bin/main.exe" :: List.map args ~f:Filename.quote)
+          @ [ ">"; "/dev/null"; "2>"; stderr_file ]))
+  in
+  let complaint = In_channel.read_all stderr_file in
+  Stdlib.Sys.remove stderr_file;
+  status, complaint
+;;
+
+let run_gate ?(lines = 100) args =
+  let status, complaint =
+    quartzite ([ "report"; "-dir"; "reference"; "-project"; "blinker" ] @ args)
+  in
+  printf "exit %d  %s\n" status (String.concat ~sep:" " args);
+  let complaint = String.split_lines complaint in
+  List.take complaint lines |> List.iter ~f:(fun line -> print_endline ("  " ^ line));
+  if List.length complaint > lines
+  then printf "  ... and %d more lines\n" (List.length complaint - lines)
+;;
+
+let%expect_test "each gate flag passes or fails the command on its own assertion" =
+  run_gate
+    [ "-meets-timing"; "-fully-constrained"; "-pins-honoured"; "-board"; "de10_lite" ];
+  run_gate [ "-max-logic-elements"; "200"; "-max-fraction"; "0.9" ];
+  run_gate [ "-max-logic-elements"; "100" ];
+  run_gate [ "-max-fraction"; "0.001" ];
+  (* The same compile against the wrong board's pin table. *)
+  run_gate ~lines:3 [ "-pins-honoured"; "-board"; "de2_115" ];
+  run_gate [ "-pins-honoured" ];
+  [%expect
+    {|
+    exit 0  -meets-timing -fully-constrained -pins-honoured -board de10_lite
+    exit 0  -max-logic-elements 200 -max-fraction 0.9
+    exit 1  -max-logic-elements 100
+      ("Design does not fit within budget" (("logic elements" 113 100)))
+    exit 1  -max-fraction 0.001
+      ("Design uses more of the part than allowed"
+       (allowed "0.1% of each resource")
+       (("logic elements" 113 49760) (pins 73 360)))
+    exit 1  -pins-honoured -board de2_115
+      ("Quartus did not honour every pin assignment"
+       ((clock_50 (Placed_elsewhere (asked Y2) (placed P11)))
+        (clock2_50 (Placed_elsewhere (asked AG14) (placed N14)))
+      ... and 80 more lines
+    exit 1  -pins-honoured
+      ("-pins-honoured compares the placement against a board's pin table"
+       (hint "pass -board, as [quartzite boards] names it"))
+    |}]
+;;
+
+(* A .sta.rpt from a design the analyser never looked at, with a fit report beside it so
+   the directory reads as a compile. The two timing gates are the ones it fails. *)
+let%expect_test "the timing gates on a compile with nothing analysed" =
+  let dir = Core_unix.mkdtemp "gate" in
+  let copy name ~to_ =
+    Out_channel.write_all (dir ^/ to_) ~data:(In_channel.read_all ("reference" ^/ name))
+  in
+  copy "unanalysed.sta.rpt" ~to_:"p.sta.rpt";
+  copy "blinker.fit.rpt" ~to_:"p.fit.rpt";
+  List.iter [ [ "-meets-timing" ]; [ "-fully-constrained" ] ] ~f:(fun args ->
+    let status, complaint =
+      quartzite ([ "report"; "-dir"; dir; "-project"; "p" ] @ args)
+    in
+    printf "exit %d  %s\n" status (String.concat ~sep:" " args);
+    (* Only the first line: the rest of each error names the files it read, which are in
+       a temporary directory. *)
+    List.take (String.split_lines complaint) 1
+    |> List.iter ~f:(fun line -> print_endline ("  " ^ line)));
+  List.iter [ "p.sta.rpt"; "p.fit.rpt" ] ~f:(fun file -> Stdlib.Sys.remove (dir ^/ file));
+  Core_unix.rmdir dir;
+  [%expect
+    {|
+    exit 1  -meets-timing
+      ("The timing report has no clocks in it, so nothing was analysed"
+    exit 1  -fully-constrained
+      ("The timing analyser left part of the design unconstrained"
+    |}]
+;;
+
+let%expect_test "a baseline written by the command line, and compared against" =
+  let dir = Core_unix.mkdtemp "baseline" in
+  let file = dir ^/ "blinker.baseline" in
+  let report args =
+    quartzite ([ "report"; "-dir"; "reference"; "-project"; "blinker" ] @ args)
+  in
+  let status, _ = report [ "-save-baseline"; file ] in
+  printf "wrote: exit %d\n" status;
+  let status, _ = report [ "-baseline"; file ] in
+  printf "against itself: exit %d\n" status;
+  (* A design that has grown past the tolerance since the file was written. *)
+  let lowered =
+    In_channel.read_all file
+    |> String.substr_replace_all ~pattern:"used 113" ~with_:"used 90"
+  in
+  Out_channel.write_all file ~data:lowered;
+  let status, complaint = report [ "-baseline"; file ] in
+  printf "after the design grew: exit %d\n" status;
+  print_endline (List.hd_exn (String.split_lines complaint));
+  Stdlib.Sys.remove file;
+  Core_unix.rmdir dir;
+  [%expect
+    {|
+    wrote: exit 0
+    against itself: exit 0
+    after the design grew: exit 1
+    ("The build moved further from the baseline than the tolerance allows"
     |}]
 ;;
 

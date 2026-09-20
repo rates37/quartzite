@@ -15,7 +15,7 @@ type usage =
   { used : int
   ; available : int option
   }
-[@@deriving sexp_of, equal]
+[@@deriving sexp, equal]
 
 (** Normalised, because families don't agree on names. Cyclone IV counts logic elements
     and Cyclone V counts ALMs; whatever the report calls it ends up in
@@ -28,7 +28,7 @@ type resources =
   ; pins : usage
   ; plls : usage
   }
-[@@deriving sexp_of, equal]
+[@@deriving sexp, equal]
 
 (** What the analyser said about a clock. Every figure is an option. [None] means
     the report carried no such summary. A missing slack indicates the timing of the
@@ -45,7 +45,7 @@ type timing =
     (** Likewise. Hold violations usually show up at the fast corner, so checking the
           slow model alone would miss them. *)
   }
-[@@deriving sexp_of, equal]
+[@@deriving sexp, equal]
 
 (** One timing path, as the .sta.rpt reports: a register or port at each end, and the
     slack at one corner. The node names are the ones in the post-fit netlist, so an
@@ -124,6 +124,11 @@ val of_strings
   -> t Or_error.t
 
 val resources : t -> resources
+
+(** The six resources of a fitter summary with the name each is printed under, in the
+    order [to_string_hum] prints them. Exposed so that a module walking the same list,
+    [Baseline] among them, does not keep a second copy of it. *)
+val resource_fields : (string * (resources -> usage)) list
 
 (** One entry per clock. Empty if the design has no clocked logic. *)
 val timing : t -> timing list
