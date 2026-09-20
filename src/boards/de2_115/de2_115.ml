@@ -72,12 +72,15 @@ module Basic = struct
   let global_assignments = []
   let raw_qsf_lines = []
 
-  let allowed_message_codes =
-    [ 169177
-      (* AN 447, raised for the three 3.3 V clock inputs. The rest of the board's I/O is
-         2.5 V, and the clocks are assigned whether or not a design reads them, so every
-         design on this board emits it. *)
-    ]
+  let message_policy =
+    Message_policy.create
+      [ Message_policy.allow
+          169177
+          ~because:
+            "AN 447, raised for the three 3.3 V clock inputs. The rest of the board's \
+             I/O is 2.5 V, and the clocks are assigned whether or not a design reads \
+             them, so every design on this board emits it"
+      ]
   ;;
 end
 

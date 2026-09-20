@@ -62,6 +62,12 @@ module Make (B : Board_intf.S) = struct
   (** A clock, the clear that belongs to it and the frequency it runs at. *)
   module Domain = Domain
 
+  (** What a compile's messages mean for this design: which codes are allowed, which are
+      not worth printing, which fail the build whatever Quartus calls them, and the
+      severity everything else fails at. [main] combines the board's and the toolchain's
+      with the one a design passes it. *)
+  module Message_policy = Message_policy
+
   (** [User_application.I] and [O] under the names a design types. The full names stay
       available for anything that wants to be explicit. *)
   module I = User_application.I

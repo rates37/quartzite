@@ -82,11 +82,14 @@ module Basic = struct
 
   let raw_qsf_lines = []
 
-  let allowed_message_codes =
-    [ 169177
-      (* AN 447, the 3.3 V interface note. The board runs its I/O at 3.3 V, so every
-         design on it emits this. *)
-    ]
+  let message_policy =
+    Message_policy.create
+      [ Message_policy.allow
+          169177
+          ~because:
+            "AN 447, the 3.3 V interface note. The board runs its I/O at 3.3 V, so every \
+             design on it emits this"
+      ]
   ;;
 end
 

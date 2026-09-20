@@ -24,14 +24,46 @@ let project_flag =
       ~doc:"NAME the project, as its .qpf and .qsf name it")
 ;;
 
-let allow_flag =
-  Command.Param.(
+(* The two ways to give a policy on the command line. [-allow] is the shorthand for a
+   list of codes with no reason against any of them; [-policy] reads the sexp of a
+   [Message_policy.t], which is the only way to ignore a code, promote one, or move the
+   severity floor without writing OCaml. Given both, the file is the base and [-allow]
+   adds to it. Given neither, nothing is checked. *)
+let policy_flag =
+  let%map_open.Command allowed =
     flag
       "-allow"
       (optional (Arg_type.comma_separated int))
       ~doc:
         "CODES message codes a warning may carry, comma-separated. Any other warning is \
-         a failure")
+         a failure"
+  and policy_file =
+    flag
+      "-policy"
+      (optional Filename_unix.arg_type)
+      ~doc:"FILE a Message_policy.t as a sexp: rules per code, and the severity floor"
+  in
+  let from_file =
+    Option.map policy_file ~f:(fun file ->
+      ok_or_die
+        (Or_error.tag_s
+           (Or_error.try_with (fun () ->
+              Sexp.load_sexp_conv_exn file [%of_sexp: Message_policy.t]))
+           ~tag:
+             [%message
+               "Cannot read the message policy"
+                 ~file
+                 ~hint:
+                   "e.g. ((fail_at Critical_warning) (rules (((code 169177) (action \
+                    Allow) (because \"AN 447\")))))"]))
+  in
+  let from_allow =
+    Option.map allowed ~f:(fun codes ->
+      Message_policy.allow_codes codes ~because:"given on the command line with -allow")
+  in
+  match from_file, from_allow with
+  | None, None -> None
+  | file, allow -> Some (Message_policy.combine_all (List.filter_opt [ file; allow ]))
 ;;
 
 let board_flag =
@@ -224,12 +256,12 @@ let check =
        compile takes. Use [compile] before programming.")
     (let%map_open.Command dir = dir_flag
      and project = project_flag
-     and allowed = allow_flag
+     and policy = policy_flag
      and quartus_root = quartus_root_flag in
      fun () ->
        let toolchain = find_toolchain quartus_root in
        let (_ : Quartus_message.t list) =
-         Build_flow.synthesize toolchain ~dir ~project ~allowed
+         Build_flow.synthesize toolchain ~dir ~project ~policy
        in
        ())
 ;;
@@ -251,13 +283,13 @@ let compile boards =
        the same ones to a compile already in the directory.")
     (let%map_open.Command dir = dir_flag
      and project = project_flag
-     and allowed = allow_flag
+     and policy = policy_flag
      and gates = gate_flags
      and board = gated_board_flag
      and quartus_root = quartus_root_flag in
      fun () ->
        let toolchain = find_toolchain quartus_root in
-       let report = Build_flow.compile toolchain ~dir ~project ~allowed in
+       let report = Build_flow.compile toolchain ~dir ~project ~policy in
        apply_gates boards { gates with board } report)
 ;;
 
@@ -269,12 +301,12 @@ let fit =
        changed. Follow it with [sta] for timing and [assemble] for the bitstream.")
     (let%map_open.Command dir = dir_flag
      and project = project_flag
-     and allowed = allow_flag
+     and policy = policy_flag
      and quartus_root = quartus_root_flag in
      fun () ->
        let toolchain = find_toolchain quartus_root in
        let (_ : Quartus_message.t list) =
-         Build_flow.fit toolchain ~dir ~project ~allowed
+         Build_flow.fit toolchain ~dir ~project ~policy
        in
        ())
 ;;
@@ -289,11 +321,11 @@ let sta =
        and nothing says so. Re-run [compile] instead.")
     (let%map_open.Command dir = dir_flag
      and project = project_flag
-     and allowed = allow_flag
+     and policy = policy_flag
      and quartus_root = quartus_root_flag in
      fun () ->
        let toolchain = find_toolchain quartus_root in
-       let (_ : Report.t) = Build_flow.sta toolchain ~dir ~project ~allowed in
+       let (_ : Report.t) = Build_flow.sta toolchain ~dir ~project ~policy in
        ())
 ;;
 
@@ -302,12 +334,12 @@ let assemble =
     ~summary:"run the assembler alone: write the .sof from the fit already there"
     (let%map_open.Command dir = dir_flag
      and project = project_flag
-     and allowed = allow_flag
+     and policy = policy_flag
      and quartus_root = quartus_root_flag in
      fun () ->
        let toolchain = find_toolchain quartus_root in
        let (_ : Quartus_message.t list) =
-         Build_flow.assemble toolchain ~dir ~project ~allowed
+         Build_flow.assemble toolchain ~dir ~project ~policy
        in
        ())
 ;;
@@ -323,12 +355,12 @@ let estimate =
        has no early_timing_estimate flow, which is why these run separately.")
     (let%map_open.Command dir = dir_flag
      and project = project_flag
-     and allowed = allow_flag
+     and policy = policy_flag
      and quartus_root = quartus_root_flag in
      fun () ->
        let toolchain = find_toolchain quartus_root in
        let (_ : Report.t) =
-         Build_flow.early_timing_estimate toolchain ~dir ~project ~allowed
+         Build_flow.early_timing_estimate toolchain ~dir ~project ~policy
        in
        ())
 ;;
@@ -475,7 +507,7 @@ let report boards =
          "-project"
          (optional string)
          ~doc:"NAME whose reports to read, where DIR holds more than one project's"
-     and allowed = allow_flag
+     and policy = policy_flag
      and gates = gate_flags
      and board = gated_board_flag in
      fun () ->
@@ -483,8 +515,11 @@ let report boards =
        let db_dir = Filename.dirname (String.rstrip dir ~drop:(Char.equal '/')) ^/ "db" in
        let db_dir = Option.some_if (Stdlib.Sys.file_exists db_dir) db_dir in
        let report = ok_or_die (Report.of_output_dir ?db_dir ?project dir) in
-       print_string (Report.to_string_hum report);
-       Build_flow.assert_allowed report ~allowed;
+       print_string
+         (Report.to_string_hum
+            ~policy:(Option.value policy ~default:Message_policy.empty)
+            report);
+       Build_flow.assert_allowed report ~policy;
        apply_gates boards { gates with board } report)
 ;;
 

@@ -63,17 +63,18 @@ module Make (B : Board_intf.S) = struct
     @ List.map (Build_inputs.files_to_copy build_inputs) ~f:fst
   ;;
 
-  (* A design's list carries only the codes that design causes. The toolchain's and the
-     board's are added here, so six examples do not repeat them. [None] still means "do
-     not check", so a design that passes no list gets no allowlist at all. *)
-  let combined_allowed_codes design_codes =
-    Option.map design_codes ~f:(fun design_codes ->
-      Quartus_message.always_allowed_codes @ B.allowed_message_codes @ design_codes
-      |> List.dedup_and_sort ~compare:Int.compare)
+  (* A design's policy carries only what that design causes. The toolchain's and the
+     board's are combined in here, so six examples do not repeat them, and the design's
+     rules come last so it can override either. [None] still means "do not check", so a
+     design that passes no policy gets no checking at all. *)
+  let combined_policy design_policy =
+    Option.map design_policy ~f:(fun design_policy ->
+      Message_policy.combine_all
+        [ Message_policy.always_allowed; B.message_policy; design_policy ])
   ;;
 
-  let main ?quartus_version ?allowed_message_codes create =
-    let allowed_message_codes = combined_allowed_codes allowed_message_codes in
+  let main ?quartus_version ?message_policy create =
+    let message_policy = combined_policy message_policy in
     let emit_project = ref None in
     let output_file = ref None in
     let project = ref default_project_name in
@@ -180,35 +181,35 @@ module Make (B : Board_intf.S) = struct
       if runs_quartus
       then (
         let toolchain = toolchain_exn () in
-        let allowed = allowed_message_codes in
+        let policy = message_policy in
         let project = !project in
         (* Run in the order the stages run in, so asking for several at once does the
            same thing as asking for them one after another. *)
         if !estimate
         then (
           let (_ : Report.t) =
-            Build_flow.early_timing_estimate toolchain ~dir ~project ~allowed
+            Build_flow.early_timing_estimate toolchain ~dir ~project ~policy
           in
           ());
         if !fit
         then (
           let (_ : Quartus_message.t list) =
-            Build_flow.fit toolchain ~dir ~project ~allowed
+            Build_flow.fit toolchain ~dir ~project ~policy
           in
           ());
         if !sta
         then (
-          let (_ : Report.t) = Build_flow.sta toolchain ~dir ~project ~allowed in
+          let (_ : Report.t) = Build_flow.sta toolchain ~dir ~project ~policy in
           ());
         if !assemble
         then (
           let (_ : Quartus_message.t list) =
-            Build_flow.assemble toolchain ~dir ~project ~allowed
+            Build_flow.assemble toolchain ~dir ~project ~policy
           in
           ());
         if compile
         then (
-          let (_ : Report.t) = Build_flow.compile toolchain ~dir ~project ~allowed in
+          let (_ : Report.t) = Build_flow.compile toolchain ~dir ~project ~policy in
           let sof = Build_flow.sof ~dir ~project in
           if !program then Build_flow.program toolchain ~sof ();
           if !flash
@@ -221,7 +222,7 @@ module Make (B : Board_intf.S) = struct
               ()))
   ;;
 
-  let main_simple ?quartus_version ?allowed_message_codes create =
-    main ?quartus_version ?allowed_message_codes (fun _scope input -> create input)
+  let main_simple ?quartus_version ?message_policy create =
+    main ?quartus_version ?message_policy (fun _scope input -> create input)
   ;;
 end

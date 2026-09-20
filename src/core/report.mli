@@ -182,29 +182,28 @@ val messages : t -> Quartus_message.t list
     toolchain complained about, and it answers from whichever source the report has. *)
 val messages_at_least : t -> Quartus_message.severity -> Quartus_message.t list
 
-(** Raises if the compile produced any warning or worse whose code is not in [allowed],
-    naming the offenders and listing their codes so they can be looked up and the
-    allowlist updated in the same change.
+(** Raises if any message in the compile fails [policy], naming the offenders, the reason
+    of any rule that promoted one, and their codes, so each can be looked up and the
+    policy updated in the same change.
 
     This is -Werror with an exception list, and the exception list belongs to the project
-    being built. Nothing is added here: [allowed] is the whole list. A code that is benign
+    being built. Nothing is added here: [policy] is the whole of it. A code that is benign
     for one design may be a real problem for another, and a default applied here would hide
-    it everywhere. [Project.main] assembles its list from the design's codes, the board's
-    and [Quartus_message.always_allowed_codes], and passes the result through.
+    it everywhere. [Project.main] combines [Message_policy.always_allowed], the board's
+    policy and the design's, and passes the result through.
+
+    Every message is judged, not [messages_at_least t Warning], because a
+    [Message_policy.error] rule fails on an informational code.
 
     A report carrying no messages passes, so pass [~db_dir] to [of_output_dir] for this to
     check anything. Without it the only thing checked is the critical warnings [messages]
     scrapes out of the report text. *)
-val assert_no_unexpected_messages : t -> allowed:int list -> unit
+val assert_no_unexpected_messages : t -> policy:Message_policy.t -> unit
 
 (** The same rule, and the same message, applied to a list of messages directly. A stage
     that produces messages without a full report goes through this:
-    [Toolchain.synthesize] returns messages and writes no .sta.rpt or .fit.rpt.
-
-    Every message passed is judged, so a caller with messages of every severity filters to
-    warnings and above first. [assert_no_unexpected_messages] is this over
-    [messages_at_least t Warning]. *)
-val assert_messages_allowed : Quartus_message.t list -> allowed:int list -> unit
+    [Toolchain.synthesize] returns messages and writes no .sta.rpt or .fit.rpt. *)
+val assert_messages_allowed : Quartus_message.t list -> policy:Message_policy.t -> unit
 
 (** Raises if the design does not meet timing, or if the report is in no position to say
     that it does. Three separate failures, with a message each:
@@ -261,4 +260,10 @@ val assert_fits_within_fraction : t -> fraction:float -> unit
     compare. *)
 val assert_capacity_matches : t -> Capacity.t -> unit
 
-val to_string_hum : t -> string
+(** Resources, timing, area by entity, unconstrained paths and the messages, in that
+    order.
+
+    [policy] decides which messages appear and what is printed beside each: a code it
+    ignores is left out, and a code it allows or promotes carries that rule's reason.
+    Without it every message of warning severity or worse is printed plain. *)
+val to_string_hum : ?policy:Message_policy.t -> t -> string

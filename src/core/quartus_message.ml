@@ -7,7 +7,7 @@ type severity =
   | Warning
   | Critical_warning
   | Error
-[@@deriving sexp_of, compare, equal]
+[@@deriving sexp, compare, equal]
 
 type t =
   { severity : severity
@@ -219,8 +219,4 @@ let of_db_dir ?project dir =
     |> List.map ~f:(fun entry -> of_qmsg_file (Stdlib.Filename.concat dir entry))
     |> Or_error.all
     |> Or_error.map ~f:List.concat
-;;
-
-let always_allowed_codes =
-  [ 292013 (* LogicLock is a licensed feature and this is Quartus Prime Lite. *) ]
 ;;

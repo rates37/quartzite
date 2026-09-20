@@ -175,26 +175,41 @@ let check_no_duplicate_pins (module B : Board_intf.S) =
   duplicates "port bit" ~f:Pin.name
 ;;
 
-let check_allowed_message_codes (module B : Board_intf.S) =
-  (* A board lists the warnings every design on it produces. Repeating a code the
-     toolchain list already carries puts the reason for it in two places, and [Project]
-     concatenates the two lists. *)
-  (match List.find_all_dups B.allowed_message_codes ~compare:Int.compare with
+let check_message_policy (module B : Board_intf.S) =
+  (* A board says what to do about the messages every design on it produces. A code ruled
+     on twice puts the reason for it in two places, and only the second rule ever
+     applies. *)
+  let codes = List.map B.message_policy.rules ~f:(fun rule -> rule.code) in
+  (match List.find_all_dups codes ~compare:Int.compare with
    | [] -> ()
    | dups ->
      print_s
        [%message
-         "Message code listed twice by the board" ~board:B.name ~_:(dups : int list)]);
-  List.iter B.allowed_message_codes ~f:(fun code ->
-    if List.mem Quartus_message.always_allowed_codes code ~equal:Int.equal
+         "Message code ruled on twice by the board" ~board:B.name ~_:(dups : int list)]);
+  List.iter B.message_policy.rules ~f:(fun (rule : Message_policy.rule) ->
+    if
+      List.exists Message_policy.always_allowed.rules ~f:(fun toolchain ->
+        toolchain.code = rule.code)
     then
       print_s
         [%message
-          "Message code already allowed for every board"
+          "Message code already ruled on for every board"
             ~board:B.name
-            ~(code : int)
-            ~hint:
-              "drop it from the board; it is in [Quartus_message.always_allowed_codes]"])
+            ~code:(rule.code : int)
+            ~hint:"drop it from the board; it is in [Message_policy.always_allowed]"];
+    if String.is_empty (String.strip rule.because)
+    then
+      print_s
+        [%message "Message rule with no reason" ~board:B.name ~code:(rule.code : int)]);
+  (* The severity floor is the design's decision. A board setting it would move it for
+     every design on that board, including one that has said nothing about it. *)
+  Option.iter B.message_policy.fail_at ~f:(fun fail_at ->
+    print_s
+      [%message
+        "A board sets the severity floor"
+          ~board:B.name
+          ~(fail_at : Quartus_message.severity)
+          ~hint:"[fail_at] belongs to the design's policy, not the board's"])
 ;;
 
 let check_other_clocks_are_routed (module B : Board_intf.S) =
@@ -527,8 +542,8 @@ module Make (B : Board_intf.S) = struct
     [%expect {| |}]
   ;;
 
-  let%expect_test "the board's allowed message codes are its own" =
-    check_allowed_message_codes (module B);
+  let%expect_test "the board's message rules are its own, and each has a reason" =
+    check_message_policy (module B);
     [%expect {| |}]
   ;;
 

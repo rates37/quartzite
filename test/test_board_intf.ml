@@ -121,9 +121,9 @@ module Dummy_basic = struct
   let global_assignments = []
   let raw_qsf_lines = []
 
-  (* The invented board has never been compiled for, so it knows of no warning it always
-     produces. *)
-  let allowed_message_codes = []
+  (* The invented board has never been compiled for, so it names no message of its
+     own. *)
+  let message_policy = Message_policy.empty
 end
 
 module Dummy_board = Board.Make (Dummy_basic)
@@ -671,21 +671,32 @@ let%expect_test "a peripheral whose pins don't match its ports is caught" =
     |}]
 ;;
 
-let%expect_test "a board repeating the toolchain's message codes is caught" =
-  (* Negative control for [check_allowed_message_codes]. 292013 is allowed for every
-     compile already, and 169177 is listed twice. *)
+let%expect_test "a board's message policy is checked against the toolchain's" =
+  (* Negative control for [check_message_policy]. 169177 is ruled on twice, 292013 is
+     allowed for every compile already, 13024 carries no reason, and the severity floor
+     is not a board's to set. *)
   let module Board = Board.Make (struct
       include Dummy_basic
 
-      let allowed_message_codes = [ 169177; 292013; 169177 ]
+      let message_policy =
+        Message_policy.create
+          ~fail_at:Critical_warning
+          [ Message_policy.allow 169177 ~because:"AN 447"
+          ; Message_policy.allow 292013 ~because:"LogicLock"
+          ; Message_policy.allow 169177 ~because:"AN 447 again"
+          ; Message_policy.allow 13024 ~because:""
+          ]
+      ;;
     end)
   in
-  Board_tests.check_allowed_message_codes (module Board);
+  Board_tests.check_message_policy (module Board);
   [%expect
     {|
-    ("Message code listed twice by the board" (board Dummy) (169177))
-    ("Message code already allowed for every board" (board Dummy) (code 292013)
-     (hint
-      "drop it from the board; it is in [Quartus_message.always_allowed_codes]"))
+    ("Message code ruled on twice by the board" (board Dummy) (169177))
+    ("Message code already ruled on for every board" (board Dummy) (code 292013)
+     (hint "drop it from the board; it is in [Message_policy.always_allowed]"))
+    ("Message rule with no reason" (board Dummy) (code 13024))
+    ("A board sets the severity floor" (board Dummy) (fail_at Critical_warning)
+     (hint "[fail_at] belongs to the design's policy, not the board's"))
     |}]
 ;;

@@ -207,13 +207,14 @@ module type Without_pins = sig
 
   (** {1 Warnings} *)
 
-  (** The message codes every design on this board produces, because of how the board is
-      wired rather than because of anything a design does.
+  (** What to do about the messages every design on this board produces, because of how
+      the board is wired rather than because of anything a design does.
 
-      [Project.main] adds these, and [Quartus_message.always_allowed_codes], to the
-      allowlist a design gives it, so a design lists only the codes it causes itself. Each
-      code carries a comment saying why it is acceptable. *)
-  val allowed_message_codes : int list
+      [Project.main] combines this with [Message_policy.always_allowed] and the design's
+      own policy, so a design says only what it causes itself. A board's rules are
+      [Message_policy.allow] with the reason the message is acceptable on this board; the
+      severity floor belongs to the design rather than to the board. *)
+  val message_policy : Message_policy.t
 end
 
 (** What a board author writes. *)

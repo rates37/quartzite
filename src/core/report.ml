@@ -679,29 +679,38 @@ let assert_fully_constrained t =
              nothing about it; constrain it in the .sdc or false-path it deliberately"]
 ;;
 
-let assert_messages_allowed messages ~allowed =
-  let allowed = Int.Set.of_list allowed in
+(* A message a rule promoted is reported with that rule's reason, so the build log says
+   which decision failed the build rather than only which message did. *)
+type violation =
+  { message : Quartus_message.t
+  ; promoted_because : string option [@sexp.option]
+  }
+[@@deriving sexp_of]
+
+let assert_messages_allowed messages ~policy =
   let unexpected =
-    List.filter messages ~f:(fun (message : Quartus_message.t) ->
-      not (Set.mem allowed message.code))
+    Message_policy.violations policy messages
+    |> List.map ~f:(fun (message, promoted_because) -> { message; promoted_because })
   in
   if not (List.is_empty unexpected)
   then
     raise_s
       [%message
-        "Quartus produced warnings that are not in the allowlist"
-          ~_:(unexpected : Quartus_message.t list)
+        "Quartus produced messages the policy fails on"
+          ~_:(unexpected : violation list)
           ~codes:
-            (List.map unexpected ~f:(fun message -> message.code)
+            (List.map unexpected ~f:(fun { message; _ } -> message.code)
              |> List.dedup_and_sort ~compare:Int.compare
              : int list)
           ~hint:
             "look each code up in Intel's message list, then either fix the design or \
-             add the code to [~allowed] with a comment saying why it is acceptable"]
+             add a [Message_policy.allow] rule for it saying why it is acceptable"]
 ;;
 
-let assert_no_unexpected_messages t ~allowed =
-  assert_messages_allowed (messages_at_least t Warning) ~allowed
+let assert_no_unexpected_messages t ~policy =
+  (* Every message is judged, not only the warnings: a [Message_policy.error] rule fails
+     on an informational code, which filtering first would hide. *)
+  assert_messages_allowed (messages t) ~policy
 ;;
 
 (* 1677312 -> "1,677,312", the way the fitter writes its own totals. *)
@@ -918,7 +927,7 @@ let assert_pins_honoured t pins =
              differs"]
 ;;
 
-let to_string_hum t =
+let to_string_hum ?policy t =
   let buffer = Buffer.create 512 in
   let line format = Printf.ksprintf (Buffer.add_string buffer) format in
   line "resources\n";
@@ -975,11 +984,14 @@ let to_string_hum t =
   (* Critical warnings have no section of their own. They are in [messages_at_least
      Warning] whichever source the report came from, and printing them separately as well
      printed each one twice. *)
-  let warnings = messages_at_least t Warning in
-  if not (List.is_empty warnings)
+  let described =
+    Message_policy.describe_all
+      (Option.value policy ~default:Message_policy.empty)
+      (messages t)
+  in
+  if not (List.is_empty described)
   then (
     line "messages\n";
-    List.iter warnings ~f:(fun message ->
-      line "  %s\n" (Quartus_message.to_string_hum message)));
+    List.iter described ~f:(fun message -> line "  %s\n" message));
   Buffer.contents buffer
 ;;

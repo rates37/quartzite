@@ -63,15 +63,17 @@ module Make (B : Board_intf.S) : sig
       to a hardcoded string, since declaring a version you haven't got causes its own
       problems.
 
-      [allowed_message_codes] turns a compile's warnings into build failures: any
-          message of warning severity or worse whose code is not listed exits non-zero,
-          naming what was not allowed. List only the codes this design causes.
-          [Quartus_message.always_allowed_codes] and the board's
-          [allowed_message_codes] are added to it here. Omitting the argument skips the
-          check, so a design with nothing of its own to allow passes [[]]. *)
+      [message_policy] turns a compile's warnings into build failures: any message at or
+      above the policy's severity floor, [Warning] unless the design moves it, whose code
+      no rule names exits non-zero, naming what failed and printing the reason beside
+      every message a rule matched. State only what this design causes.
+      [Message_policy.always_allowed] and the board's
+      [Board_intf.Without_pins.message_policy] are combined in here, with the design's
+      rules last so it can override either. Omitting the argument skips the check, so a
+      design with nothing of its own to say passes [Message_policy.empty]. *)
   val main
     :  ?quartus_version:string
-    -> ?allowed_message_codes:int list
+    -> ?message_policy:Message_policy.t
     -> Rtl_generator.Make(B).User_application.create_fn
     -> unit
 
@@ -86,7 +88,7 @@ module Make (B : Board_intf.S) : sig
       Use this one unless you build hierarchy; the scope is still there under [main]. *)
   val main_simple
     :  ?quartus_version:string
-    -> ?allowed_message_codes:int list
+    -> ?message_policy:Message_policy.t
     -> (Hardcaml.Signal.t Rtl_generator.Make(B).User_application.I.t
         -> Hardcaml.Signal.t Rtl_generator.Make(B).User_application.O.t)
     -> unit

@@ -444,25 +444,39 @@ let with_messages =
   lazy (Report.of_output_dir ~db_dir:"reference" ~project:"blinker" "reference" |> ok_exn)
 ;;
 
-let%expect_test "the allowlist accepts exactly the codes it is given" =
-  let allowed =
-    [ 13024 (* Output pins stuck at VCC or GND: the unused HEX segments. *)
-    ; 13410 (* The individual stuck pins under it. *)
-    ; 15610 (* clock2_50 and clock_adc_10 drive nothing in this design. *)
-    ; 15714 (* Incomplete I/O assignments, from the pins Quartus adds itself. *)
-    ; 18236 (* NUM_PARALLEL_PROCESSORS unset. *)
-    ; 21074 (* The two input pins behind 15610. *)
-    ; 169177 (* AN 447: the 3.3 V interface note every DE10-Lite design emits. *)
-    ; 292013 (* LogicLock needs a subscription licence. *)
+let blinker_policy =
+  Message_policy.create
+    [ Message_policy.allow
+        13024
+        ~because:"output pins stuck at VCC or GND: the unused HEX segments"
+    ; Message_policy.allow 13410 ~because:"the individual stuck pins under 13024"
+    ; Message_policy.allow
+        15610
+        ~because:"clock2_50 and clock_adc_10 drive nothing in this design"
+    ; Message_policy.allow
+        15714
+        ~because:"incomplete I/O assignments, from the pins Quartus adds itself"
+    ; Message_policy.allow 18236 ~because:"NUM_PARALLEL_PROCESSORS unset"
+    ; Message_policy.allow 21074 ~because:"the two input pins behind 15610"
+    ; Message_policy.allow
+        169177
+        ~because:"AN 447: the 3.3 V interface note every DE10-Lite design emits"
+    ; Message_policy.allow 292013 ~because:"LogicLock needs a subscription licence"
     ]
-  in
-  Report.assert_no_unexpected_messages (force with_messages) ~allowed;
+;;
+
+let%expect_test "the policy accepts exactly the codes it is given" =
+  let policy = blinker_policy in
+  Report.assert_no_unexpected_messages (force with_messages) ~policy;
   print_endline "no unexpected messages";
-  (* Drop one code from the list, and that warning has to be named. *)
+  (* Drop one rule from the policy, and that warning has to be named. *)
   (match
      Report.assert_no_unexpected_messages
        (force with_messages)
-       ~allowed:(List.filter allowed ~f:(fun code -> code <> 169177))
+       ~policy:
+         { policy with
+           rules = List.filter policy.rules ~f:(fun rule -> rule.code <> 169177)
+         }
    with
    | () -> print_endline "unexpectedly passed"
    | exception exn ->

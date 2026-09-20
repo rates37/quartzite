@@ -32,28 +32,29 @@ val sof : dir:string -> project:string -> string
 val or_die_on_raise : (unit -> unit) -> unit
 
 (** Applies [Report.assert_no_unexpected_messages], exiting with what it says rather than
-    raising. [allowed] of [None] skips the check, which is what a front end passes when
-    its allowlist flag was not given. *)
-val assert_allowed : Report.t -> allowed:int list option -> unit
+    raising. [policy] of [None] skips the check, which is what a front end passes when its
+    policy flag was not given. *)
+val assert_allowed : Report.t -> policy:Message_policy.t option -> unit
 
-(** Runs a full compile, prints the report, and puts it through [assert_allowed].
+(** Runs a full compile, prints the report with each message the policy matched carrying
+    its reason, and puts it through [assert_allowed].
 
     Returns the report so a caller can ask it anything else. *)
 val compile
   :  Toolchain.t
   -> dir:string
   -> project:string
-  -> allowed:int list option
+  -> policy:Message_policy.t option
   -> Report.t
 
-(** Runs analysis and synthesis alone, prints every message of warning severity or worse,
-    and applies [allowed] as [compile] does. Returns all the messages, including the
+(** Runs analysis and synthesis alone, prints the messages [policy] has something to say
+    about, and applies [policy] as [compile] does. Returns all the messages, including the
     informational ones that were not printed. *)
 val synthesize
   :  Toolchain.t
   -> dir:string
   -> project:string
-  -> allowed:int list option
+  -> policy:Message_policy.t option
   -> Quartus_message.t list
 
 (** Runs the fitter alone and reports as [synthesize] does. Needs a netlist, so the RTL
@@ -63,7 +64,7 @@ val fit
   :  Toolchain.t
   -> dir:string
   -> project:string
-  -> allowed:int list option
+  -> policy:Message_policy.t option
   -> Quartus_message.t list
 
 (** Runs the timing analyser alone against the fit already in [dir], prints the report,
@@ -76,7 +77,7 @@ val sta
   :  Toolchain.t
   -> dir:string
   -> project:string
-  -> allowed:int list option
+  -> policy:Message_policy.t option
   -> Report.t
 
 (** Runs the assembler alone, writing the .sof from the fit already in [dir], and reports
@@ -85,7 +86,7 @@ val assemble
   :  Toolchain.t
   -> dir:string
   -> project:string
-  -> allowed:int list option
+  -> policy:Message_policy.t option
   -> Quartus_message.t list
 
 (** Runs the early timing estimate flow, prints the report, and puts it through
@@ -94,7 +95,7 @@ val early_timing_estimate
   :  Toolchain.t
   -> dir:string
   -> project:string
-  -> allowed:int list option
+  -> policy:Message_policy.t option
   -> Report.t
 
 (** Configures the FPGA with [sof] over JTAG and prints the file programmed. *)

@@ -22,69 +22,73 @@ let or_die_on_raise f =
 let find_toolchain ?hint () = ok_or_die (Toolchain.find ?hint ())
 let sof ~dir ~project = dir ^/ "output_files" ^/ project ^ ".sof"
 
-let assert_allowed report ~allowed =
-  Option.iter allowed ~f:(fun allowed ->
-    or_die_on_raise (fun () -> Report.assert_no_unexpected_messages report ~allowed))
+(* [policy] of [None] prints the messages as a policy with no rules would and checks
+   nothing, which is what a front end whose policy flag was not given passes. *)
+let for_printing policy = Option.value policy ~default:Message_policy.empty
+
+let print_report report ~policy ~what =
+  printf "%s\n%s%!" what (Report.to_string_hum ~policy:(for_printing policy) report)
 ;;
 
-let compile toolchain ~dir ~project ~allowed =
+let assert_allowed report ~policy =
+  Option.iter policy ~f:(fun policy ->
+    or_die_on_raise (fun () -> Report.assert_no_unexpected_messages report ~policy))
+;;
+
+let compile toolchain ~dir ~project ~policy =
   let report = ok_or_die (Toolchain.compile toolchain ~dir ~project) in
-  printf "compiled\n%s%!" (Report.to_string_hum report);
-  assert_allowed report ~allowed;
+  print_report report ~policy ~what:"compiled";
+  assert_allowed report ~policy;
   report
 ;;
 
 (* A stage that returns messages rather than a report is reported the same way whichever
-   stage it was: print what it complained about, say how much, then apply the allowlist. *)
-let stage toolchain ~what ~run ~allowed =
+   stage it was: print what the policy says to print, say how much, then apply it. *)
+let stage toolchain ~what ~run ~policy =
   let messages = ok_or_die (run toolchain) in
-  let warnings =
-    List.filter messages ~f:(fun (message : Quartus_message.t) ->
-      Quartus_message.compare_severity message.severity Warning >= 0)
-  in
-  List.iter warnings ~f:(fun message ->
-    print_endline (Quartus_message.to_string_hum message));
-  printf "%s, %d warnings\n%!" what (List.length warnings);
-  Option.iter allowed ~f:(fun allowed ->
-    or_die_on_raise (fun () -> Report.assert_messages_allowed warnings ~allowed));
+  let printed = Message_policy.describe_all (for_printing policy) messages in
+  List.iter printed ~f:print_endline;
+  printf "%s, %d messages\n%!" what (List.length printed);
+  Option.iter policy ~f:(fun policy ->
+    or_die_on_raise (fun () -> Report.assert_messages_allowed messages ~policy));
   messages
 ;;
 
-let synthesize toolchain ~dir ~project ~allowed =
+let synthesize toolchain ~dir ~project ~policy =
   stage
     toolchain
     ~what:"analysis and synthesis passed"
     ~run:(fun toolchain -> Toolchain.synthesize toolchain ~dir ~project)
-    ~allowed
+    ~policy
 ;;
 
-let fit toolchain ~dir ~project ~allowed =
+let fit toolchain ~dir ~project ~policy =
   stage
     toolchain
     ~what:"fitted"
     ~run:(fun toolchain -> Toolchain.fit toolchain ~dir ~project)
-    ~allowed
+    ~policy
 ;;
 
-let assemble toolchain ~dir ~project ~allowed =
+let assemble toolchain ~dir ~project ~policy =
   stage
     toolchain
     ~what:"assembled"
     ~run:(fun toolchain -> Toolchain.assemble toolchain ~dir ~project)
-    ~allowed
+    ~policy
 ;;
 
-let sta toolchain ~dir ~project ~allowed =
+let sta toolchain ~dir ~project ~policy =
   let report = ok_or_die (Toolchain.sta toolchain ~dir ~project) in
-  printf "timing analysed\n%s%!" (Report.to_string_hum report);
-  assert_allowed report ~allowed;
+  print_report report ~policy ~what:"timing analysed";
+  assert_allowed report ~policy;
   report
 ;;
 
-let early_timing_estimate toolchain ~dir ~project ~allowed =
+let early_timing_estimate toolchain ~dir ~project ~policy =
   let report = ok_or_die (Toolchain.early_timing_estimate toolchain ~dir ~project) in
-  printf "estimated\n%s%!" (Report.to_string_hum report);
-  assert_allowed report ~allowed;
+  print_report report ~policy ~what:"estimated";
+  assert_allowed report ~policy;
   report
 ;;
 

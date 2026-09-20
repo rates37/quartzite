@@ -102,6 +102,6 @@ val global_assignments : (string * string) list
 (** Empty. See [Board_intf.Without_pins.raw_qsf_lines]. *)
 val raw_qsf_lines : string list
 
-(** AN 447 (code 169177), raised for the three 3.3 V clock inputs. Every compile for this board
-    emits it. See [Board_intf.Without_pins.allowed_message_codes]. *)
-val allowed_message_codes : int list
+(** Allows AN 447 (code 169177), raised for the three 3.3 V clock inputs. Every compile
+    for this board emits it. See [Board_intf.Without_pins.message_policy]. *)
+val message_policy : Message_policy.t
