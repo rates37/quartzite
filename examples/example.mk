@@ -37,7 +37,12 @@ CLI := cd $(ROOT) && $(DUNE) exec bin/main.exe --
 CLI_FLAGS := $(if $(QUARTUS_ROOT),-quartus-root $(QUARTUS_ROOT))
 SEEDS ?= 1,2,3,4
 
-.PHONY: help verilog project check estimate compile fit sta assemble sweep program flash clean
+# Extra flags for 'make clean', which is where -force goes: it deletes a generated file
+# that has been edited since, and is the only way to clean a directory emitted by a
+# version of quartzite that wrote no manifest.
+CLEAN_FLAGS ?=
+
+.PHONY: help verilog project check estimate compile fit sta assemble sweep program flash archive clean
 
 help:
 	@echo 'make verilog: print the generated Verilog on stdout (the only target that'
@@ -56,13 +61,16 @@ help:
 	@echo 'make program: the above, then configure the board over JTAG'
 	@echo 'make flash:   the above, but into $(FLASH_TARGET), so the board still'
 	@echo '              runs the design after a power cycle'
-	@echo 'make clean:   remove $(BUILD)'
+	@echo 'make archive: write $(BUILD)/$(PROJECT).qar, the project in one file'
+	@echo 'make clean:   remove everything quartzite and Quartus wrote into $(BUILD),'
+	@echo '              leaving a file you edited there by hand'
 	@echo
 	@echo 'Variables: QUARTUS_ROOT=DIR   Quartus install to use, if it is somewhere'
 	@echo '                              quartzite does not look by default'
 	@echo '           QUARTUS_VERSION=V  version to put in the .qpf, if no install'
 	@echo '           BUILD=DIR          output directory (default $(BUILD))'
 	@echo '           SEEDS=LIST         seeds for make sweep (default $(SEEDS))'
+	@echo '           CLEAN_FLAGS=-force make clean deletes an edited file too'
 
 verilog:
 	$(RUN)
@@ -99,5 +107,10 @@ program:
 flash:
 	$(RUN) -project $(PROJECT) -emit-project $(BUILD) -flash $(FLAGS)
 
+archive: project
+	$(CLI) archive -dir $(BUILD) -project $(PROJECT) $(CLI_FLAGS)
+
+# Through the CLI rather than 'rm -rf', so a file edited in $(BUILD) by hand is reported
+# and left. Pass -force to delete it too. Nothing to do if the project was never emitted.
 clean:
-	rm -rf $(BUILD)
+	@if [ -d $(BUILD) ]; then $(CLI) clean -dir $(BUILD) -all $(CLEAN_FLAGS); fi

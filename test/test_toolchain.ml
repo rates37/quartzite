@@ -392,6 +392,163 @@ let%expect_test "a device is selected by IDCODE, wherever it is on the chain" =
     |}]
 ;;
 
+(* [clean] runs nothing, so a project directory can be built by hand here: the files
+   [Project.emit] writes, with the manifest it leaves beside them, and a few of the things
+   Quartus and a seed sweep put there afterwards. *)
+let emit_project ~dir =
+  let module Board = Design.Make (Quartzite_de10_lite.De10_lite) in
+  let (_ : Build_inputs.t) =
+    Board.Project.emit
+      (fun _scope (i : _ Board.User_application.I.t) ->
+         { Board.User_application.empty_output with leds = i.switches })
+      ~dir
+      ~project:"blinker"
+      ~quartus_version:"18.1.0"
+  in
+  List.iter [ "db"; "output_files"; "seeds" ] ~f:(fun directory ->
+    Core_unix.mkdir (dir ^/ directory));
+  Out_channel.write_all (dir ^/ "db" ^/ "blinker.map.qmsg") ~data:"";
+  Out_channel.write_all (dir ^/ "output_files" ^/ "blinker.sof") ~data:"";
+  Out_channel.write_all (dir ^/ "seeds" ^/ "compile.log") ~data:""
+;;
+
+let list_directory dir =
+  Stdlib.Sys.readdir dir
+  |> Array.to_list
+  |> List.sort ~compare:String.compare
+  |> List.iter ~f:(printf "  %s\n")
+;;
+
+let rec remove_tree path =
+  if Stdlib.Sys.is_directory path
+  then (
+    Array.iter (Stdlib.Sys.readdir path) ~f:(fun entry -> remove_tree (path ^/ entry));
+    Core_unix.rmdir path)
+  else Stdlib.Sys.remove path
+;;
+
+(* mkdtemp names the directory after the process, so an error naming it is not something an
+   expect test can hold. *)
+let clean ~dir ~all ~force =
+  match Toolchain.clean ~dir ~all ~force with
+  | Ok result -> print_string (Toolchain.Clean.to_string_hum result)
+  | Error error ->
+    print_endline
+      (String.substr_replace_all (Error.to_string_hum error) ~pattern:dir ~with_:"DIR")
+;;
+
+let%expect_test "[clean] deletes what a build left and leaves the project" =
+  let dir = Core_unix.mkdtemp "quartzite_clean" in
+  emit_project ~dir;
+  (* Something the user put in the project directory themselves. *)
+  Out_channel.write_all (dir ^/ "notes.txt") ~data:"mine\n";
+  clean ~dir ~all:false ~force:false;
+  print_endline "left:";
+  list_directory dir;
+  remove_tree dir;
+  [%expect
+    {|
+    removed seeds/
+    removed db/
+    removed output_files/
+    left:
+      blinker.qpf
+      blinker.qsf
+      blinker.sdc
+      de10_lite_top.v
+      notes.txt
+      quartzite-manifest.txt
+    |}]
+;;
+
+let%expect_test "[clean -all] keeps a file that has been edited since" =
+  let dir = Core_unix.mkdtemp "quartzite_clean_all" in
+  emit_project ~dir;
+  Out_channel.write_all (dir ^/ "notes.txt") ~data:"mine\n";
+  (* A constraint added to the generated .sdc by hand is work [clean] must not throw
+     away. *)
+  Out_channel.write_all
+    (dir ^/ "blinker.sdc")
+    ~data:
+      (In_channel.read_all (dir ^/ "blinker.sdc")
+       ^ "\nset_false_path -from [all_inputs]\n");
+  clean ~dir ~all:true ~force:false;
+  print_endline "left:";
+  list_directory dir;
+  (* The .qpf is gone, so a second [clean] has nothing it will act on. *)
+  clean ~dir ~all:true ~force:false;
+  remove_tree dir;
+  [%expect
+    {|
+    removed seeds/
+    removed db/
+    removed output_files/
+    removed de10_lite_top.v
+    removed blinker.qsf
+    removed blinker.qpf
+    removed quartzite-manifest.txt
+    kept blinker.sdc: changed since quartzite wrote it
+    left:
+      blinker.sdc
+      notes.txt
+    ("Not a Quartus project directory" DIR
+     (looked_for "a .qpf")
+     (hint
+      "clean only deletes from a directory a project was emitted into, so pass the directory the .qsf, .sdc and .qpf are in"))
+    |}]
+;;
+
+let%expect_test "[clean -all -force] deletes an edited file too" =
+  let dir = Core_unix.mkdtemp "quartzite_clean_force" in
+  emit_project ~dir;
+  Out_channel.write_all (dir ^/ "blinker.sdc") ~data:"edited\n";
+  clean ~dir ~all:true ~force:true;
+  print_endline "left:";
+  list_directory dir;
+  remove_tree dir;
+  [%expect
+    {|
+    removed seeds/
+    removed db/
+    removed output_files/
+    removed de10_lite_top.v
+    removed blinker.qsf
+    removed blinker.sdc
+    removed blinker.qpf
+    removed quartzite-manifest.txt
+    left:
+    |}]
+;;
+
+let%expect_test "[clean -all] with no manifest says what to do about it" =
+  let dir = Core_unix.mkdtemp "quartzite_clean_manifest" in
+  emit_project ~dir;
+  Stdlib.Sys.remove (dir ^/ Manifest.file_name);
+  clean ~dir ~all:true ~force:false;
+  (* The refusal is over the files, and the directories are still there. *)
+  print_endline "left:";
+  list_directory dir;
+  remove_tree dir;
+  [%expect
+    {|
+    ("Without a manifest nothing here can be told apart from a file you wrote yourself. -force removes the directory's contents anyway"
+     (("No quartzite manifest in this directory"
+       (expected DIR/quartzite-manifest.txt)
+       (hint
+        "one is written when the project is emitted, so a directory from an earlier version of quartzite has none"))
+      (Sys_error
+       "DIR/quartzite-manifest.txt: No such file or directory")))
+    left:
+      blinker.qpf
+      blinker.qsf
+      blinker.sdc
+      db
+      de10_lite_top.v
+      output_files
+      seeds
+    |}]
+;;
+
 let%expect_test "IDCODEs compare without the revision bits" =
   let same a b = printf "0x%08X 0x%08X  %b\n" a b (Toolchain.Cable.same_part a b) in
   same 0x031050DD 0x031050DD;

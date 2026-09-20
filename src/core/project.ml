@@ -56,11 +56,23 @@ module Make (B : Board_intf.S) = struct
     build_inputs
   ;;
 
-  let emitted_files ~project build_inputs =
+  let generated_files ~project build_inputs =
     ((top_name ^ ".v")
      :: List.map [ ".qsf"; ".sdc"; ".qpf" ] ~f:(fun extension -> project ^ extension))
     @ List.map (Build_inputs.files_to_write build_inputs) ~f:fst
     @ List.map (Build_inputs.files_to_copy build_inputs) ~f:fst
+  ;;
+
+  let emit create ~dir ~project ~quartus_version =
+    let build_inputs = emit create ~dir ~project ~quartus_version in
+    (* Written last, so it records every file as it ended up on disk. Deleting the project
+       later reads it to tell a generated file from one the user wrote or edited. *)
+    Manifest.write ~dir ~files:(generated_files ~project build_inputs);
+    build_inputs
+  ;;
+
+  let emitted_files ~project build_inputs =
+    generated_files ~project build_inputs @ [ Manifest.file_name ]
   ;;
 
   (* A design's policy carries only what that design causes. The toolchain's and the

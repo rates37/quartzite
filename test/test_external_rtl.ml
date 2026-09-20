@@ -172,6 +172,7 @@ let%expect_test "[emit] copies the source into the project directory" =
     de10_lite.sdc
     de10_lite_top.v
     inverter.v
+    quartzite-manifest.txt
 
     the copy has the contents of the file on disk: true
 
@@ -181,6 +182,7 @@ let%expect_test "[emit] copies the source into the project directory" =
       de10_lite.sdc
       de10_lite.qpf
       inverter.v
+      quartzite-manifest.txt
     |}]
 ;;
 

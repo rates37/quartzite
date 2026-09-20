@@ -724,6 +724,118 @@ let sweep_seeds ?jobs ?(on_output = echo) t ~dir ~project ~seeds =
     Option.compare Float.compare (slowest_fmax_mhz b) (slowest_fmax_mhz a))
 ;;
 
+(* Everything a build leaves in a project directory, as opposed to the project itself.
+   [seeds] is one compile per seed, which is the largest of them. *)
+let generated_directories = seeds_directory :: quartus_output_directories
+
+module Clean = struct
+  type t =
+    { removed : string list
+    ; kept : (string * string) list
+    }
+  [@@deriving sexp_of]
+
+  let to_string_hum { removed; kept } =
+    let lines =
+      List.map removed ~f:(sprintf "removed %s")
+      @ List.map kept ~f:(fun (file, why) -> sprintf "kept %s: %s" file why)
+    in
+    match lines with
+    | [] -> "nothing to remove\n"
+    | lines -> String.concat (List.map lines ~f:(fun line -> line ^ "\n"))
+  ;;
+end
+
+let modified_by_hand = "changed since quartzite wrote it"
+
+(* What [clean ~all] deletes beyond the generated directories: the files the manifest
+   vouches for, and the manifest itself. A file that has changed is only deleted under
+   [force], and anything the manifest never listed is left where it is. *)
+let files_to_clean ~dir ~force =
+  let open Or_error.Let_syntax in
+  match Manifest.load ~dir with
+  | Ok manifest ->
+    let removed, kept =
+      List.partition_map (Manifest.entries manifest ~dir) ~f:(fun (file, status) ->
+        match status with
+        | Unchanged -> First file
+        | Missing -> Second None
+        | Modified -> if force then First file else Second (Some (file, modified_by_hand)))
+    in
+    Ok (removed @ [ Manifest.file_name ], List.filter_opt kept)
+  | Error error ->
+    if not force
+    then
+      Error
+        (Error.tag
+           error
+           ~tag:
+             "Without a manifest nothing here can be told apart from a file you wrote \
+              yourself. -force removes the directory's contents anyway")
+    else (
+      let%map entries = Or_error.try_with (fun () -> Stdlib.Sys.readdir dir) in
+      ( Array.to_list entries
+        |> List.sort ~compare:String.compare
+        |> List.filter ~f:(fun entry ->
+          not (List.mem generated_directories entry ~equal:String.equal))
+      , [] ))
+;;
+
+let clean ~dir ~all ~force =
+  let open Or_error.Let_syntax in
+  let%bind entries =
+    Or_error.try_with (fun () -> Stdlib.Sys.readdir dir)
+    |> Or_error.tag_s
+         ~tag:[%message "Cannot read the project directory" ~_:(dir : string)]
+  in
+  let%bind () =
+    if Array.exists entries ~f:(String.is_suffix ~suffix:".qpf")
+    then Ok ()
+    else
+      Or_error.error_s
+        [%message
+          "Not a Quartus project directory"
+            ~_:(dir : string)
+            ~looked_for:"a .qpf"
+            ~hint:
+              "clean only deletes from a directory a project was emitted into, so pass \
+               the directory the .qsf, .sdc and .qpf are in"]
+  in
+  (* Nothing is deleted until every part of the job is known, so a refusal over the files
+     does not leave the directories already gone. *)
+  let directories =
+    List.filter generated_directories ~f:(fun directory -> exists (dir ^/ directory))
+  in
+  let%bind files, kept = if all then files_to_clean ~dir ~force else Ok ([], []) in
+  let%map () =
+    Or_error.try_with (fun () ->
+      List.iter (directories @ files) ~f:(fun entry ->
+        Directory_tree.remove (dir ^/ entry)))
+  in
+  { Clean.removed = List.map directories ~f:(fun directory -> directory ^ "/") @ files
+  ; kept
+  }
+;;
+
+let archive ?(on_output = echo) t ~dir ~project ?output ?(include_output = false) () =
+  let open Or_error.Let_syntax in
+  let%bind () = check_build_directory t ~dir in
+  let qar = Option.value output ~default:(project ^ ".qar") in
+  let%map () =
+    let output, status =
+      run
+        ~on_output
+        t
+        "quartus_sh"
+        ([ "--archive"; project; "-output"; qar ]
+         @ if include_output then [ "-include_output" ] else [])
+        ~dir
+    in
+    check ~what:"Archiving failed" ~tool:"quartus_sh" ~output ~status ()
+  in
+  dir ^/ qar
+;;
+
 let chain_unreadable output =
   String.is_substring output ~substring:"JTAG chain broken"
   || String.is_substring output ~substring:"Unable to read device chain"

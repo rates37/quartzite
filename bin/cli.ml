@@ -609,6 +609,64 @@ let sweep =
          best)
 ;;
 
+let archive =
+  Command.basic
+    ~summary:"write a .qar of the project, the file you send to someone else"
+    ~readme:(fun () ->
+      "A quartzite project is generated, so the OCaml is what you would naturally send \
+       and is not something the recipient can open. The archive holds the project files \
+       and every source they name, and Quartus restores it with Project > Restore \
+       Archived Project.")
+    (let%map_open.Command dir = dir_flag
+     and project = project_flag
+     and output =
+       flag
+         "-output"
+         (optional string)
+         ~doc:"FILE the archive, relative to DIR (default: PROJECT.qar)"
+     and include_output =
+       flag
+         "-include-output"
+         no_arg
+         ~doc:
+           " archive the compilation database and the output files too, which reproduces \
+            one compile rather than the design"
+     and quartus_root = quartus_root_flag in
+     fun () ->
+       let toolchain = find_toolchain quartus_root in
+       let qar =
+         ok_or_die (Toolchain.archive toolchain ~dir ~project ?output ~include_output ())
+       in
+       printf "wrote %s\n" qar)
+;;
+
+let clean =
+  Command.basic
+    ~summary:"delete what a build left in a project directory"
+    ~readme:(fun () ->
+      "Removes db/, incremental_db/, output_files/, qdb/, greybox_tmp/, simulation/ and \
+       seeds/, and leaves the generated project files so the next compile needs no \
+       re-emit. -all removes those as well.\n\n\
+       Which files quartzite generated comes from the manifest it wrote beside them, so \
+       a file edited since, and any file quartzite never wrote, is kept and reported. \
+       -force deletes an edited file too, and is the only way to use -all in a directory \
+       with no manifest. A directory with no .qpf in it is refused.")
+    (let%map_open.Command dir = dir_flag
+     and all =
+       flag
+         "-all"
+         no_arg
+         ~doc:
+           " delete the generated project files as well: .qsf, .sdc, .qpf, .v and \
+            anything the design contributed"
+     and force =
+       flag "-force" no_arg ~doc:" delete files that have changed since they were written"
+     in
+     fun () ->
+       let result = ok_or_die (Toolchain.clean ~dir ~all ~force) in
+       print_string (Toolchain.Clean.to_string_hum result))
+;;
+
 let boards_command boards =
   Command.basic
     ~summary:"list the boards quartzite supports"
@@ -651,6 +709,8 @@ let command boards =
     ; "cables", cables
     ; "report", report boards
     ; "sweep", sweep
+    ; "archive", archive
+    ; "clean", clean
     ; "boards", boards_command boards
     ; "pins", pins boards
     ; "doctor", doctor boards

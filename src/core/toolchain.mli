@@ -315,6 +315,61 @@ val sweep_seeds
     assignment removed and both appended. Exposed so it can be tested without a compile. *)
 val with_seed : qsf:string -> seed:int -> processors:int -> string
 
+(** What [clean] did. *)
+module Clean : sig
+  type t =
+    { removed : string list
+      (** What was deleted, relative to the project directory. A directory has a
+                trailing slash. *)
+    ; kept : (string * string) list
+      (** A file [clean] was asked to delete and did not, with the reason. *)
+    }
+  [@@deriving sexp_of]
+
+  (** One line per entry, which is how [quartzite clean] prints it. *)
+  val to_string_hum : t -> string
+end
+
+(** Deletes what a build left in [dir]: db/, incremental_db/, output_files/, qdb/,
+    greybox_tmp/, simulation/, and the seeds/ directory a sweep compiles in. The generated
+    project files stay, so the next compile needs no re-emit.
+
+    [all] also deletes the generated project files, the .qsf, .sdc, .qpf, .v and everything
+    a design contributed, leaving the directory empty of quartzite's work.
+
+    Which files those are comes from the [Manifest] that [Project.emit] wrote, so a file
+    that was edited by hand since, and any file quartzite never wrote, is left where it is
+    and reported in [Clean.kept]. [force] deletes an edited file too, and is the only way
+    to clean [all] out of a directory with no manifest, where nothing distinguishes a
+    generated file from one the user put there.
+
+    An error if [dir] holds no .qpf, which is the one check that this is a project
+    directory rather than something else the user named. Nothing is deleted unless the
+    whole job is possible, so a refusal over the files leaves the directories alone. *)
+val clean : dir:string -> all:bool -> force:bool -> Clean.t Or_error.t
+
+(** Writes a Quartus archive of [project] in [dir] and returns its path. A .qar holds the
+    project files and every source they name, which is what you send to a colleague or to
+    vendor support. Quartus opens one with Project > Restore Archived Project.
+
+    [output] names the file, relative to [dir], and defaults to <project>.qar. An existing
+    file of that name is overwritten. [include_output] adds the compilation database and
+    the output files, which makes the archive much larger and is what reproduces a specific
+    compile rather than the design.
+
+    quartus_sh runs Analysis & Elaboration while archiving unless the project has a
+    compilation database already, so this takes as long as a synthesis run on a project
+    that has never been compiled. *)
+val archive
+  :  ?on_output:(string -> unit)
+  -> t
+  -> dir:string
+  -> project:string
+  -> ?output:string
+  -> ?include_output:bool
+  -> unit
+  -> string Or_error.t
+
 (** The lowest Fmax across the report's clocks, restricted where the report gives it,
     which is what [sweep_seeds] ranks by. [None] if no clock has one. *)
 val slowest_fmax_mhz : Report.t -> float option

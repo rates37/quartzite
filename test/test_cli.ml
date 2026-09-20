@@ -521,5 +521,6 @@ let%expect_test "emit lists every file it wrote, contributed files included" =
     p.sdc
     p.qpf
     ip/rom.mif
+    quartzite-manifest.txt
     |}]
 ;;

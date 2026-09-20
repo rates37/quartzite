@@ -25,6 +25,9 @@ module Make (B : Board_intf.S) : sig
       failure, and finding out here costs seconds instead of the several minutes it takes
       the fitter to reach "Error (12006): Node instance instantiates undefined entity".
 
+      A {!Manifest} listing all of them, with a digest of each, goes in beside them, so
+      [Toolchain.clean] can delete what was generated here and leave anything else alone.
+
       Returns what the design contributed so a caller knows which files exist. *)
   val emit
     :  Rtl_generator.Make(B).User_application.create_fn
@@ -35,8 +38,8 @@ module Make (B : Board_intf.S) : sig
 
   (** The names, relative to the project directory, of every file [emit] put there for
       [project]: the top level, the three project files, each file the design generated,
-      and each file it had copied in. [main] prints this list after emitting, so a build
-      rule naming the files as targets can be checked against it. *)
+      each file it had copied in, and the manifest. [main] prints this list after emitting,
+      so a build rule naming the files as targets can be checked against it. *)
   val emitted_files : project:string -> Build_inputs.t -> string list
 
   (** Standard [main] for an example design.

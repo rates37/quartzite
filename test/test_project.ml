@@ -80,7 +80,7 @@ let%expect_test "the generated top level's ports" =
     |}]
 ;;
 
-let%expect_test "[-emit-project] produces four files" =
+let%expect_test "[-emit-project] produces the project files and a manifest" =
   let dir = "emit_project_output" in
   let (_ : Build_inputs.t) =
     Project.emit
@@ -99,5 +99,6 @@ let%expect_test "[-emit-project] produces four files" =
     de10_lite.qsf
     de10_lite.sdc
     de10_lite_top.v
+    quartzite-manifest.txt
     |}]
 ;;
