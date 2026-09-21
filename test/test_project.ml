@@ -18,7 +18,10 @@ let%expect_test "the check notices a port added on only one side" =
   let module Renamed = struct
     include De10_lite
 
-    let leds_port = "led"
+    module Leds = Board_intf.Port (struct
+        let name = "led"
+        let width = num_leds
+      end)
   end
   in
   Board_tests.check_ports_match_pins (module Renamed);

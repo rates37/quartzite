@@ -47,6 +47,12 @@ val adc_clk : Clock.t
     one to another must resynchronise it with [Utilities.synchronizer]. *)
 val related_clock_groups : Clock.t list list
 
+(** {1 Fixed peripherals} *)
+
+module Switches : Hardcaml.Interface.S with type 'a t = 'a
+module Keys : Hardcaml.Interface.S with type 'a t = 'a
+module Leds : Hardcaml.Interface.S with type 'a t = 'a
+
 (** {1 Counts. Zero means the board lacks it entirely.} *)
 
 val num_switches : int
@@ -64,9 +70,6 @@ val seven_segment_active_low : bool
 
 (** {1 RTL port names} *)
 
-val switches_port : string
-val keys_port : string
-val leds_port : string
 val seven_segment_port : string
 
 (** {1 Timing} *)

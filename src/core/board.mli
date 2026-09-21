@@ -42,13 +42,13 @@ val check_related_clock_groups : (module Board_intf.Basic) -> unit
     paired with the device module for a different chip. *)
 val check_device : (module Board_intf.Basic) -> unit
 
-(** [num_switches], [num_keys] and [num_leds] are at least 1, and [num_seven_segment] is
-    not negative. *)
+(** [Switches], [Keys] and [Leds] are each no port or one port of at least one bit, and
+    [num_seven_segment] is not negative. *)
 val check_counts : (module Board_intf.Basic) -> unit
 
-(** The four fixed port names are non-empty, the three scalar ones are ports of
-    [Pins.core], and [Pins.core] has a port for every display [num_seven_segment]
-    declares. *)
+(** The fixed port names are non-empty, the ports of [Switches], [Keys] and [Leds] are
+    ports of [Pins.core], and [Pins.core] has a port for every display
+    [num_seven_segment] declares. *)
 val check_port_names : (module Board_intf.Basic) -> unit
 
 (** Every I/O bank [pins] reaches holds one supply voltage, by [Io_bank.check] against the
@@ -61,3 +61,6 @@ module Make (B : Board_intf.Basic) :
   with module Device = B.Device
    and module Peripherals = B.Peripherals
    and module Clocks = B.Clocks
+   and module Switches = B.Switches
+   and module Keys = B.Keys
+   and module Leds = B.Leds

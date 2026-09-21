@@ -126,6 +126,31 @@ module Make (B : Board_intf.S) = struct
 
   let get_bit port ~index = Bits.to_int (Bits.select !port index index) = 1
 
+  (* A fixed peripheral is one port on a board that has it and none on a board that does
+     not. [Board.Make] has checked there is never more than one. *)
+  let fixed_port ~peripheral ports =
+    match ports with
+    | [ port ] -> port
+    | _ ->
+      raise_s
+        [%message
+          "This board has no such peripheral"
+            ~board:(B.name : string)
+            ~(peripheral : string)]
+  ;;
+
+  let switches_port inputs =
+    fixed_port ~peripheral:"switches" (B.Switches.to_list inputs.Generator.Top.I.switches)
+  ;;
+
+  let keys_port inputs =
+    fixed_port ~peripheral:"keys" (B.Keys.to_list inputs.Generator.Top.I.keys)
+  ;;
+
+  let leds_port outputs =
+    fixed_port ~peripheral:"leds" (B.Leds.to_list outputs.Generator.Top.O.leds)
+  ;;
+
   (* A key reads low when pressed on a board wired that way, so "released" is not
      necessarily zero and the inputs cannot just be left at their initial value. *)
   let key_level ~pressed = if B.keys_active_low then not pressed else pressed
@@ -152,7 +177,7 @@ module Make (B : Board_intf.S) = struct
     in
     let inputs = Cyclesim.inputs sim in
     for index = 0 to B.num_keys - 1 do
-      set_bit inputs.keys ~index ~high:(key_level ~pressed:false)
+      set_bit (keys_port inputs) ~index ~high:(key_level ~pressed:false)
     done;
     let driven = driven_ports inputs in
     { sim
@@ -190,7 +215,7 @@ module Make (B : Board_intf.S) = struct
       Array.iteri t.bounce ~f:(fun index queue ->
         match Queue.dequeue queue with
         | None -> ()
-        | Some pressed -> set_bit t.inputs.keys ~index ~high:(key_level ~pressed));
+        | Some pressed -> set_bit (keys_port t.inputs) ~index ~high:(key_level ~pressed));
       record t;
       Cyclesim.cycle t.sim
     done
@@ -213,7 +238,7 @@ module Make (B : Board_intf.S) = struct
     cycles t (Clock.cycles_of_span_exn t.clock span)
   ;;
 
-  let set_switch t index high = set_bit t.inputs.switches ~index ~high
+  let set_switch t index high = set_bit (switches_port t.inputs) ~index ~high
 
   let set_switches t value =
     (* note: [Bits.of_int] truncates. *)
@@ -225,10 +250,11 @@ module Make (B : Board_intf.S) = struct
             ~(value : int)
             ~switches:(B.num_switches : int)
             ~largest:((1 lsl B.num_switches) - 1 : int)];
-    t.inputs.switches := Bits.of_int ~width:B.num_switches value
+    switches_port t.inputs := Bits.of_int ~width:B.num_switches value
   ;;
 
   let set_key ?bounce t index ~pressed =
+    let port = keys_port t.inputs in
     if index < 0 || index >= B.num_keys
     then
       raise_s
@@ -237,7 +263,7 @@ module Make (B : Board_intf.S) = struct
     let queue = t.bounce.(index) in
     Queue.clear queue;
     match bounce with
-    | None -> set_bit t.inputs.keys ~index ~high:(key_level ~pressed)
+    | None -> set_bit port ~index ~high:(key_level ~pressed)
     | Some span ->
       let segment = Int.max 1 (Clock.cycles_of_span_exn t.clock span / bounce_segments) in
       for index = 0 to bounce_segments - 1 do
@@ -255,9 +281,9 @@ module Make (B : Board_intf.S) = struct
   let release ?bounce t index = set_key ?bounce t index ~pressed:false
 
   module Physical = struct
-    let switches t = !(t.inputs.switches)
-    let keys t = !(t.inputs.keys)
-    let leds t = !(t.outputs.leds)
+    let switches t = !(switches_port t.inputs)
+    let keys t = !(keys_port t.inputs)
+    let leds t = !(leds_port t.outputs)
 
     let display t index =
       match List.nth t.outputs.seven_segment index with
@@ -274,7 +300,9 @@ module Make (B : Board_intf.S) = struct
     let peripheral_outputs t = t.outputs.peripherals
   end
 
-  let leds t = Array.init B.num_leds ~f:(fun index -> get_bit t.outputs.leds ~index)
+  let leds t =
+    Array.init B.num_leds ~f:(fun index -> get_bit (leds_port t.outputs) ~index)
+  ;;
 
   let displays t =
     Array.init B.num_seven_segment ~f:(fun index ->
@@ -283,10 +311,10 @@ module Make (B : Board_intf.S) = struct
         (Physical.display t index))
   ;;
 
-  let switch_is_up t index = get_bit t.inputs.switches ~index
+  let switch_is_up t index = get_bit (switches_port t.inputs) ~index
 
   let key_is_pressed t index =
-    let high = get_bit t.inputs.keys ~index in
+    let high = get_bit (keys_port t.inputs) ~index in
     if B.keys_active_low then not high else high
   ;;
 

@@ -19,8 +19,8 @@ module Make (B : Board_intf.S) = struct
     module Pre_i = struct
       type 'a t =
         { clocks : 'a list [@length num_clocks]
-        ; switches : 'a [@bits B.num_switches]
-        ; keys : 'a [@bits B.num_keys]
+        ; switches : 'a B.Switches.t
+        ; keys : 'a B.Keys.t
         ; peripherals : 'a B.Peripherals.I.t
         }
       [@@deriving sexp_of, hardcaml]
@@ -28,7 +28,7 @@ module Make (B : Board_intf.S) = struct
 
     module Pre_o = struct
       type 'a t =
-        { leds : 'a [@bits B.num_leds]
+        { leds : 'a B.Leds.t
         ; seven_segment : 'a list [@length B.num_seven_segment] [@bits display_bits]
         ; peripherals : 'a B.Peripherals.O.t
         }
@@ -44,8 +44,8 @@ module Make (B : Board_intf.S) = struct
           (struct
             let port_names_and_widths =
               { Pre_i.clocks = List.map B.clocks ~f:(fun clock -> clock.Clock.port, 1)
-              ; switches = B.switches_port, B.num_switches
-              ; keys = B.keys_port, B.num_keys
+              ; switches = B.Switches.port_names_and_widths
+              ; keys = B.Keys.port_names_and_widths
               ; peripherals = B.Peripherals.I.port_names_and_widths
               }
             ;;
@@ -61,7 +61,7 @@ module Make (B : Board_intf.S) = struct
           (Pre_o)
           (struct
             let port_names_and_widths =
-              { Pre_o.leds = B.leds_port, B.num_leds
+              { Pre_o.leds = B.Leds.port_names_and_widths
               ; seven_segment =
                   List.init B.num_seven_segment ~f:(fun i ->
                     Printf.sprintf "%s%d" B.seven_segment_port i, display_bits)
@@ -95,7 +95,7 @@ module Make (B : Board_intf.S) = struct
     let other_clocks = B.Clocks.map B.Clocks.clocks ~f:clock_port in
     let clear = Reset.power_on ~clock in
     (* Polarity is a board property. This is the only place it gets applied. *)
-    let buttons = if B.keys_active_low then ~:(i.keys) else i.keys in
+    let buttons = if B.keys_active_low then B.Keys.map i.keys ~f:( ~: ) else i.keys in
     let output =
       user_create
         scope

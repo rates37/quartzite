@@ -3,13 +3,47 @@ open! Base
 open Hardcaml
 
 module Make (B : Board_intf.S) = struct
+  (* The board names a fixed port after its pins ("sw", "key"). The design's module takes
+     the logical name, so the pin names stay in the top level. *)
+  module Logical
+      (X : Interface.S)
+      (Name : sig
+         val name : string
+       end) =
+    Interface.Update
+      (X)
+      (struct
+        let port_names_and_widths = X.map X.port_widths ~f:(fun width -> Name.name, width)
+      end)
+
+  module Switches =
+    Logical
+      (B.Switches)
+      (struct
+        let name = "switches"
+      end)
+
+  module Buttons =
+    Logical
+      (B.Keys)
+      (struct
+        let name = "buttons"
+      end)
+
+  module Leds =
+    Logical
+      (B.Leds)
+      (struct
+        let name = "leds"
+      end)
+
   module I = struct
     type 'a t =
       { clock : 'a
       ; clear : 'a
       ; other_clocks : 'a B.Clocks.t [@rtlprefix "clock_"]
-      ; switches : 'a [@bits B.num_switches]
-      ; buttons : 'a [@bits B.num_keys]
+      ; switches : 'a Switches.t
+      ; buttons : 'a Buttons.t
       ; peripherals : 'a B.Peripherals.I.t
       }
     [@@deriving sexp_of, hardcaml]
@@ -17,7 +51,7 @@ module Make (B : Board_intf.S) = struct
 
   module O = struct
     type 'a t =
-      { leds : 'a [@bits B.num_leds]
+      { leds : 'a Leds.t
       ; seven_segment : 'a Seven_segment.t list
             [@length B.num_seven_segment] [@rtlprefix "hex_"]
       ; peripherals : 'a B.Peripherals.O.t

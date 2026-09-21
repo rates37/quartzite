@@ -229,7 +229,9 @@ let check_other_clocks_are_routed (module B : Board_intf.S) =
     let create _scope (i : Signal.t User.I.t) =
       { User.empty_output with
         leds =
-          Signal.uresize (List.nth_exn (B.Clocks.to_list i.other_clocks) index) B.num_leds
+          B.Leds.map
+            B.Leds.port_widths
+            ~f:(Signal.uresize (List.nth_exn (B.Clocks.to_list i.other_clocks) index))
       }
     in
     let sim =
@@ -245,7 +247,9 @@ let check_other_clocks_are_routed (module B : Board_intf.S) =
     List.iter [ 0; 1; 0 ] ~f:(fun level ->
       port := Bits.of_int ~width:1 level;
       Cyclesim.cycle sim;
-      let seen = Bits.to_int (Bits.select !(outputs.leds) 0 0) in
+      let seen =
+        Bits.to_int (Bits.select !(List.hd_exn (B.Leds.to_list outputs.leds)) 0 0)
+      in
       if seen <> level
       then
         print_s
@@ -278,11 +282,23 @@ module Make (B : Board_intf.S) = struct
   module Board = Design.Make (B)
   open Board
 
+  (* The fixed peripherals' types are abstract inside this functor, as in any design
+     written over [Board_intf.S], so a signal goes in and out through [map] and
+     [to_list]. The checks drive a design through its keys and observe it on its LEDs, so
+     they assume a board has both. Those that need switches skip a board with too few. *)
+  let leds signal = B.Leds.map B.Leds.port_widths ~f:(Signal.uresize signal)
+
+  let switches (i : Signal.t User_application.I.t) =
+    Signal.concat_lsb (B.Switches.to_list i.switches)
+  ;;
+
   let%expect_test "buttons are presented active high" =
     (* The physical pin reads low when a key is pressed on a board wired that way, and the
        design sees a 1 regardless. That asymmetry is the whole point. *)
     let create _scope (i : Signal.t User_application.I.t) =
-      { User_application.empty_output with leds = Signal.uresize i.buttons B.num_leds }
+      { User_application.empty_output with
+        leds = leds (Signal.concat_lsb (B.Keys.to_list i.buttons))
+      }
     in
     if B.num_keys > B.num_leds
     then
@@ -323,7 +339,7 @@ module Make (B : Board_intf.S) = struct
     then ()
     else (
       let create _scope (i : Signal.t User_application.I.t) =
-        let glyph = Seven_segment.of_hex_nibble (Signal.select i.switches 3 0) in
+        let glyph = Seven_segment.of_hex_nibble (Signal.select (switches i) 3 0) in
         { User_application.empty_output with
           seven_segment = glyph :: List.tl_exn User_application.empty_output.seven_segment
         }
@@ -366,8 +382,8 @@ module Make (B : Board_intf.S) = struct
       let create _scope (i : Signal.t User_application.I.t) =
         let glyph =
           Seven_segment.with_decimal_point
-            (Seven_segment.of_hex_nibble (Signal.select i.switches 3 0))
-            (Signal.select i.switches 4 4)
+            (Seven_segment.of_hex_nibble (Signal.select (switches i) 3 0))
+            (Signal.select (switches i) 4 4)
         in
         { User_application.empty_output with
           seven_segment = glyph :: List.tl_exn User_application.empty_output.seven_segment
@@ -413,11 +429,12 @@ module Make (B : Board_intf.S) = struct
     let create _scope (i : Signal.t User_application.I.t) =
       { User_application.empty_output with
         leds =
-          Utilities.free_running_counter
-            ~clock:i.clock
-            ~clear:i.clear
-            ~enable:Signal.vdd
-            ~width:B.num_leds
+          B.Leds.map B.Leds.port_widths ~f:(fun width ->
+            Utilities.free_running_counter
+              ~clock:i.clock
+              ~clear:i.clear
+              ~enable:Signal.vdd
+              ~width)
       }
     in
     let running sim = Bits.to_int (Sim.Physical.leds sim) <> 0 in
@@ -476,13 +493,19 @@ module Make (B : Board_intf.S) = struct
 
   let%expect_test "a design driving a wrong-width output is rejected, naming the port" =
     let create _scope _i =
-      { User_application.empty_output with leds = Signal.zero (B.num_leds + 1) }
+      { User_application.empty_output with
+        leds = B.Leds.map B.Leds.port_widths ~f:(fun width -> Signal.zero (width + 1))
+      }
     in
     (match Sim.create create with
      | _ -> print_s [%message "A wrong width was accepted" ~board:B.name]
      | exception exn ->
        let message = Exn.to_string exn in
-       if not (String.is_substring message ~substring:B.leds_port)
+       if
+         not
+           (List.for_all
+              B.Leds.(to_list port_names)
+              ~f:(fun port -> String.is_substring message ~substring:port))
        then
          print_s
            [%message
@@ -563,3 +586,29 @@ end
 
 module _ = Make (Quartzite_de10_lite.De10_lite)
 module _ = Make (Quartzite_de2_115.De2_115)
+
+(* The DE10-Lite with its switches removed. No supported board lacks a fixed peripheral,
+   so this stands in for one, and shows that such a board passes the suite. *)
+module Without_switches = Board.Make (struct
+    include Quartzite_de10_lite.De10_lite
+    module Pin_table = Quartzite_de10_lite.Pins
+
+    let name = "DE10-Lite without switches"
+
+    module Switches = Interface.Empty
+
+    let sdc_constraints =
+      [ Sdc.false_path_from_pins Pin_table.keys
+      ; Sdc.false_path_to_pins (Pin_table.leds @ Pin_table.seven_segment)
+      ]
+    ;;
+
+    module Pins = struct
+      let core =
+        List.concat
+          [ Pin_table.clocks; Pin_table.keys; Pin_table.leds; Pin_table.seven_segment ]
+      ;;
+    end
+  end)
+
+module _ = Make (Without_switches)

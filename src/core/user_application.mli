@@ -17,8 +17,10 @@ open Hardcaml
 
     {2 Which things are plain fields and which are peripherals}
 
-    Plain fields are only for what every board we target has. Anything a board might not
-    have goes through [Peripheral.S]. See [Board_intf.S.Extra]. *)
+    Plain fields are for the four fixed peripherals: switches, buttons, LEDs and displays.
+    A board without switches, buttons or LEDs declares that module as
+    [Interface.Empty], and the field has no port. Anything else a board might not have
+    goes through [Peripheral.S]. *)
 
 module Make (B : Board_intf.S) : sig
   module I : sig
@@ -33,8 +35,9 @@ module Make (B : Board_intf.S) : sig
             Nothing resets these domains. [clear] belongs to [clock], so a register
             clocked by another oscillator that reads it is crossing a clock domain.
             Synchronise first. *)
-      ; switches : 'a
-      ; buttons : 'a (** 1 means pressed, whatever the board's wiring does. *)
+      ; switches : 'a B.Switches.t
+        (** A signal on a board that has switches. See [Board_intf.Port]. *)
+      ; buttons : 'a B.Keys.t (** 1 means pressed, whatever the board's wiring does. *)
       ; peripherals : 'a B.Peripherals.I.t
       }
     [@@deriving sexp_of]
@@ -44,7 +47,7 @@ module Make (B : Board_intf.S) : sig
 
   module O : sig
     type 'a t =
-      { leds : 'a (** The board's LED bank (LEDR on the DE boards). *)
+      { leds : 'a B.Leds.t (** The board's LED bank (LEDR on the DE boards). *)
       ; seven_segment : 'a Seven_segment.t list
       ; peripherals : 'a B.Peripherals.O.t
       }

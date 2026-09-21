@@ -26,18 +26,27 @@ module Basic = struct
   (* Three separate crystals, meaning no two of them share a time base. Anything crossing
      between them needs a synchroniser. *)
   let related_clock_groups = []
-  let num_switches = 10
-  let num_keys = 2
-  let num_leds = 10
   let num_seven_segment = 6
 
   (* Each hex port in the pin table has eight pins, the eighth being the decimal point. *)
   let seven_segment_decimal_point = true
 
-  (* Taken from the pin table, so renaming a port there can't leave these behind. *)
-  let switches_port = (List.hd_exn Pin_table.switches).port
-  let keys_port = (List.hd_exn Pin_table.keys).port
-  let leds_port = (List.hd_exn Pin_table.leds).port
+  (* Port names taken from the pin table, so renaming a port there can't leave these
+     behind. *)
+  module Switches = Board_intf.Port (struct
+      let name = (List.hd_exn Pin_table.switches).port
+      let width = 10
+    end)
+
+  module Keys = Board_intf.Port (struct
+      let name = (List.hd_exn Pin_table.keys).port
+      let width = 2
+    end)
+
+  module Leds = Board_intf.Port (struct
+      let name = (List.hd_exn Pin_table.leds).port
+      let width = 10
+    end)
 
   (* The digits are hex0 to hex5 in the pin table. *)
   let seven_segment_port = "hex"

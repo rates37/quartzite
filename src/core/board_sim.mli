@@ -84,6 +84,8 @@ module Make (B : Board_intf.S) : sig
   (** The raw pin values, for testing the wrapper itself. Everything
       here is as driven, so it is active low wherever the board is. *)
   module Physical : sig
+    (** Each of these three raises on a board without the peripheral. *)
+
     val switches : t -> Bits.t
     val keys : t -> Bits.t
     val leds : t -> Bits.t

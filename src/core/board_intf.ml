@@ -46,6 +46,31 @@ module No_other_clocks : Clocks = struct
   let clocks = None
 end
 
+(** A fixed peripheral the board has: one top-level port called [name], [width] bits wide.
+    Its ['a t] is ['a], so a design for a concrete board reads [i.switches] as a signal.
+
+    A board without the peripheral uses [Hardcaml.Interface.Empty] in its place, which
+    contributes no port. A design written as a functor over [S] sees neither type, and
+    reaches the signal through the interface's [map] and [to_list]. *)
+module Port (P : sig
+    val name : string
+    val width : int
+  end) : Hardcaml.Interface.S with type 'a t = 'a = struct
+  module Pre = struct
+    type 'a t = 'a [@@deriving sexp_of]
+
+    let port_names_and_widths = P.name, P.width
+    let iter t ~f = f t
+    let iter2 a b ~f = f a b
+    let map t ~f = f t
+    let map2 a b ~f = f a b
+    let to_list t = [ t ]
+  end
+
+  include Pre
+  include Hardcaml.Interface.Make (Pre)
+end
+
 (** The parts of a board that are the same whether or not the pin lists have been filled
     in. Don't write this directly. See [Basic] and [S] below. *)
 module type Without_pins = sig
@@ -97,20 +122,19 @@ module type Without_pins = sig
       [Board.Make] checks that every clock named is one of [clocks] and is named once. *)
   val related_clock_groups : Clock.t list list
 
-  (** {1 Counts}
+  (** {1 Fixed peripherals}
 
-      [Board.Make] checks each of these. *)
+      Each is [Port] for a board that has it, or [Hardcaml.Interface.Empty] for one that
+      does not. A board has no zero-width port to stand for an absent peripheral, because
+      Hardcaml has no zero-width signal. [Board.Make] checks each is one of the two, and
+      that the port is in the pin table. The port name is taken from the pin table, as in
+      [Port (struct let name = (List.hd_exn Pin_table.switches).port let width = 10 end)]. *)
 
-  (** At least 1. A count of zero can't be expressed: the port is a vector, and Hardcaml
-      has no zero-width signal, so [\[@bits 0\]] is rejected by the ppx. *)
-  val num_switches : int
+  module Switches : Hardcaml.Interface.S
+  module Keys : Hardcaml.Interface.S
 
-  (** At least 1, for the same reason as [num_switches]. *)
-  val num_keys : int
-
-  (** The main LED bank (LEDR on the DE boards). At least 1 due to the same reason as
-      [num_switches]. *)
-  val num_leds : int
+  (** The main LED bank (LEDR on the DE boards). *)
+  module Leds : Hardcaml.Interface.S
 
   (** Seven-segment digits. The one count where zero is meaningful: the displays are a
       list carrying [\[@length\]], and a zero-length list contributes no ports rather than
@@ -130,17 +154,13 @@ module type Without_pins = sig
 
   (** {1 RTL port names}
 
-      What the generated top level calls its fixed ports. These have to match the [port]
-      values in the pin table, because [Constraints] assigns pins by name and Quartus
-      ignores an assignment to a port that doesn't exist. [Board.Make] checks each name
-      against [Pins.core], and [Test_project] compares the two sets after a circuit is
-      built. Derive them from the pin table rather than writing the strings twice.
+      What the generated top level calls its displays. The digits have to match the
+      [port] values in the pin table, because [Constraints] assigns pins by name and
+      Quartus ignores an assignment to a port that doesn't exist. [Board.Make] checks each
+      against [Pins.core].
 
-      Clock port names are in [Clock.port]. *)
-
-  val switches_port : string
-  val keys_port : string
-  val leds_port : string
+      The other fixed ports are named by [Switches], [Keys] and [Leds], and the clocks by
+      [Clock.port]. *)
 
   (** Digits are [seven_segment_port ^ index]: "hex0", "hex1", and so on. *)
   val seven_segment_port : string
@@ -240,6 +260,13 @@ module type S = sig
       test/reference/<this>.qsf. *)
   val sanitised_name : string
 
+  (** The widths of [Switches], [Keys] and [Leds], 0 for one the board lacks. A design
+      says [zero num_leds] rather than [zero 10]. *)
+
+  val num_switches : int
+  val num_keys : int
+  val num_leds : int
+
   module Pins : sig
     val core : Pin.t list
 
@@ -264,6 +291,8 @@ end
 module type Runtime = sig
   type t
 
+  (** Raises on a board without switches. [press] and [release] raise the same way on a
+      board without keys. *)
   val set_switch : t -> int -> bool -> unit
 
   (** Sets every switch at once from a bit pattern, switch 0 being the low bit. *)

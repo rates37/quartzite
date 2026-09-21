@@ -56,15 +56,15 @@ module Make (B : Board_intf.S) : sig
   (** The top level's ports, in the board's spellings.
 
       The shape comes from the ppx and the names from [Interface.Update], fed from
-      [B.clocks], [B.switches_port] and the rest, which is why a board declares port names
-      at all. The records are left transparent because [Board_sim] reads them by field. *)
+      [B.clocks], [B.Switches] and the rest, which is why a board declares port names at
+      all. The records are left transparent because [Board_sim] reads them by field. *)
   module Top : sig
     module I : sig
       type 'a t =
         { clocks : 'a list
           (** One port per board oscillator, in the order [B.clocks] lists them. *)
-        ; switches : 'a
-        ; keys : 'a (** As wired, so active low on a board that says so. *)
+        ; switches : 'a B.Switches.t
+        ; keys : 'a B.Keys.t (** As wired, so active low on a board that says so. *)
         ; peripherals : 'a B.Peripherals.I.t
         }
       [@@deriving sexp_of]
@@ -74,7 +74,7 @@ module Make (B : Board_intf.S) : sig
 
     module O : sig
       type 'a t =
-        { leds : 'a
+        { leds : 'a B.Leds.t
         ; seven_segment : 'a list
           (** One packed port per digit, [display_bits] wide, inverted on a common-anode
               board. *)

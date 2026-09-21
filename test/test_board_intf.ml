@@ -94,14 +94,24 @@ module Dummy_basic = struct
   module Clocks = Board_intf.No_other_clocks
 
   let related_clock_groups = []
-  let num_switches = 1
-  let num_keys = 1
-  let num_leds = 1
+
+  module Switches = Board_intf.Port (struct
+      let name = "sw"
+      let width = 1
+    end)
+
+  module Keys = Board_intf.Port (struct
+      let name = "key"
+      let width = 1
+    end)
+
+  module Leds = Board_intf.Port (struct
+      let name = "ledr"
+      let width = 1
+    end)
+
   let num_seven_segment = 0
   let seven_segment_decimal_point = false
-  let switches_port = "sw"
-  let keys_port = "key"
-  let leds_port = "ledr"
   let seven_segment_port = "hex"
   let keys_active_low = false
   let seven_segment_active_low = false
@@ -389,7 +399,24 @@ let%expect_test "the peripheral counts are checked, naming the field" =
     (module struct
       include Dummy_basic
 
-      let num_leds = 0
+      module Leds = Board_intf.Port (struct
+          let name = "ledr"
+          let width = 0
+        end)
+    end);
+  reject
+    "a fixed peripheral of two ports"
+    Board.check_counts
+    (module struct
+      include Dummy_basic
+
+      module Leds = struct
+        type 'a t =
+          { red : 'a
+          ; green : 'a
+          }
+        [@@deriving hardcaml]
+      end
     end);
   reject
     "a negative number of displays"
@@ -402,10 +429,15 @@ let%expect_test "the peripheral counts are checked, naming the field" =
   [%expect
     {|
     a fixed peripheral with no bits
-    ("Board declares a fixed peripheral with no bits, which has no signal to stand for it"
-     (board Dummy) (field num_leds) (count 0)
+    ("Board declares a fixed peripheral that is not one port of at least one bit"
+     (board Dummy) (field Leds) (widths (0))
      (hint
-      "switches, keys and the LED bank must have at least one bit; a board without one expresses that through [Peripherals]"))
+      "use [Board_intf.Port] for a peripheral the board has, and [Interface.Empty] for one it lacks"))
+    a fixed peripheral of two ports
+    ("Board declares a fixed peripheral that is not one port of at least one bit"
+     (board Dummy) (field Leds) (widths (1 1))
+     (hint
+      "use [Board_intf.Port] for a peripheral the board has, and [Interface.Empty] for one it lacks"))
     a negative number of displays
     ("Board declares a negative number of seven-segment displays" (board Dummy)
      (num_seven_segment -1))
@@ -419,7 +451,10 @@ let%expect_test "the RTL port names must be in the board's own pin table" =
     (module struct
       include Dummy_basic
 
-      let leds_port = "led"
+      module Leds = Board_intf.Port (struct
+          let name = "led"
+          let width = 1
+        end)
     end);
   reject
     "an empty name"
@@ -454,7 +489,7 @@ let%expect_test "the RTL port names must be in the board's own pin table" =
     {|
     a name that is not a port in the pin table
     ("Board's RTL port name is not a port in its own pin table" (board Dummy)
-     (field leds_port) (port led) (pin_table_ports (clk50 key ledr sw))
+     (field Leds) (port led) (pin_table_ports (clk50 key ledr sw))
      (hint "derive the name from the pin table rather than writing it twice"))
     an empty name
     ("Board declares an empty RTL port name" (board Dummy)
@@ -462,6 +497,34 @@ let%expect_test "the RTL port names must be in the board's own pin table" =
     more displays than there are hex pins
     ("Board has no pins for one of the seven-segment displays it declares"
      (board Dummy) (num_seven_segment 6) (seven_segment_port hex) (missing hex5))
+    |}]
+;;
+
+let%expect_test "a board without switches has no switch port" =
+  let module B = Board_tests.Without_switches in
+  let module Generator = Rtl_generator.Make (B) in
+  let module Sim = Board_sim.Make (B) in
+  let names ports = String.concat ~sep:" " (List.map ports ~f:fst) in
+  printf "num_switches = %d\n" B.num_switches;
+  printf
+    "design inputs: %s\n"
+    (names Generator.User_application.I.(to_list port_names_and_widths));
+  printf "top-level inputs: %s\n" (names Generator.Top.I.(to_list port_names_and_widths));
+  let sim = Sim.create_simple (fun _ -> Generator.User_application.empty_output) in
+  (match Sim.set_switch sim 0 true with
+   | () -> print_endline "set_switch was accepted"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  Sim.cycles sim 1;
+  print_string (Sim.to_ascii sim);
+  [%expect
+    {|
+    num_switches = 0
+    design inputs: clock clear clock_clk2 clock_adc buttons
+    top-level inputs: clock_50 clock2_50 clock_adc_10 key
+    ("This board has no such peripheral" (board "DE10-Lite without switches")
+     (peripheral switches))
+    SW                 LEDR  ○○○○○○○○○○
+    KEY   [ ] [ ]      HEX   [ ][ ][ ][ ][ ][ ]
     |}]
 ;;
 

@@ -124,24 +124,27 @@ let check_device (module B : Board_intf.Basic) =
 ;;
 
 let check_counts (module B : Board_intf.Basic) =
-  (* [@bits 0] is rejected by the ppx, so a zero here fails inside [User_application] with
-     a width error naming nothing the board author wrote. [num_seven_segment] is the one
-     count that may be zero, because its ports come from [@length] on a list. *)
+  (* [Board_sim] drives and reads a fixed peripheral as one port, and a zero-width port
+     fails inside Hardcaml with an error naming nothing the board author wrote. *)
   List.iter
-    [ "num_switches", B.num_switches; "num_keys", B.num_keys; "num_leds", B.num_leds ]
-    ~f:(fun (field, count) ->
-      if count < 1
-      then
+    [ ("Switches", B.Switches.(to_list port_widths))
+    ; ("Keys", B.Keys.(to_list port_widths))
+    ; ("Leds", B.Leds.(to_list port_widths))
+    ]
+    ~f:(fun (field, widths) ->
+      match widths with
+      | [] -> ()
+      | [ width ] when width >= 1 -> ()
+      | _ ->
         raise_s
           [%message
-            "Board declares a fixed peripheral with no bits, which has no signal to \
-             stand for it"
+            "Board declares a fixed peripheral that is not one port of at least one bit"
               ~board:(B.name : string)
               ~(field : string)
-              ~(count : int)
+              ~(widths : int list)
               ~hint:
-                "switches, keys and the LED bank must have at least one bit; a board \
-                 without one expresses that through [Peripherals]"]);
+                "use [Board_intf.Port] for a peripheral the board has, and \
+                 [Interface.Empty] for one it lacks"]);
   if B.num_seven_segment < 0
   then
     raise_s
@@ -180,9 +183,9 @@ let check_port_names (module B : Board_intf.Basic) =
             ~pin_table_ports:(Set.to_list declared_ports : string list)
             ~hint:"derive the name from the pin table rather than writing it twice"]
   in
-  check_port "switches_port" B.switches_port;
-  check_port "keys_port" B.keys_port;
-  check_port "leds_port" B.leds_port;
+  List.iter B.Switches.(to_list port_names) ~f:(check_port "Switches");
+  List.iter B.Keys.(to_list port_names) ~f:(check_port "Keys");
+  List.iter B.Leds.(to_list port_names) ~f:(check_port "Leds");
   check_not_empty "seven_segment_port" B.seven_segment_port;
   (* Each display is its own port, [seven_segment_port ^ index], so the prefix is checked
      by looking for all of them. *)
@@ -221,6 +224,9 @@ module Make (B : Board_intf.Basic) = struct
   include B
 
   let sanitised_name = sanitise_name B.name
+  let num_switches = B.Switches.sum_of_port_widths
+  let num_keys = B.Keys.sum_of_port_widths
+  let num_leds = B.Leds.sum_of_port_widths
 
   module Pins = struct
     let core = B.Pins.core
