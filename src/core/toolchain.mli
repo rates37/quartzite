@@ -348,6 +348,47 @@ end
     whole job is possible, so a refusal over the files leaves the directories alone. *)
 val clean : dir:string -> all:bool -> force:bool -> Clean.t Or_error.t
 
+(** The path of the vsim executable, for running a {!Vendor_sim} script.
+
+    ModelSim-Intel is a component of the Quartus Prime Lite installer rather than part of
+    Quartus, so an install may have it or not, and the two do not have to sit together.
+    The Lite installer puts it at <root>/../modelsim_ase; a separate install lands in a
+    vendor directory of its own, e.g. /mnt/c/intelFPGA/18.1/modelsim_ase alongside a
+    Quartus at /mnt/c/intelFPGA_lite/18.1. Both layouts are searched, the one beside
+    Quartus first and the rest newest first, and the error lists the directories it
+    looked in.
+
+    PATH is looked at last, which is the opposite of [find]. An installer puts every
+    ModelSim it installs on PATH, so on a machine with two the first one there is
+    whichever was installed first, and an older ModelSim has no simulation library for a
+    device a newer Quartus supports: vsim 10.1d from Altera 13.1 fails a MAX 10 design
+    with "(vsim-19) Failed to access library 'fiftyfivenm_ver'".
+
+    ASE is a 32-bit build, so the executables are under win32aloem or linuxaloem rather
+    than bin64.
+
+    TODO: only a Windows ModelSim found through the vendor directories has been used. The
+    linuxaloem and win64 names, and an install sitting beside Quartus, are untried. *)
+val vsim : t -> string Or_error.t
+
+(** Runs [script], a .do file in [dir], under vsim in batch mode.
+
+    [script] is a bare filename, resolved by vsim against [dir], for the same reason every
+    other function here passes one: a Windows install under WSL cannot open a /mnt/c path
+    given as an argument.
+
+    ModelSim exits 0 on a testbench that failed to compile, so the transcript decides:
+    any "** Error" or "** Fatal" line is a failure, and the error carries them.
+    [on_output] works as it does for [compile].
+
+    [Vendor_sim.Make.emit] writes the script and the testbench it compiles. *)
+val simulate
+  :  ?on_output:(string -> unit)
+  -> t
+  -> dir:string
+  -> script:string
+  -> unit Or_error.t
+
 (** Writes a Quartus archive of [project] in [dir] and returns its path. A .qar holds the
     project files and every source they name, which is what you send to a colleague or to
     vendor support. Quartus opens one with Project > Restore Archived Project.

@@ -55,6 +55,11 @@ module Make (B : Board_intf.S) = struct
   (** Simulates the whole board, pins and everything, etc. *)
   module Sim = Board_sim.Make (B)
 
+  (** A ModelSim testbench and .do script for the generated Verilog, driven by the
+      stimulus a [Sim] run recorded. What a cycle simulation cannot model: a PLL's output
+      frequency, and an instantiated memory. *)
+  module Vendor_sim = Vendor_sim.Make (B)
+
   (** Helpers that take the clock they run against. [Utilities.With_domain] takes it as
       a [Domain.t], built by [primary_domain] below or handed back by [Pll.create]. *)
   module Utilities = Utilities

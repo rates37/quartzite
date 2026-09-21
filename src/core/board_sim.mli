@@ -65,6 +65,22 @@ module Make (B : Board_intf.S) : sig
   (** [None] unless [create] was passed [~waves:true]. *)
   val waveform : t -> Hardcaml_waveterm_cyclesim.Waveform.t option
 
+  (** Writes the recorded waveform to [file] as a VCD, which GTKWave, ModelSim and
+      Surfer all open.
+
+      One cycle is one period of the clock [create] was given, in picoseconds, so a
+      cursor reads in the units a scope trace does. The board's clock ports are replaced
+      by one clock of that period: Cyclesim clocks the design rather than the port, so
+      what it records for a clock port never toggles.
+
+      Raises unless [create] was passed [~waves:true], since nothing was recorded. *)
+  val save_vcd : t -> file:string -> unit
+
+  (** Every change this run made to a top-level input, cycle by cycle, as the stimulus a
+      {!Vendor_sim} testbench applies. One test description then drives both the cycle
+      simulation and a ModelSim run of the same Verilog. *)
+  val stimulus : t -> Vendor_sim.Stimulus.t
+
   (** The raw pin values, for testing the wrapper itself. Everything
       here is as driven, so it is active low wherever the board is. *)
   module Physical : sig

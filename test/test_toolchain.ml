@@ -561,3 +561,19 @@ let%expect_test "IDCODEs compare without the revision bits" =
     0x031050DD 0x020F70DD  false
     |}]
 ;;
+
+let%expect_test "a ModelSim that is found is an executable, not a directory name" =
+  (match force installed with
+   | Error _ -> ()
+   | Ok toolchain ->
+     (match Toolchain.vsim toolchain with
+      (* No ModelSim on this machine. It is a component of the Quartus installer rather
+         than part of Quartus, so an install without one is normal. *)
+      | Error _ -> ()
+      | Ok vsim ->
+        if not (Stdlib.Sys.file_exists vsim)
+        then print_s [%message "vsim does not exist" ~vsim];
+        if not (String.is_substring vsim ~substring:"vsim")
+        then print_s [%message "Not the tool that was asked for" ~vsim]));
+  [%expect {| |}]
+;;

@@ -237,3 +237,51 @@ let%expect_test "a waveform is recorded only when asked for" =
     ~waves:true: true
     |}]
 ;;
+
+let%expect_test "a VCD, and what it takes to get one" =
+  let without = Sim.create_simple switches_to_leds in
+  (match Sim.save_vcd without ~file:"/dev/null" with
+   | () -> print_endline "no error"
+   | exception exn -> print_endline (Exn.to_string exn));
+  let sim = Sim.create_simple ~waves:true switches_to_leds in
+  Sim.release_reset sim;
+  Sim.set_switches sim 0b0000000011;
+  Sim.cycles sim 4;
+  let file = Filename_unix.temp_file "quartzite" ".vcd" in
+  Sim.save_vcd sim ~file;
+  let lines = In_channel.read_lines file in
+  Core_unix.unlink file;
+  (* An unused port is not in the circuit, so the design above puts [sw] in the file and
+     leaves [key] out. clock_50 is drawn by [save_vcd] rather than recorded. *)
+  List.filter lines ~f:(fun line ->
+    String.is_prefix line ~prefix:"$var" || String.is_prefix line ~prefix:"$timescale")
+  |> List.iter ~f:print_endline;
+  let times =
+    List.filter_map lines ~f:(fun line ->
+      Option.try_with (fun () -> Int.of_string (String.chop_prefix_exn line ~prefix:"#")))
+  in
+  (* One cycle of the 50 MHz clock is 20000 ps, and the last recorded cycle is the one
+     before [release_reset] plus four. *)
+  printf
+    "\n%d timestamps, %d ps apart, last at %d ps\n"
+    (List.length times)
+    (List.nth_exn times 2 - List.nth_exn times 0)
+    (List.last_exn times);
+  [%expect
+    {|
+    ("This simulation recorded no waveform, so there is nothing to write"
+      (hint "pass [~waves:true] to [create]"))
+    $timescale 1ps $end
+    $var wire 1 ! clock_50 $end
+    $var wire 8 " hex0 $end
+    $var wire 8 # hex1 $end
+    $var wire 8 $ hex2 $end
+    $var wire 8 % hex3 $end
+    $var wire 8 & hex4 $end
+    $var wire 8 ' hex5 $end
+    $var wire 10 ( ledr $end
+    $var wire 10 ) sw $end
+
+    520 timestamps, 20000 ps apart, last at 5190000 ps
+    |}]
+;;

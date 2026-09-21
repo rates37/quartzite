@@ -39,7 +39,7 @@ open! Base
     switches turned on and [AUTO_GLOBAL_CLOCK] turned off. The other five optimisation
     modes, [Auto], and the off value of the three switches have only been accepted by
     [quartus_sh]'s own validation of a [set_global_assignment], which rejects a value
-    outside an assignment's legal set. See UNVERIFIED.md. *)
+    outside an assignment's legal set. *)
 
 (** What the synthesiser and the fitter optimise for. [Balanced] is the Quartus default:
     timing first, then area, with effort spent where the design is critical.

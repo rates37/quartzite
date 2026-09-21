@@ -640,6 +640,32 @@ let archive =
        printf "wrote %s\n" qar)
 ;;
 
+let simulate =
+  Command.basic
+    ~summary:"run a generated ModelSim testbench against the Verilog Quartus compiles"
+    ~readme:(fun () ->
+      "Cyclesim models no vendor primitive, so a design containing a PLL or an \
+       instantiated memory simulates there as something other than what the fitter \
+       places. ModelSim-Intel has Intel's own models of both. This runs vsim over the \
+       .do script and testbench a design's test emitted with Vendor_sim.emit.\n\n\
+       ModelSim is a component of the Quartus Prime Lite installer rather than part of \
+       Quartus, so it may not be installed and it need not sit beside the Quartus this \
+       finds.")
+    (let%map_open.Command dir = dir_flag
+     and project = project_flag
+     and script =
+       flag
+         "-script"
+         (optional string)
+         ~doc:"FILE the .do script, relative to DIR (default: PROJECT.do)"
+     and quartus_root = quartus_root_flag in
+     fun () ->
+       let toolchain = find_toolchain quartus_root in
+       let script = Option.value script ~default:(project ^ ".do") in
+       ok_or_die (Toolchain.simulate toolchain ~dir ~script);
+       printf "%s finished\n" script)
+;;
+
 let clean =
   Command.basic
     ~summary:"delete what a build left in a project directory"
@@ -709,6 +735,7 @@ let command boards =
     ; "cables", cables
     ; "report", report boards
     ; "sweep", sweep
+    ; "simulate", simulate
     ; "archive", archive
     ; "clean", clean
     ; "boards", boards_command boards

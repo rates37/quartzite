@@ -28,5 +28,16 @@ type t =
     hand rather than derived from the constructor names. *)
 val to_string : t -> string
 
+(** The Verilog simulation library holding the family's device atoms, e.g.
+    "fiftyfivenm_ver" for MAX 10. A design instantiating altpll or altsyncram elaborates
+    into these primitives, so a vendor simulation has to be given the library with
+    vsim -L.
+
+    ModelSim-Intel ships them precompiled under modelsim_ase/altera/verilog and maps each
+    one in its modelsim.ini, so no library has to be built first. Every name below is
+    mapped in the 18.1 modelsim.ini, and the two families with a board here have each had
+    an altpll simulated against theirs. *)
+val simulation_library : t -> string
+
 (** For reading the FAMILY line out of an existing .qsf. Errors on anything unrecognised. *)
 val of_string : string -> t Or_error.t

@@ -2,6 +2,8 @@
 open! Core
 open Hardcaml
 module Waveform = Hardcaml_waveterm_cyclesim.Waveform
+module Wave = Hardcaml_waveterm_cyclesim.Wave
+module Wave_data = Hardcaml_waveterm_cyclesim.Data
 
 module Make (B : Board_intf.S) = struct
   module Generator = Rtl_generator.Make (B)
@@ -18,6 +20,14 @@ module Make (B : Board_intf.S) = struct
     ; (* One queue per key, holding the levels a bouncing press still has to apply, one
          per cycle. [press] fills it and [cycles] drains it. *)
       bounce : bool Queue.t array
+    ; (* Every top-level input the testbench would have to drive, which is all of them
+         except the clocks, and what each held before the first cycle. *)
+      driven : (string * Bits.t ref) list
+    ; initial : (string * Bits.t) list
+    ; previous : Bits.t array
+    ; mutable cycle : int
+    ; (* Newest first, reversed by [stimulus]. *)
+      mutable recorded : Vendor_sim.Stimulus.change list
     }
 
   (* A mechanical contact makes and breaks several times before it settles. Eight segments
@@ -25,6 +35,75 @@ module Make (B : Board_intf.S) = struct
    pattern rather than a random one so an expect test can reproduce exactly. *)
   let bounce_segments = 8
   let waveform t = t.waveform
+
+  let save_vcd t ~file =
+    let waveform =
+      match t.waveform with
+      | Some waveform -> waveform
+      | None ->
+        raise_s
+          [%message
+            "This simulation recorded no waveform, so there is nothing to write"
+              ~hint:"pass [~waves:true] to [create]"]
+    in
+    (* A [Clock] wave carries no samples, and an [Empty] one is a divider in the terminal
+       display. Neither is a signal. A clock port is recorded but never driven, since
+       Cyclesim clocks the design rather than the port, so the one written below takes its
+       place. *)
+    let traced =
+      Array.to_list (Waveform.waves waveform)
+      |> List.filter_map ~f:(fun wave ->
+        match (wave : Wave.t) with
+        | Empty _ | Clock _ -> None
+        | Binary (name, data) | Data (name, data, _, _) ->
+          Option.some_if
+            (not
+               (List.exists B.clocks ~f:(fun (clock : Clock.t) ->
+                  String.equal clock.port name)))
+            (name, data))
+    in
+    let generator = Vcd.Var.Generator.create () in
+    let variable ~name ~width =
+      Vcd.Var.create ~name ~id:(Vcd.Var.Generator.next generator) ~width ()
+    in
+    (* Cyclesim has no clock port, so the clock in the file is drawn here: one period per
+       recorded cycle. Times are picoseconds, which makes a cursor in the viewer read in
+       the units a scope trace does. *)
+    let clock = variable ~name:t.clock.port ~width:1 in
+    let signals =
+      List.map traced ~f:(fun (name, data) ->
+        variable ~name ~width:(Wave_data.width data), data, ref "")
+    in
+    let period_ps = Float.iround_nearest_exn (Clock.period_ns t.clock *. 1000.) in
+    let recorded =
+      List.fold traced ~init:0 ~f:(fun longest (_, data) ->
+        Int.max longest (Wave_data.length data))
+    in
+    Out_channel.with_file file ~f:(fun channel ->
+      Vcd.write_header
+        channel
+        ~config:{ Vcd.Config.default with timescale = Ps 1 }
+        ~scopes:
+          [ Vcd.Scope.create
+              ~name:B.sanitised_name
+              ~vars:(clock :: List.map signals ~f:(fun (variable, _, _) -> variable))
+              ()
+          ];
+      for cycle = 0 to recorded - 1 do
+        Vcd.write_time channel (cycle * period_ps);
+        Vcd.Var.write_string channel clock "1";
+        List.iter signals ~f:(fun (variable, data, previous) ->
+          if cycle < Wave_data.length data
+          then (
+            let value = Bits.to_bstr (Wave_data.get data cycle) in
+            if not (String.equal value !previous)
+            then (
+              Vcd.Var.write_string channel variable value;
+              previous := value)));
+        Vcd.write_time channel ((cycle * period_ps) + (period_ps / 2));
+        Vcd.Var.write_string channel clock "0"
+      done)
+  ;;
 
   (* Ports are a [Bits.t ref]. Changing one switch means rebuilding the whole word.
 
@@ -51,6 +130,16 @@ module Make (B : Board_intf.S) = struct
      necessarily zero and the inputs cannot just be left at their initial value. *)
   let key_level ~pressed = if B.keys_active_low then not pressed else pressed
 
+  (* The clock ports are excluded because a generated testbench drives those itself, from
+     the board's frequencies rather than from anything a cycle simulation did. *)
+  let driven_ports inputs =
+    let clock_ports = List.map B.clocks ~f:(fun (clock : Clock.t) -> clock.port) in
+    Generator.Top.I.(
+      to_list (map2 port_names_and_widths inputs ~f:(fun (name, _) port -> name, port)))
+    |> List.filter ~f:(fun (name, _) ->
+      not (List.mem clock_ports name ~equal:String.equal))
+  ;;
+
   let create ?(waves = false) ?(clock = B.primary_clock) design =
     let scope = Scope.create ~flatten_design:true () in
     let sim = Sim.create (Generator.create design scope) in
@@ -61,23 +150,39 @@ module Make (B : Board_intf.S) = struct
         Some waveform, sim)
       else None, sim
     in
-    let t =
-      { sim
-      ; inputs = Cyclesim.inputs sim
-      ; outputs = Cyclesim.outputs sim
-      ; waveform
-      ; clock
-      ; bounce = Array.init B.num_keys ~f:(fun _ -> Queue.create ())
-      }
-    in
+    let inputs = Cyclesim.inputs sim in
     for index = 0 to B.num_keys - 1 do
-      set_bit t.inputs.keys ~index ~high:(key_level ~pressed:false)
+      set_bit inputs.keys ~index ~high:(key_level ~pressed:false)
     done;
-    t
+    let driven = driven_ports inputs in
+    { sim
+    ; inputs
+    ; outputs = Cyclesim.outputs sim
+    ; waveform
+    ; clock
+    ; bounce = Array.init B.num_keys ~f:(fun _ -> Queue.create ())
+    ; driven
+    ; initial = List.map driven ~f:(fun (name, port) -> name, !port)
+    ; previous = Array.of_list_map driven ~f:(fun (_, port) -> !port)
+    ; cycle = 0
+    ; recorded = []
+    }
   ;;
 
   let create_simple ?waves ?clock design =
     create ?waves ?clock (fun _scope input -> design input)
+  ;;
+
+  (* Called once per cycle with the inputs as the design is about to see them, so the
+     recording is of the values each edge sampled. *)
+  let record t =
+    List.iteri t.driven ~f:(fun index (port, value) ->
+      if not (Bits.equal t.previous.(index) !value)
+      then (
+        t.previous.(index) <- !value;
+        t.recorded
+        <- { Vendor_sim.Stimulus.cycle = t.cycle; port; value = !value } :: t.recorded));
+    t.cycle <- t.cycle + 1
   ;;
 
   let cycles t n =
@@ -86,8 +191,16 @@ module Make (B : Board_intf.S) = struct
         match Queue.dequeue queue with
         | None -> ()
         | Some pressed -> set_bit t.inputs.keys ~index ~high:(key_level ~pressed));
+      record t;
       Cyclesim.cycle t.sim
     done
+  ;;
+
+  let stimulus t =
+    { Vendor_sim.Stimulus.initial = t.initial
+    ; changes = List.rev t.recorded
+    ; cycles = t.cycle
+    }
   ;;
 
   let release_reset t = cycles t Generator.power_on_reset_cycles

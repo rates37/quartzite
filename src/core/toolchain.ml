@@ -143,12 +143,14 @@ let tool_directories root =
   ]
 ;;
 
-let find_tool root name =
-  List.find_map (tool_directories root) ~f:(fun dir ->
+let find_executable directories name =
+  List.find_map directories ~f:(fun dir ->
     List.find_map executable_suffixes ~f:(fun suffix ->
       let path = dir ^/ name ^ suffix in
       Option.some_if (exists path) path))
 ;;
+
+let find_tool root name = find_executable (tool_directories root) name
 
 let bin t name =
   match find_tool t.root name with
@@ -224,10 +226,12 @@ let known_locations () =
       |> List.map ~f:(fun version_dir -> version_dir ^/ "quartus")))
 ;;
 
+let path_directories () =
+  Sys.getenv "PATH" |> Option.value ~default:"" |> String.split ~on:':'
+;;
+
 let on_path () =
-  Sys.getenv "PATH"
-  |> Option.value ~default:""
-  |> String.split ~on:':'
+  path_directories ()
   |> List.filter_map ~f:(fun dir ->
     if
       List.exists executable_suffixes ~f:(fun suffix ->
@@ -291,6 +295,60 @@ let nios2_tools_directory t =
   Option.some_if (is_directory dir) dir
 ;;
 
+(* The Quartus Prime Lite installer offers ModelSim as a component and puts it beside the
+   quartus directory. The two are separately installable though, so on this machine
+   /mnt/c/intelFPGA_lite/18.1 holds Quartus and no ModelSim while /mnt/c/intelFPGA/18.1
+   holds ModelSim and no Quartus. Both layouts are searched. *)
+let modelsim_names = [ "modelsim_ase"; "modelsim_ae"; "modelsim" ]
+
+(* ASE is a 32-bit build, hence win32aloem on Windows and linuxaloem on Linux. *)
+let modelsim_tool_subdirectories = [ "win32aloem"; "linuxaloem"; "win64"; "bin" ]
+
+(* The install beside Quartus first, then the rest newest first, the way [find] takes the
+   highest version. A machine can carry several: this one has ModelSim 10.5b under
+   /mnt/c/intelFPGA/18.1 and an older one under /mnt/c/altera/13.1, and only the first
+   has simulation libraries for a device Quartus 18.1 supports. *)
+let modelsim_locations t =
+  let beside_quartus =
+    List.map modelsim_names ~f:(fun name -> Filename.dirname t.root ^/ name)
+  in
+  let elsewhere =
+    List.concat_map (search_prefixes ()) ~f:(fun prefix ->
+      List.concat_map vendor_directories ~f:(fun vendor ->
+        List.concat_map
+          (subdirectories (prefix ^/ vendor))
+          ~f:(fun version_dir ->
+            List.map modelsim_names ~f:(fun name -> version_dir ^/ name))))
+    |> List.sort ~compare:(fun a b ->
+      let version path = version_key (Filename.basename (Filename.dirname path)) in
+      List.compare Int.compare (version b) (version a))
+  in
+  List.stable_dedup (beside_quartus @ elsewhere) ~compare:String.compare
+;;
+
+let vsim t =
+  let locations = modelsim_locations t in
+  (* PATH is looked at last. An installer puts every ModelSim it installs on PATH, so on
+     a machine with two the first one there is whichever was installed first: here that
+     is 10.1d under /mnt/c/altera/13.1, whose libraries have no MAX 10 in them. *)
+  let directories =
+    List.concat_map locations ~f:(fun location ->
+      List.map modelsim_tool_subdirectories ~f:(fun subdirectory ->
+        location ^/ subdirectory))
+    @ path_directories ()
+  in
+  match find_executable directories "vsim" with
+  | Some path -> Ok path
+  | None ->
+    Or_error.error_s
+      [%message
+        "No ModelSim install found"
+          ~searched:(locations : string list)
+          ~hint:
+            "ModelSim is a component of the Quartus Prime Lite installer and is not \
+             installed with Quartus itself. Install it, or put vsim on PATH"]
+;;
+
 let check_build_directory t ~dir =
   if not (is_windows_install t)
   then Ok ()
@@ -318,17 +376,19 @@ let check_build_directory t ~dir =
 
 (* The tool runs with the working directory set to [dir] and its arguments left as given,
    because a Windows Quartus under WSL cannot open a /mnt/c path. *)
-let shell_command t tool args ~dir =
+let shell_command executable args ~dir =
   let command =
-    List.map (bin t tool :: args) ~f:Filename.quote |> String.concat ~sep:" "
+    List.map (executable :: args) ~f:Filename.quote |> String.concat ~sep:" "
   in
   Printf.sprintf "cd %s && %s" (Filename.quote dir) command
 ;;
 
 (* [on_output] is called with each line as it is read, which keeps a compile from being a
    silent long pause. Without it the whole output is read at once. *)
-let run ?on_output t tool args ~dir =
-  let channel = Core_unix.open_process_in (shell_command t tool args ~dir ^ " 2>&1") in
+let run_executable ?on_output executable args ~dir =
+  let channel =
+    Core_unix.open_process_in (shell_command executable args ~dir ^ " 2>&1")
+  in
   let output =
     match on_output with
     | None -> In_channel.input_all channel
@@ -349,6 +409,8 @@ let run ?on_output t tool args ~dir =
   let status = Core_unix.close_process_in channel in
   output, status
 ;;
+
+let run ?on_output t tool args ~dir = run_executable ?on_output (bin t tool) args ~dir
 
 (* Quartus writes progress to stdout, so a long-running tool goes to stderr here. That
    keeps it clear of anything the program prints for its own output. *)
@@ -673,7 +735,10 @@ let sweep_seeds ?jobs ?(on_output = echo) t ~dir ~project ~seeds =
      after another block as soon as a pipe fills. *)
   let start seed =
     let command =
-      shell_command t "quartus_sh" [ "--flow"; "compile"; project ] ~dir:(seed_dir seed)
+      shell_command
+        (bin t "quartus_sh")
+        [ "--flow"; "compile"; project ]
+        ~dir:(seed_dir seed)
       ^ Printf.sprintf " > %s 2>&1" sweep_log
     in
     on_output (Printf.sprintf "seed %d: compiling in %s" seed (seed_dir seed));
@@ -834,6 +899,34 @@ let archive ?(on_output = echo) t ~dir ~project ?output ?(include_output = false
     check ~what:"Archiving failed" ~tool:"quartus_sh" ~output ~status ()
   in
   dir ^/ qar
+;;
+
+(* ModelSim exits 0 on a testbench that failed to compile or that hit $fatal, so the
+   transcript is what says whether the run worked. Lines are prefixed with "# " when they
+   come back through a -do script. *)
+let simulation_diagnostics output =
+  strip_lines output
+  |> List.filter ~f:(fun line ->
+    String.is_substring line ~substring:"** Error"
+    || String.is_substring line ~substring:"** Fatal")
+;;
+
+let simulate ?(on_output = echo) t ~dir ~script =
+  let open Or_error.Let_syntax in
+  let%bind () = check_build_directory t ~dir in
+  let%bind vsim = vsim t in
+  let output, status = run_executable ~on_output vsim [ "-c"; "-do"; script ] ~dir in
+  let diagnostics = simulation_diagnostics output in
+  match status, diagnostics with
+  | Ok (), [] -> Ok ()
+  | _ ->
+    Or_error.error_s
+      [%message
+        "The simulation failed"
+          ~vsim
+          ~(script : string)
+          ~exit_status:(status : Core_unix.Exit_or_signal.t)
+          ~(diagnostics : string list)]
 ;;
 
 let chain_unreadable output =
