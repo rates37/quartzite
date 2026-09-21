@@ -435,6 +435,21 @@ let%expect_test "each gate flag passes or fails the command on its own assertion
     |}]
 ;;
 
+(* [pins -check] exits 1 on a table that differs from the .qsf. The DE2-115's own
+   reference leaves most of the board undeclared, which is not a failure. *)
+let%expect_test "pins -check" =
+  List.iter [ "de2_115"; "de10_lite" ] ~f:(fun board ->
+    let status, _ =
+      quartzite [ "pins"; "-board"; board; "-check"; "reference/de2_115.qsf" ]
+    in
+    printf "exit %d  %s\n" status board);
+  [%expect
+    {|
+    exit 0  de2_115
+    exit 1  de10_lite
+    |}]
+;;
+
 (* A .sta.rpt from a design the analyser never looked at, with a fit report beside it so
    the directory reads as a compile. The two timing gates are the ones it fails. *)
 let%expect_test "the timing gates on a compile with nothing analysed" =

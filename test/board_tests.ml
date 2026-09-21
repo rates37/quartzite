@@ -267,11 +267,11 @@ let check_reference_pin_table (module B : Board_intf.S) =
   let vendored = "reference/" ^ B.sanitised_name ^ ".qsf" in
   if Stdlib.Sys.file_exists vendored
   then
-    Reference_qsf.check
-      ~what:B.name
-      ~ignore_missing_from_board:true
-      ~reference:vendored
-      B.Pins.all
+    List.iter
+      (Qsf.diff (ok_exn (Qsf.load vendored)) B.Pins.all)
+      ~f:(function
+        | Missing_from_board _ -> ()
+        | difference -> print_s [%message B.name ~_:(difference : Qsf.Difference.t)])
 ;;
 
 module Make (B : Board_intf.S) = struct

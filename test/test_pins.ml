@@ -91,14 +91,16 @@ let%expect_test "a seeded mismatch is reported" =
       :: rest
     | _ -> assert false
   in
-  Reference_qsf.check ~what:"DE10-Lite" ~reference:"reference/de10_lite.qsf" pins;
+  List.iter
+    (Qsf.diff (ok_exn (Qsf.load "reference/de10_lite.qsf")) pins)
+    ~f:(fun difference -> print_s [%sexp (difference : Qsf.Difference.t)]);
   [%expect
     {|
-    ("Missing from the board" (what DE10-Lite) (pin clock2_50))
-    ("Disagrees with the reference" (what DE10-Lite) (pin clock_50)
+    (Missing_from_board clock2_50)
+    (Disagrees (pin clock_50)
      (board ((location PIN_ZZ99) (io_standard Lvttl_3v3)))
      (reference ((location PIN_P11) (io_standard Lvttl_3v3))))
-    ("Not in the reference" (what DE10-Lite) (pin not_a_real_port))
+    (Not_in_reference not_a_real_port)
     |}]
 ;;
 

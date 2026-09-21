@@ -703,9 +703,56 @@ let boards_command boards =
 let pins boards =
   Command.basic
     ~summary:"print a board's pin table, as the generated .qsf assigns it"
-    (let%map_open.Command board = board_flag in
+    ~readme:(fun () ->
+      "-check compares the table against the location and IO_STANDARD assignments in a \
+       .qsf, such as the board vendor's reference project, prints one line per pin that \
+       differs, and exits 1 if any does. A pin the .qsf assigns and the table leaves out \
+       is counted and not a failure, since a board declares only the pins its \
+       peripherals use.")
+    (let%map_open.Command board = board_flag
+     and reference =
+       flag
+         "-check"
+         (optional string)
+         ~doc:"FILE compare the table against the pin assignments in FILE, a .qsf"
+     in
      fun () ->
-       print_string (Board_info.pin_table (ok_or_die (Board_entry.find boards board))))
+       let entry = ok_or_die (Board_entry.find boards board) in
+       match reference with
+       | None -> print_string (Board_info.pin_table entry)
+       | Some file ->
+         let module B = (val entry.board) in
+         let qsf = ok_or_die (Qsf.load file) in
+         let missing, differences =
+           List.partition_tf (Qsf.diff qsf B.Pins.all) ~f:(function
+             | Missing_from_board _ -> true
+             | _ -> false)
+         in
+         List.iter differences ~f:(fun difference ->
+           print_s [%sexp (difference : Qsf.Difference.t)]);
+         eprintf "%s" (Import_qsf.summary ~source:file qsf);
+         printf
+           "%d differences in %s's %d pins. The .qsf assigns %d more.\n"
+           (List.length differences)
+           entry.id
+           (List.length B.Pins.all)
+           (List.length missing);
+         if not (List.is_empty differences) then Stdlib.exit 1)
+;;
+
+let import_qsf =
+  Command.basic
+    ~summary:"write a board's pins.ml from the pin assignments in a .qsf"
+    ~readme:(fun () ->
+      "Prints OCaml to standard output: one value per port, built with Pin.bus or \
+       Pin.scalar, with the I/O standard FILE gives it. Grouping the ports into \
+       switches, keys, LEDs and peripherals is left to you. A summary of what FILE held, \
+       and what was ignored, goes to standard error.")
+    (let%map_open.Command file = anon ("FILE" %: string) in
+     fun () ->
+       let qsf = ok_or_die (Qsf.load file) in
+       print_string (Import_qsf.to_ocaml ~source:file qsf);
+       eprintf "%s" (Import_qsf.summary ~source:file qsf))
 ;;
 
 let doctor boards =
@@ -740,6 +787,7 @@ let command boards =
     ; "clean", clean
     ; "boards", boards_command boards
     ; "pins", pins boards
+    ; "import-qsf", import_qsf
     ; "doctor", doctor boards
     ]
 ;;
