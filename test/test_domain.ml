@@ -1,13 +1,9 @@
-(* test_domain.ml *)
 open! Core
 open Hardcaml
 open Hardcaml.Signal
 open Quartzite
 module Board = Design.Make (Quartzite_de10_lite.De10_lite)
 
-(* A pair of clocks a design can have at once: the board's oscillator, and a PLL output at
-   half of it. Every helper timed in wall-clock units converts against one of them, and
-   the point of [Domain.t] is that it converts against the one its clock runs on. *)
 let fast = Board.primary_clock
 let slow = { Board.primary_clock with name = "pll_clk0"; frequency_hz = 25_000_000 }
 
@@ -23,7 +19,6 @@ let%expect_test "a span comes to a different number of cycles on each domain" =
     |}]
 ;;
 
-(* Which cycles a one-bit signal is high on, over the first 120 cycles after clear. *)
 let high_on build =
   let clock = input "clock" 1 in
   let clear = input "clear" 1 in
@@ -46,10 +41,6 @@ let high_on build =
 
 let show name cycles = print_s [%message name ~ticks:(cycles : int list)]
 
-(* The defect this type exists for. Both circuits are clocked at the same rate. The one
-   built against [fast] ticks every 50 cycles and the one built against [slow] every 25,
-   so a helper handed the frequency of a clock other than the one driving it strobes at
-   twice or half the rate asked for. *)
 let%expect_test "a 1 MHz strobe counts in cycles of the clock its domain names" =
   List.iter [ fast; slow ] ~f:(fun spec ->
     show
@@ -65,8 +56,6 @@ let%expect_test "a 1 MHz strobe counts in cycles of the clock its domain names" 
     |}]
 ;;
 
-(* The split form is deprecated and still works. Alerts are errors in this tree, so the
-   one place that exercises it turns the alert off. *)
 module Split = struct
   [@@@alert "-deprecated"]
 

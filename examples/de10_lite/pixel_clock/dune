@@ -1,6 +1,3 @@
-; The design is a library so that the tests beside it can simulate it, with a separate
-; executable for the command line. Same layout as the board_tour example.
-
 (library
  (name pixel_clock)
  (modules pixel_clock)

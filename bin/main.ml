@@ -1,10 +1,3 @@
-(* main.ml *)
-
-(* The boards the command line knows about. Everything else in quartzite is a functor over
-   one board and never lists them, but [boards], [pins], [init] and [flash] have to. The
-   list lives here instead of in the library, so adding a board changes no file shared with
-   other boards apart from this one line. *)
-
 open Quartzite_cli
 
 let boards : Board_entry.t list =

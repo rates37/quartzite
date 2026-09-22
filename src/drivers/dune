@@ -1,9 +1,3 @@
-; Shared design blocks: debouncers, clock dividers, VGA timing and so on.
-;
-; TODO: empty. Seven_segment started here but moved to src/core, because
-; User_application mentions it and core can't depend on something downstream of it.
-; Anything a design uses but the board interface doesn't belongs here.
-
 (library
  (public_name quartzite.drivers)
  (name quartzite_drivers)

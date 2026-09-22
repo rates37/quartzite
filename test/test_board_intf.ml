@@ -1,7 +1,3 @@
-(* A board and a device with everything switched off. This exists to prove the signatures
-   in [src/core] are writable, and to keep them writable: if filling this in becomes
-   awkward, the signature is wrong. *)
-
 open! Core
 open Hardcaml
 open Quartzite
@@ -10,8 +6,6 @@ module Dummy_attribute = Attribute.Make (struct
     let block_ram = Block_ram.M9k
   end)
 
-(* A second family through the shared altpll implementation, which is the only thing the
-   device the megafunction is generated for changes. *)
 module Dummy_pll = Pll.Make (struct
     let family = Family.Cyclone_iv_e
 
@@ -56,26 +50,14 @@ module Dummy_device = struct
   let block_ram = Block_ram.M9k
   let block_ram_blocks = 4
   let memory_primitive = "altsyncram"
-
-  (* The invented part has no overview table, so it declares nothing. *)
   let capacity = Capacity.none
-
-  (* The [`Jic] arm below is a device that loads from an external serial memory, which
-     needs nothing extra to initialise a memory. *)
   let memory_initialisation_assignments = []
 
   module Pll = Dummy_pll
   module Attribute = Dummy_attribute
 
-  (* DE10-lite doesn't use this, but still testing, so both arms are compiled. *)
   let configuration_image = `Jic "EPCS64"
-
-  (* The invented package has no bank map, so [Board.Make] skips the bank check for this
-     board. [Test_io_bank] covers the checked path. *)
   let pin_banks = None
-
-  (* Packing a feature module up as a first-class module is the fiddly bit, so exercise
-     it here rather than only testing the [None] case. *)
   let on_die_adc = Some (module Dummy_adc : Adc_intf.S)
   let user_flash = None
 end
@@ -130,17 +112,10 @@ module Dummy_basic = struct
 
   let global_assignments = []
   let raw_qsf_lines = []
-
-  (* The invented board has never been compiled for, so it names no message of its
-     own. *)
   let message_policy = Message_policy.empty
 end
 
 module Dummy_board = Board.Make (Dummy_basic)
-
-(* Conformance checks. Note these don't seal the modules: [Dummy_board.Pins.core] is
-   still usable afterwards, and a real board keeps its peripherals' record fields
-   visible. *)
 module _ : Device_intf.S = Dummy_device
 module _ : Board_intf.Basic = Dummy_basic
 module _ : Board_intf.S = Dummy_board
@@ -206,10 +181,6 @@ let%expect_test "the top level is named after [sanitised_name]" =
     |}]
 ;;
 
-(* [Board.Make] runs the checks below over a board as soon as it is linked, so a broken
-   board cannot be written down here as a module. Each check is aimed at one instead, which
-   also picks which complaint to read: a board broken two ways otherwise only shows
-   whichever check runs first. *)
 let reject description (check : (module Board_intf.Basic) -> unit) board =
   print_endline description;
   match check board with
@@ -247,7 +218,6 @@ let%expect_test "[clocks] must be non-empty and must contain [primary_clock]" =
     |}]
 ;;
 
-(* A second oscillator, for the [Clocks] checks below. *)
 let spare_clock = clk10
 
 module Spare_clocks = struct
@@ -528,9 +498,6 @@ let%expect_test "a board without switches has no switch port" =
     |}]
 ;;
 
-(* [Dummy_device] has no bank map, so [Board.Make] skips the bank check for every other
-   board in this file. [Test_io_bank] covers [Io_bank.check] itself; this covers a board
-   reaching it. *)
 let%expect_test "two supply voltages in one I/O bank are rejected" =
   let banked_board =
     (module struct
@@ -597,10 +564,6 @@ let%expect_test "an optional device feature answers at compile time" =
     |}]
 ;;
 
-(* A peripheral with a real record interface. [Peripheral.None] isn't good enough for
-   this test: its [Interface.Empty] type is concrete, so two sealed copies would compare
-   equal anyway and the test would pass even if sealing were happening. This checks that a
-   board's peripherals stay usable once they're filled in. *)
 module Probe_vga = struct
   module I = struct
     type 'a t = { hs : 'a } [@@deriving hardcaml]
@@ -625,9 +588,6 @@ let _peripheral_fields_stay_visible (x : Signal.t Probe_board.Peripherals.I.t) =
 
 let _device_identity_survives (x : Probe_board.Device.Pll.t) : Dummy_pll.t = x
 
-(* A peripheral that has pins, but no board has yet. Core adds nothing to a peripheral's
-   port names, so the names come from the peripheral: here from [@rtlprefix] on the
-   nested field, matching the "vga_" its pin table uses. *)
 module Vga = struct
   module I = struct
     type 'a t =
@@ -681,8 +641,6 @@ let%expect_test "a peripheral's own port names reach the RTL and the .qsf togeth
   List.iter
     Generator.Top.O.(to_list port_names_and_widths)
     ~f:(fun (name, width) -> printf "output %s[%d]\n" name width);
-  (* Check: every port has a pin and every pin has a port. Nothing declares
-     the prefix twice, so only one source of truth. *)
   Board_tests.check_ports_match_pins (module Board_with_vga);
   [%expect
     {|
@@ -697,8 +655,6 @@ let%expect_test "a peripheral's own port names reach the RTL and the .qsf togeth
 ;;
 
 let%expect_test "a peripheral whose pins don't match its ports is caught" =
-  (* Negative control. The interface says "vga_hs" and the pin table says "hs", which is
-     the mistake a separate [prefix] field was meant to prevent and did not. *)
   let module Board_with_bad_vga = Board.Make (struct
       include Dummy_basic
 
@@ -735,9 +691,6 @@ let%expect_test "a peripheral whose pins don't match its ports is caught" =
 ;;
 
 let%expect_test "a board's message policy is checked against the toolchain's" =
-  (* Negative control for [check_message_policy]. 169177 is ruled on twice, 292013 is
-     allowed for every compile already, 13024 carries no reason, and the severity floor
-     is not a board's to set. *)
   let module Board = Board.Make (struct
       include Dummy_basic
 

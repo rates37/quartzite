@@ -1,4 +1,3 @@
-(* build_flow.ml *)
 open! Core
 
 let die error =
@@ -11,8 +10,6 @@ let ok_or_die = function
   | Error error -> die error
 ;;
 
-(* The allowlist rule raises rather than returning an error, so that a test can assert on
-   the exception. A front end wants it as an exit instead. *)
 let or_die_on_raise f =
   match f () with
   | () -> ()
@@ -21,9 +18,6 @@ let or_die_on_raise f =
 
 let find_toolchain ?hint () = ok_or_die (Toolchain.find ?hint ())
 let sof ~dir ~project = dir ^/ "output_files" ^/ project ^ ".sof"
-
-(* [policy] of [None] prints the messages as a policy with no rules would and checks
-   nothing, which is what a front end whose policy flag was not given passes. *)
 let for_printing policy = Option.value policy ~default:Message_policy.empty
 
 let print_report report ~policy ~what =
@@ -42,8 +36,6 @@ let compile toolchain ~dir ~project ~policy =
   report
 ;;
 
-(* A stage that returns messages rather than a report is reported the same way whichever
-   stage it was: print what the policy says to print, say how much, then apply it. *)
 let stage toolchain ~what ~run ~policy =
   let messages = ok_or_die (run toolchain) in
   let printed = Message_policy.describe_all (for_printing policy) messages in

@@ -1,8 +1,3 @@
-// popcount.v
-//
-// WIDTH is a module parameter so the design can pass the board's switch count.
-// The count is four bits, which covers up to 15 inputs
-
 module popcount #(
     parameter WIDTH = 10
 ) (

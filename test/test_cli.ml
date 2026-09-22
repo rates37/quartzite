@@ -1,11 +1,3 @@
-(* test_cli.ml *)
-
-(* The parts of the command line that need no Quartus and no board: what [boards] and
-   [pins] print, what [init] writes, the host [doctor] describes, the .qsf a seed sweep
-   compiles, and the gates [report] applies to the committed reference reports. The gates
-   are run by executing the command line itself, since the exit code is the thing being
-   tested. *)
-
 open! Core
 open Quartzite
 open Quartzite_cli
@@ -57,13 +49,9 @@ let%expect_test "boards on the JTAG chain, found by IDCODE" =
     |> List.map ~f:(fun (entry : Board_entry.t) -> entry.id)
     |> printf !"0x%08X  %{sexp: string list}\n" idcode
   in
-  (* What jtagconfig reported on a real DE10-Lite and a real DE2-115. The second is named
-     "10CL120(Y|Z)/EP3C120/..", which is why the name is not what gets matched. *)
   show 0x031050DD;
   show 0x020F70DD;
-  (* The same 10M50 part, a later silicon revision. *)
   show 0x131050DD;
-  (* A 10CL025, which no board here carries. *)
   show 0x020F30DD;
   [%expect
     {|
@@ -185,7 +173,6 @@ let%expect_test "project names" =
 let%expect_test "init writes these files, and every placeholder is filled" =
   let files = Skeleton.files de10_lite ~project:"traffic_light" in
   List.iter files ~f:(fun (path, _) -> print_endline path);
-  (* The rule a user reads first, filled in. *)
   List.Assoc.find_exn files "quartus/dune" ~equal:String.equal
   |> String.split_lines
   |> List.filter ~f:(fun line -> String.is_substring line ~substring:"traffic_light")
@@ -205,7 +192,6 @@ let%expect_test "init writes these files, and every placeholder is filled" =
     quartus/dune
     .gitignore
     README.md
-    ;   quartzite program -sof _build/default/quartus/build/output_files/traffic_light.sof
       (run ../main.exe -emit-project build -project traffic_light -compile)))
     module Board = Design.Make (Quartzite_de10_lite.De10_lite)
     |}]
@@ -304,10 +290,6 @@ let%expect_test "a sweep refuses no seeds and a repeated seed before compiling a
   [%expect {| |}]
 ;;
 
-(* [quartzite compile] and [quartzite report] have a whole [Report.t] to judge.
-   [quartzite check] runs quartus_map, which writes no .sta.rpt or .fit.rpt, so it has
-   only the message list. Both go through the same function, so a code that is not in the
-   allowlist reads the same either way, hint included. *)
 let%expect_test "a disallowed warning reads the same from a report and from messages" =
   let unexpected : Quartus_message.t =
     { severity = Critical_warning
@@ -376,10 +358,6 @@ let%expect_test "a disallowed warning reads the same from a report and from mess
     |}]
 ;;
 
-(* The gates are assertions [Report] and [Baseline] already carry, so what is tested here
-   is the command line: that each flag reaches its assertion, and that a build that fails
-   one exits non-zero rather than printing a line in the middle of a report. The reference
-   reports are a blinker that passes all four gates. *)
 let quartzite args =
   let stderr_file = Filename_unix.temp_file "quartzite" ".err" in
   let status =
@@ -411,7 +389,6 @@ let%expect_test "each gate flag passes or fails the command on its own assertion
   run_gate [ "-max-logic-elements"; "200"; "-max-fraction"; "0.9" ];
   run_gate [ "-max-logic-elements"; "100" ];
   run_gate [ "-max-fraction"; "0.001" ];
-  (* The same compile against the wrong board's pin table. *)
   run_gate ~lines:3 [ "-pins-honoured"; "-board"; "de2_115" ];
   run_gate [ "-pins-honoured" ];
   [%expect
@@ -435,8 +412,6 @@ let%expect_test "each gate flag passes or fails the command on its own assertion
     |}]
 ;;
 
-(* [pins -check] exits 1 on a table that differs from the .qsf. The DE2-115's own
-   reference leaves most of the board undeclared, which is not a failure. *)
 let%expect_test "pins -check" =
   List.iter [ "de2_115"; "de10_lite" ] ~f:(fun board ->
     let status, _ =
@@ -450,8 +425,6 @@ let%expect_test "pins -check" =
     |}]
 ;;
 
-(* A .sta.rpt from a design the analyser never looked at, with a fit report beside it so
-   the directory reads as a compile. The two timing gates are the ones it fails. *)
 let%expect_test "the timing gates on a compile with nothing analysed" =
   let dir = Core_unix.mkdtemp "gate" in
   let copy name ~to_ =
@@ -464,8 +437,6 @@ let%expect_test "the timing gates on a compile with nothing analysed" =
       quartzite ([ "report"; "-dir"; dir; "-project"; "p" ] @ args)
     in
     printf "exit %d  %s\n" status (String.concat ~sep:" " args);
-    (* Only the first line: the rest of each error names the files it read, which are in
-       a temporary directory. *)
     List.take (String.split_lines complaint) 1
     |> List.iter ~f:(fun line -> print_endline ("  " ^ line)));
   List.iter [ "p.sta.rpt"; "p.fit.rpt" ] ~f:(fun file -> Stdlib.Sys.remove (dir ^/ file));
@@ -489,7 +460,6 @@ let%expect_test "a baseline written by the command line, and compared against" =
   printf "wrote: exit %d\n" status;
   let status, _ = report [ "-baseline"; file ] in
   printf "against itself: exit %d\n" status;
-  (* A design that has grown past the tolerance since the file was written. *)
   let lowered =
     In_channel.read_all file
     |> String.substr_replace_all ~pattern:"used 113" ~with_:"used 90"

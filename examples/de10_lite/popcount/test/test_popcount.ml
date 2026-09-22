@@ -1,13 +1,3 @@
-(* test_popcount.ml *)
-
-(* Tests for the popcount example.
-
-   The design's only logic is a Verilog module, so a simulation runs the model supplied
-   beside it rather than the file. What these tests check is the wiring on either side of
-   it: the switches reaching the module's input, and its count reaching the display and
-   the LED bar. That the model agrees with the Verilog is not something a simulation can
-   establish, and the board is what settles it. *)
-
 open! Core
 open Hardcaml
 open Popcount
@@ -39,9 +29,6 @@ let%expect_test "the count follows the switches" =
     |}]
 ;;
 
-(* The Verilog is what is compiled, so the .v has to be in the project. The design
-   contributes it while it elaborates, which is the half that is easy to forget when the
-   instantiation and the assignment are written separately. *)
 let%expect_test "the design contributes its Verilog to the project" =
   let _circuit, _scope, build_inputs = Rtl_generator.circuit create in
   List.iter (Build_inputs.assignments build_inputs) ~f:(fun (name, value) ->
@@ -55,8 +42,6 @@ let%expect_test "the design contributes its Verilog to the project" =
     |}]
 ;;
 
-(* Without a model there is nothing for Cyclesim to run, and the message says which
-   module is missing one. *)
 let%expect_test "simulating without a model" =
   let no_model scope (i : Signal.t I.t) =
     let { Ports.O.count } =

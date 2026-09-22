@@ -1,4 +1,3 @@
-(* toolchain.ml *)
 open! Core
 
 type t =
@@ -6,11 +5,9 @@ type t =
   ; version : string
   }
 
-(* Windows tools emit CRLF even when run from WSL. *)
 let strip_lines output = String.split_lines output |> List.map ~f:String.strip
 
 module Cable = struct
-  (* Printed in hexadecimal, the way jtagconfig and pgm_parts.txt write one. *)
   module Idcode = struct
     type t = int [@@deriving equal]
 
@@ -33,11 +30,8 @@ module Cable = struct
     }
   [@@deriving sexp_of, equal]
 
-  (* The top four bits of an IDCODE are the silicon revision. *)
   let same_part a b = a land 0x0FFF_FFFF = b land 0x0FFF_FFFF
 
-  (* An indented line under a cable is a device when it starts with an eight-digit hex
-     IDCODE. Anything else there is a diagnostic, e.g. the broken-chain message. *)
   let device_of_line ~index line =
     match String.split line ~on:' ' |> List.filter ~f:(Fn.non String.is_empty) with
     | idcode :: (_ :: _ as rest) when String.length idcode = 8 ->
@@ -48,9 +42,6 @@ module Cable = struct
   ;;
 
   let parse output =
-    (* 1) USB-Blaster [USB-0]
-         031050DD   10M50DA(.|ES)/10M50DC
-         020B40DD   EP2C35 *)
     List.fold (strip_lines output) ~init:[] ~f:(fun cables line ->
       match String.lsplit2 line ~on:')' with
       | Some (index, name) when Option.is_some (Int.of_string_opt (String.strip index)) ->
@@ -63,8 +54,6 @@ module Cable = struct
         (match cables with
          | [] -> cables
          | cable :: rest ->
-           (* Devices come in chain order and quartus_pgm numbers them from 1, which is
-              what [Device.index] is. *)
            (match device_of_line ~index:(List.length cable.devices + 1) line with
             | None -> cables
             | Some device -> { cable with devices = cable.devices @ [ device ] } :: rest)))
@@ -119,10 +108,6 @@ end
 let root t = t.root
 let version t = t.version
 
-(* The Stdlib versions of these raise instead of returning false when the process can't
-   stat something, e.g. a broken symlink or a permission-denied entry under a directory
-   being searched. If we can't read it, it isn't a Quartus install, so false is the
-   answer we want. *)
 let exists path =
   try Stdlib.Sys.file_exists path with
   | _ -> false
@@ -133,14 +118,10 @@ let is_directory path =
   | _ -> false
 ;;
 
-(* Windows and WSL installs have .exe on the end; Linux ones don't. *)
 let executable_suffixes = [ ""; ".exe" ]
 
 let tool_directories root =
-  [ root ^/ "bin64"
-  ; root ^/ "bin" (* Some of the Nios II tools aren't under quartus/ at all. *)
-  ; Filename.dirname root ^/ "nios2eds" ^/ "bin"
-  ]
+  [ root ^/ "bin64"; root ^/ "bin"; Filename.dirname root ^/ "nios2eds" ^/ "bin" ]
 ;;
 
 let find_executable directories name =
@@ -174,7 +155,6 @@ let subdirectories dir =
   | exception _ -> []
 ;;
 
-(* Comparing as int lists means "18.1.0.625" and "18.1" both sort sensibly. *)
 let version_key version =
   String.split version ~on:'.' |> List.filter_map ~f:Int.of_string_opt
 ;;
@@ -186,8 +166,6 @@ let read_version root =
       List.find_map lines ~f:(fun line ->
         match String.lsplit2 (String.strip line) ~on:'=' with
         | Some ("Version", value) ->
-          (* The file says 18.1.0.625, but the version people use is the first three
-             parts of that. *)
           String.split value ~on:'.'
           |> (fun parts -> List.take parts 3)
           |> String.concat ~sep:"."
@@ -197,28 +175,15 @@ let read_version root =
   in
   match from_file with
   | Some version -> version
-  (* No version.txt, so fall back to the directory name: .../18.1/quartus. *)
   | None -> Filename.basename (Filename.dirname root)
 ;;
 
-(* Typical vendor directory names checked directly *)
 let vendor_directories = [ "intelFPGA_lite"; "intelFPGA"; "altera" ]
 
 let search_prefixes () =
-  List.concat
-    [ [ "/opt" ]
-    ; Option.to_list (Sys.getenv "HOME")
-      (* Windows installs, for when we're running under WSL. These are hardcoded on
-         purpose. We used to enumerate /mnt and list the root of every mounted drive,
-         which is more of the user's machine than we have any business reading, and would
-         hang on a disconnected network mount. Anyone with Quartus somewhere else can say
-         so with QUARTUS_ROOTDIR or -quartus-root. *)
-    ; [ "/mnt/c"; "/mnt/d" ]
-    ]
+  List.concat [ [ "/opt" ]; Option.to_list (Sys.getenv "HOME"); [ "/mnt/c"; "/mnt/d" ] ]
 ;;
 
-(* Note this only ever reads <prefix>/<vendor>, never <prefix> itself. On a machine with
-   no Quartus that comes to a handful of readdir calls that immediately fail. *)
 let known_locations () =
   List.concat_map (search_prefixes ()) ~f:(fun prefix ->
     List.concat_map vendor_directories ~f:(fun vendor ->
@@ -240,15 +205,12 @@ let on_path () =
     else None)
 ;;
 
-(* A directory named like an install doesn't mean there is one, so check for the tool. *)
 let install_at root =
   match find_tool root "quartus_sh" with
   | Some _ -> Some { root; version = read_version root }
   | None -> None
 ;;
 
-(* Someone who names a directory explicitly gets an error if it's wrong, rather than
-   quietly getting a different install. Guessing after being told is worse than failing. *)
 let use_exactly ~what candidates =
   match List.find_map candidates ~f:install_at with
   | Some install -> Ok install
@@ -262,8 +224,6 @@ let use_exactly ~what candidates =
 ;;
 
 let find ?hint () =
-  (* Either form is reasonable to be given, so try the install directory and the quartus
-     directory inside it. *)
   let both dir = [ dir; dir ^/ "quartus" ] in
   match hint, Sys.getenv "QUARTUS_ROOTDIR" with
   | Some hint, _ -> use_exactly ~what:"-quartus-root" (both hint)
@@ -287,7 +247,6 @@ let find ?hint () =
              ~hint:"set QUARTUS_ROOTDIR, or pass -quartus-root DIR"])
 ;;
 
-(* A Windows install run from WSL, as opposed to a Linux one. *)
 let is_windows_install t = String.is_prefix t.root ~prefix:"/mnt/"
 
 let nios2_tools_directory t =
@@ -295,19 +254,9 @@ let nios2_tools_directory t =
   Option.some_if (is_directory dir) dir
 ;;
 
-(* The Quartus Prime Lite installer offers ModelSim as a component and puts it beside the
-   quartus directory. The two are separately installable though, so on this machine
-   /mnt/c/intelFPGA_lite/18.1 holds Quartus and no ModelSim while /mnt/c/intelFPGA/18.1
-   holds ModelSim and no Quartus. Both layouts are searched. *)
 let modelsim_names = [ "modelsim_ase"; "modelsim_ae"; "modelsim" ]
-
-(* ASE is a 32-bit build, hence win32aloem on Windows and linuxaloem on Linux. *)
 let modelsim_tool_subdirectories = [ "win32aloem"; "linuxaloem"; "win64"; "bin" ]
 
-(* The install beside Quartus first, then the rest newest first, the way [find] takes the
-   highest version. A machine can carry several: this one has ModelSim 10.5b under
-   /mnt/c/intelFPGA/18.1 and an older one under /mnt/c/altera/13.1, and only the first
-   has simulation libraries for a device Quartus 18.1 supports. *)
 let modelsim_locations t =
   let beside_quartus =
     List.map modelsim_names ~f:(fun name -> Filename.dirname t.root ^/ name)
@@ -328,9 +277,6 @@ let modelsim_locations t =
 
 let vsim t =
   let locations = modelsim_locations t in
-  (* PATH is looked at last. An installer puts every ModelSim it installs on PATH, so on
-     a machine with two the first one there is whichever was installed first: here that
-     is 10.1d under /mnt/c/altera/13.1, whose libraries have no MAX 10 in them. *)
   let directories =
     List.concat_map locations ~f:(fun location ->
       List.map modelsim_tool_subdirectories ~f:(fun subdirectory ->
@@ -356,8 +302,6 @@ let check_build_directory t ~dir =
     let resolved =
       match Filename_unix.realpath dir with
       | path -> path
-      (* The directory does not exist, or cannot be read. Whatever runs next reports that
-         better than a guess here would. *)
       | exception _ -> dir
     in
     if String.is_prefix resolved ~prefix:"/mnt/"
@@ -374,8 +318,6 @@ let check_build_directory t ~dir =
                fails on a path it cannot open, several hundred lines into its log"])
 ;;
 
-(* The tool runs with the working directory set to [dir] and its arguments left as given,
-   because a Windows Quartus under WSL cannot open a /mnt/c path. *)
 let shell_command executable args ~dir =
   let command =
     List.map (executable :: args) ~f:Filename.quote |> String.concat ~sep:" "
@@ -383,8 +325,6 @@ let shell_command executable args ~dir =
   Printf.sprintf "cd %s && %s" (Filename.quote dir) command
 ;;
 
-(* [on_output] is called with each line as it is read, which keeps a compile from being a
-   silent long pause. Without it the whole output is read at once. *)
 let run_executable ?on_output executable args ~dir =
   let channel =
     Core_unix.open_process_in (shell_command executable args ~dir ^ " 2>&1")
@@ -411,13 +351,8 @@ let run_executable ?on_output executable args ~dir =
 ;;
 
 let run ?on_output t tool args ~dir = run_executable ?on_output (bin t tool) args ~dir
-
-(* Quartus writes progress to stdout, so a long-running tool goes to stderr here. That
-   keeps it clear of anything the program prints for its own output. *)
 let echo line = Out_channel.fprintf Out_channel.stderr "%s\n%!" line
 
-(* Quartus prints the reason for a failure a long way above its summary, and can exit
-   non-zero with nothing obviously wrong near the end of the log. *)
 let diagnostics output =
   strip_lines output
   |> List.filter ~f:(fun line ->
@@ -425,15 +360,9 @@ let diagnostics output =
     || String.is_prefix line ~prefix:"Critical Warning")
 ;;
 
-(* Quartus writes one db/<project>.<stage>.qmsg per stage and leaves the files from
-   stages that do not run this time. Removing them before a flow starts means every
-   message read afterwards was written by this run: a stage that dies before writing its
-   own file otherwise has the previous run's messages read as its, and an error from a
-   compile days ago fails a compile that succeeded. *)
 let clear_messages ~dir ~project =
   let db = dir ^/ "db" in
   match Stdlib.Sys.readdir db with
-  (* No db/ yet, so nothing to clear. *)
   | exception _ -> ()
   | entries ->
     Array.iter entries ~f:(fun entry ->
@@ -443,8 +372,6 @@ let clear_messages ~dir ~project =
       then Stdlib.Sys.remove (db ^/ entry))
 ;;
 
-(* The structured messages Quartus wrote for the stages that ran. A compile
-   that died before writing any .qmsg falls back to scanning stdout. *)
 let structured_diagnostics ~dir ~project =
   match Quartus_message.of_db_dir ~project (dir ^/ "db") with
   | Error _ -> []
@@ -485,7 +412,6 @@ let db dir = dir ^/ "db"
 let compile ?(on_output = echo) t ~dir ~project =
   let open Or_error.Let_syntax in
   let%bind () = check_build_directory t ~dir in
-  (* The flow runs every stage, so the whole project's messages are this run's. *)
   clear_messages ~dir ~project;
   let output, status =
     run ~on_output t "quartus_sh" [ "--flow"; "compile"; project ] ~dir
@@ -499,8 +425,6 @@ let compile ?(on_output = echo) t ~dir ~project =
       ~status
       ()
   in
-  (* The point of returning the report rather than unit: a compile that "worked" still has
-     to be checked for timing, resources and warnings nobody has looked at. *)
   Report.of_output_dir ~db_dir:(db dir) ~project (output_files dir)
 ;;
 
@@ -511,9 +435,6 @@ let at_least_critical messages =
 
 let stage_qmsg ~dir ~project ~stage = db dir ^/ sprintf "%s.%s.qmsg" project stage
 
-(* Quartus leaves the .qmsg of every stage in place, including the stages after the one
-   just run. Those describe a netlist this run has replaced, so a stage clears its own
-   file and the files of the stages its output invalidates. *)
 let clear_stage_messages ~dir ~project ~stages =
   List.iter stages ~f:(fun stage ->
     let file = stage_qmsg ~dir ~project ~stage in
@@ -527,7 +448,6 @@ let stage_messages ~dir ~project ~stage =
   else []
 ;;
 
-(* One stage executable, reading back the one .qmsg file it wrote. *)
 let run_stage
       ?(on_output = echo)
       ?(args = [])
@@ -605,16 +525,11 @@ let sta ?on_output t ~dir ~project =
       ~dir
       ~project
   in
-  (* The fitter's report, and its messages, are left as they were: this stage re-analyses
-     the placement that is already there. *)
   Report.timing_of_output_dir ~db_dir:(db dir) ~project (output_files dir)
 ;;
 
 let early_timing_estimate ?on_output t ~dir ~project =
   let open Or_error.Let_syntax in
-  (* Quartus 18.1 has no early_timing_estimate flow: "Error (293006): Flow or module
-     early_timing_estimate does not exist". The three tools it used to drive are still
-     there, and [quartus_fit --early_place] is the placement it ran. *)
   let%bind (_ : Quartus_message.t list) = synthesize ?on_output t ~dir ~project in
   let%bind (_ : Quartus_message.t list) =
     run_stage
@@ -641,7 +556,6 @@ let with_seed ~qsf ~seed ~processors =
         String.split (String.strip line) ~on:' '
         |> List.filter ~f:(Fn.non String.is_empty)
       with
-      (* Assignment names are case-insensitive to Quartus. *)
       | "set_global_assignment" :: "-name" :: name :: _ ->
         not (List.mem seed_line_names (String.uppercase name) ~equal:String.equal)
       | _ -> true)
@@ -659,7 +573,6 @@ let with_seed ~qsf ~seed ~processors =
   ^ "\n"
 ;;
 
-(* What Quartus writes into a project directory, as opposed to the project itself. *)
 let quartus_output_directories =
   [ "db"; "incremental_db"; "output_files"; "greybox_tmp"; "qdb"; "simulation" ]
 ;;
@@ -673,9 +586,6 @@ let processor_count () =
   | _ -> 1
 ;;
 
-(* The slowest clock limits the design, so that is the figure a seed is ranked by. The
-   restricted Fmax is preferred where the report gives one, since plain Fmax can exceed
-   what the part is rated for. *)
 let slowest_fmax_mhz report =
   List.filter_map (Report.timing report) ~f:(fun (timing : Report.timing) ->
     Option.first_some timing.restricted_fmax_mhz timing.fmax_mhz)
@@ -712,16 +622,12 @@ let sweep_seeds ?jobs ?(on_output = echo) t ~dir ~project ~seeds =
     |> Int.min (List.length seeds)
     |> Int.max 1
   in
-  (* Unset, each compile sizes itself to the whole machine, and [jobs] of them at once
-     oversubscribe it. *)
   let processors = Int.max 1 (processors_available / jobs) in
   let seed_dir seed = dir ^/ seeds_directory ^/ Printf.sprintf "seed_%d" seed in
   let%bind () =
     Or_error.try_with (fun () ->
       List.iter seeds ~f:(fun seed ->
         let seed_dir = seed_dir seed in
-        (* Deleted and recopied without Quartus' output directories, so each seed starts
-           with no db/ and needs no [clear_messages]. *)
         Directory_tree.remove seed_dir;
         Directory_tree.copy
           ~src:dir
@@ -731,8 +637,6 @@ let sweep_seeds ?jobs ?(on_output = echo) t ~dir ~project ~seeds =
           (seed_dir ^/ project ^ ".qsf")
           ~data:(with_seed ~qsf ~seed ~processors)))
   in
-  (* Each compile writes to a log file. Several children writing to pipes that are read one
-     after another block as soon as a pipe fills. *)
   let start seed =
     let command =
       shell_command
@@ -789,8 +693,6 @@ let sweep_seeds ?jobs ?(on_output = echo) t ~dir ~project ~seeds =
     Option.compare Float.compare (slowest_fmax_mhz b) (slowest_fmax_mhz a))
 ;;
 
-(* Everything a build leaves in a project directory, as opposed to the project itself.
-   [seeds] is one compile per seed, which is the largest of them. *)
 let generated_directories = seeds_directory :: quartus_output_directories
 
 module Clean = struct
@@ -813,9 +715,6 @@ end
 
 let modified_by_hand = "changed since quartzite wrote it"
 
-(* What [clean ~all] deletes beyond the generated directories: the files the manifest
-   vouches for, and the manifest itself. A file that has changed is only deleted under
-   [force], and anything the manifest never listed is left where it is. *)
 let files_to_clean ~dir ~force =
   let open Or_error.Let_syntax in
   match Manifest.load ~dir with
@@ -866,8 +765,6 @@ let clean ~dir ~all ~force =
               "clean only deletes from a directory a project was emitted into, so pass \
                the directory the .qsf, .sdc and .qpf are in"]
   in
-  (* Nothing is deleted until every part of the job is known, so a refusal over the files
-     does not leave the directories already gone. *)
   let directories =
     List.filter generated_directories ~f:(fun directory -> exists (dir ^/ directory))
   in
@@ -901,9 +798,6 @@ let archive ?(on_output = echo) t ~dir ~project ?output ?(include_output = false
   dir ^/ qar
 ;;
 
-(* ModelSim exits 0 on a testbench that failed to compile or that hit $fatal, so the
-   transcript is what says whether the run worked. Lines are prefixed with "# " when they
-   come back through a -do script. *)
 let simulation_diagnostics output =
   strip_lines output
   |> List.filter ~f:(fun line ->
@@ -938,8 +832,6 @@ let cables t =
   let pause () = Core_unix.nanosleep 0.5 |> (ignore : float -> unit) in
   let rec go attempts_left =
     let output, status = run t "jtagconfig" [] ~dir:"." in
-    (* jtagconfig exits 4 with this message when nothing is plugged in. That's not a
-       failure. It only means there's no board. *)
     if String.is_substring output ~substring:"No JTAG hardware available"
     then Ok []
     else if chain_unreadable output && attempts_left > 0
@@ -954,14 +846,9 @@ let cables t =
         pause ();
         go (attempts_left - 1))
   in
-  (* One attempt plus two retries; see the note on [cables] in the .mli. *)
   go 2
 ;;
 
-(* [cable] and [device_index] are positions or a name the caller chose, and override what
-   the chain says. With neither given and a [jtag_idcode] to look for, the chain is
-   enumerated and the one device carrying that IDCODE is used. With no IDCODE either,
-   the first device on the first cable is all there is to go on. *)
 let jtag_target t ~cable ~device_index ~jtag_idcode =
   match cable, device_index, jtag_idcode with
   | Some cable, Some device_index, _ -> Ok (cable, device_index)
@@ -996,8 +883,6 @@ let program t ~sof ?cable ?device_index ?jtag_idcode () =
   match check ~what:"Programming failed" ~tool:"quartus_pgm" ~output ~status () with
   | Ok () -> Ok ()
   | Error error ->
-    (* Most of what goes wrong here is the chain rather than the file: no board, a second
-       cable, an FPGA that is not at [device_index], etc. *)
     let chain =
       match cables t with
       | Ok [] -> [%message "jtagconfig found no cables"]
@@ -1007,19 +892,6 @@ let program t ~sof ?cable ?device_index ?jtag_idcode () =
     Error (Error.tag_arg error "JTAG chain" chain [%sexp_of: Sexp.t])
 ;;
 
-(* Currently verified against Quartus 18.1 and a DE10-Lite:
-
-     quartus_cpf -c blinker.sof blinker.pof
-
-   There is deliberately no -d. That option names a configuration device, and MAX 10
-   holds its configuration on the same die as the logic, so there isn't one: passing the
-   part gives "Error (213035): Configuration device 10M50DAF484 is illegal". The legal
-   values are the EPCS and EPCQ serial devices, which is the Cyclone case that [to_jic]
-   handles. *)
-(* quartus_cpf cannot write over a read-only file (Error 210006), and dune leaves every file
-   of a target read-only. On MAX 10 the assembler has already written a .pof beside the
-   .sof, so converting a bitstream dune built fails without this. Unlinking needs only the
-   directory to be writable. *)
 let remove_existing_image ~dir image =
   let path = dir ^/ Filename.basename image in
   if exists path then Stdlib.Sys.remove path
@@ -1036,14 +908,6 @@ let to_pof t ~sof ~pof =
   check ~what:"Conversion to .pof failed" ~tool:"quartus_cpf" ~output ~status ()
 ;;
 
-(* -d is the serial configuration device holding the image, -s the FPGA that loads it.
-
-   Verified against Quartus 18.1 and a DE2-115, which booted the design from its EPCS64
-   after a power cycle:
-
-     quartus_cpf -c -d EPCS64 -s EP4CE115F29C7 blinker.sof blinker.jic
-
-   -s takes the full ordering code, which is what a board's [device] holds. *)
 let to_jic t ~sof ~jic ~device ~configuration_device =
   let open Or_error.Let_syntax in
   let dir = Filename.dirname sof in
@@ -1079,9 +943,6 @@ let to_configuration_image t ~sof ~configuration_image ~device =
 
 let flash_operations image =
   match snd (Filename.split_extension image) with
-  (* A .pof goes into flash on the FPGA's own die, so programming it is the whole job.
-     A .jic is written through a serial flash loader, a small design that has to be
-     configured into the FPGA first, which is what I does. *)
   | Some "pof" -> Ok "P"
   | Some "jic" -> Ok "IPV"
   | _ ->

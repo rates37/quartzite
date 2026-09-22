@@ -1,13 +1,5 @@
-(* main.ml *)
 open Board_tour_de2_115.Board_tour.Board
 
-(* The entry point. [Project.main] gives every example the same command line: with no
-   arguments it prints Verilog, and -emit-project / -compile / -program do the rest. *)
-
-(* What this design itself produces, with the reason each message is acceptable. The
-   policy every compile starts from, and the one every design on this board starts from,
-   are combined in by [main]. A compile emitting anything else fails, so a new warning
-   shows up as a change here. Look a code up in Intel's message list before adding it. *)
 let message_policy =
   Message_policy.create
     [ Message_policy.allow

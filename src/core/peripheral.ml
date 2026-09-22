@@ -1,4 +1,3 @@
-(* peripheral.ml *)
 open! Base
 open Hardcaml
 

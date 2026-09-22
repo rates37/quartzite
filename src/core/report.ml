@@ -1,4 +1,3 @@
-(* report.ml *)
 open! Core
 
 type usage =
@@ -61,20 +60,12 @@ type t =
   ; usage_by_entity : entity_usage list
   ; pin_assignments : pin_assignment list
   ; unconstrained_paths : string list
-  ; (* The critical warnings scraped out of the report text, used only when no db/ was
-       read and [messages] is therefore empty. *)
-    scraped_critical_warnings : Quartus_message.t list
-  ; (* Kept so [to_string_hum] can show which corner a slack came from. The [timing]
-       records above only carry the worst. *)
-    slacks_by_corner : (string * (string * float option * float option) list) list
+  ; scraped_critical_warnings : Quartus_message.t list
+  ; slacks_by_corner : (string * (string * float option * float option) list) list
   ; messages : Quartus_message.t list
-  ; (* Where the report came from, so an assertion about something the report does not
-       contain can say which files were checked. *)
-    sources : string list
+  ; sources : string list
   }
 
-(* A large design has thousands of paths in the report and it's unlikely to read
-   past the first few. *)
 let default_path_count = 5
 let resources t = t.resources
 let timing t = t.timing
@@ -82,8 +73,6 @@ let usage_by_entity t = t.usage_by_entity
 let pin_assignments t = t.pin_assignments
 let unconstrained_paths t = t.unconstrained_paths
 
-(* Worst first, and only the first few. Both the accessor and the timing assertion want
-   the same tightest-n of a list of paths. *)
 let tightest ?(count = default_path_count) paths =
   List.sort paths ~compare:(fun a b -> Float.compare a.slack_ns b.slack_ns)
   |> fun paths -> List.take paths count
@@ -91,9 +80,6 @@ let tightest ?(count = default_path_count) paths =
 
 let worst_paths ?count t = tightest ?count t.paths
 
-(* A report parsed from text alone carries no structured messages, so the lines scraped
-   out of the .rpt are all there is. They are never mixed with the structured ones: a
-   critical warning appears in both. Reporting it twice is the defect this avoids. *)
 let messages t =
   if List.is_empty t.messages then t.scraped_critical_warnings else t.messages
 ;;
@@ -103,18 +89,6 @@ let messages_at_least t severity =
     Quartus_message.compare_severity message.severity severity >= 0)
 ;;
 
-(* Every Quartus report is made of tables that look like
-
-     +-------+-------+
-     ; Title         ;
-     +-------+-------+
-     ; Clock ; Slack ;
-     +-------+-------+
-     ; clk50 ; 15.418;
-     +-------+-------+
-
-   A title row is a single cell; anything with more is a header or data. Rather than
-   regex each field out of the file, parse the tables once and look rows up. *)
 module Table = struct
   type t =
     { title : string
@@ -151,9 +125,7 @@ module Table = struct
       then ()
       else (
         match cells line with
-        | None ->
-          (* Prose between tables ends whatever we were in. *)
-          flush ()
+        | None -> flush ()
         | Some cells ->
           (match !current, cells with
            | None, [ title ] -> current := Some { title; headers = []; rows = [] }
@@ -175,7 +147,6 @@ module Table = struct
   ;;
 end
 
-(* "113 / 49,760 ( < 1 % )" and "47" -> 113 and 47 respectively. *)
 let leading_int text =
   let digits =
     String.strip text
@@ -185,7 +156,6 @@ let leading_int text =
   if String.is_empty digits then None else Int.of_string_opt digits
 ;;
 
-(* "218.25 MHz" -> 218.25 *)
 let leading_float text =
   let text = String.strip text in
   let number =
@@ -202,9 +172,6 @@ let two_column_lookup table ~keys =
       | _ -> None))
 ;;
 
-(* "113 / 49,760 ( < 1 % )" -> 113 out of 49,760, and "47" -> 47 out of nothing. The
-   fitter writes a bare count for a resource it gives no total for, which is why the
-   denominator is an option. *)
 let usage_of_cell cell =
   match String.lsplit2 cell ~on:'/' with
   | None -> Option.map (leading_int cell) ~f:(fun used -> { used; available = None })
@@ -225,8 +192,7 @@ let parse_resources tables =
       |> Option.value ~default:no_usage
     in
     Ok
-      { (* Families disagree on what to call the basic logic unit. *)
-        logic_elements =
+      { logic_elements =
           get
             [ "Total logic elements"
             ; "Logic utilization (in ALMs)"
@@ -245,7 +211,6 @@ let parse_resources tables =
       }
 ;;
 
-(* Table titles are "<corner> Model Fmax Summary" and so on. *)
 let corner_of title ~suffix =
   String.chop_suffix (String.strip title) ~suffix
   |> Option.map ~f:(fun corner -> String.strip corner)
@@ -302,8 +267,6 @@ let parse_timing tables =
   in
   let timing =
     List.map clocks ~f:(fun clock ->
-      (* Fmax is quoted at the slow, hot corner by convention. Fall back to whatever the
-         report has if that model is missing. *)
       let for_clock = List.filter fmax ~f:(fun (_, c, _, _) -> String.equal c clock) in
       let chosen =
         List.find for_clock ~f:(fun (corner, _, _, _) ->
@@ -333,10 +296,6 @@ let parse_timing tables =
   timing, corners
 ;;
 
-(* Path detail is reported one table per corner, per clock, per kind, titled
-   "Slow 1200mV 85C Model Setup: 'clk50'". Quartus writes these only when
-   TIMEQUEST_REPORT_WORST_CASE_TIMING_PATHS is on, which the generated .qsf
-   must set. *)
 let path_table_title title =
   let title = String.strip title in
   List.find_map
@@ -388,25 +347,19 @@ let parse_usage_by_entity tables =
         | Some name when not (String.is_empty (String.strip name)) ->
           Some (String.strip name)
         | _ ->
-          (* The node column is indented to show depth and ends in a bar. A family whose
-             report has no full-hierarchy column leaves this as the only name. *)
           column table.headers row ~name:"Compilation Hierarchy Node"
           |> Option.map ~f:(fun node ->
             String.strip node |> String.strip ~drop:(Char.equal '|'))
       in
       Option.map entity ~f:(fun entity ->
         { entity
-        ; (* Families disagree on what to call the basic logic unit, as they do in the
-             fitter summary. *)
-          logic_elements =
+        ; logic_elements =
             get [ "Combinational ALUTs"; "Logic Cells"; "Combinational Functions" ]
         ; registers = get [ "Dedicated Logic Registers"; "LC Registers"; "Registers" ]
         ; memory_bits = get [ "Memory Bits"; "M9K Bits" ]
         }))
 ;;
 
-(* The .pin file is fixed columns separated by colons under a single header line, so
-   it gets its own parser. *)
 let pin_assignments_of_string text =
   let lines = String.split_lines text in
   let fields line = String.split line ~on:':' |> List.map ~f:String.strip in
@@ -458,9 +411,6 @@ let parse_unconstrained tables =
       | _ -> None)
 ;;
 
-(* Quartus repeats its messages as plain lines at the top of each .rpt, spelled
-   "Critical Warning (169026): I/O bank 7 ...". The code comes out of that prefix; the
-   tool and the symbolic name are not in the text, so they stay empty. *)
 let parse_critical_warnings text =
   String.split_lines text
   |> List.filter ~f:(fun line -> String.is_prefix line ~prefix:"Critical Warning")
@@ -477,8 +427,6 @@ let parse_critical_warnings text =
            |> Option.bind ~f:Int.of_string_opt
          with
          | Some code -> code, String.strip text
-         (* A line Quartus wrote without a code in it. Keep the whole line as the text
-            rather than losing the part before the colon. *)
          | None -> 0, line)
     in
     { Quartus_message.severity = Critical_warning; code; symbol = ""; tool = ""; text })
@@ -497,8 +445,6 @@ let no_resources =
 let of_strings ?map ?pin ?fitter ~timing:timing_text () =
   let open Or_error.Let_syntax in
   let timing_tables = Table.parse timing_text in
-  (* No fitter report means nothing placed the design this time round, so every resource
-     is absent rather than zero. The resource assertions raise on that. *)
   let%map resources =
     match fitter with
     | None -> Ok no_resources
@@ -518,8 +464,7 @@ let of_strings ?map ?pin ?fitter ~timing:timing_text () =
       @ Option.value_map fitter ~default:[] ~f:parse_critical_warnings
       |> List.dedup_and_sort ~compare:Quartus_message.compare
   ; slacks_by_corner
-  ; (* Messages come from the .qmsg files, which [of_strings] has not been given. *)
-    messages = []
+  ; messages = []
   ; sources = [ "the strings passed to [of_strings]" ]
   }
 ;;
@@ -564,13 +509,9 @@ let find_report ?project dir ~suffix =
                 ~hint:"pass [~project] to say which one to read"]))
 ;;
 
-(* [fitter] is the .fit.rpt when the caller requires one, and [None] when a missing one is
-   allowed to leave the resource figures empty. *)
 let read_output_dir ?db_dir ?project dir ~timing ~fitter =
   let open Or_error.Let_syntax in
   let find_report = find_report ?project in
-  (* The synthesis report and the pin-out file are not required. A directory holding only
-     what the timing analyser and the fitter wrote still parses. *)
   let optional suffix =
     find_report dir ~suffix |> Or_error.ok |> Option.map ~f:In_channel.read_all
   in
@@ -604,8 +545,6 @@ let timing_of_output_dir ?db_dir ?project dir =
   read_output_dir ?db_dir ?project dir ~timing ~fitter
 ;;
 
-(* An analysis that produced nothing passes every check made of its results, which is the
-   failure this module exists to catch. *)
 let assert_meets_timing t =
   if List.is_empty t.timing
   then
@@ -653,8 +592,6 @@ let assert_meets_timing t =
          ([ Sexp.Atom "Design does not meet timing"
           ; [%sexp (failures : (string * string * float) list)]
           ]
-          (* The paths are only there if the report carried the per-path panels, so the
-             field is left out rather than shown empty. *)
           @ (match violating with
              | [] -> []
              | paths -> [ field "worst_paths" [%sexp (paths : path list)] ])
@@ -679,8 +616,6 @@ let assert_fully_constrained t =
              nothing about it; constrain it in the .sdc or false-path it deliberately"]
 ;;
 
-(* A message a rule promoted is reported with that rule's reason, so the build log says
-   which decision failed the build rather than only which message did. *)
 type violation =
   { message : Quartus_message.t
   ; promoted_because : string option [@sexp.option]
@@ -707,13 +642,8 @@ let assert_messages_allowed messages ~policy =
              add a [Message_policy.allow] rule for it saying why it is acceptable"]
 ;;
 
-let assert_no_unexpected_messages t ~policy =
-  (* Every message is judged, not only the warnings: a [Message_policy.error] rule fails
-     on an informational code, which filtering first would hide. *)
-  assert_messages_allowed (messages t) ~policy
-;;
+let assert_no_unexpected_messages t ~policy = assert_messages_allowed (messages t) ~policy
 
-(* 1677312 -> "1,677,312", the way the fitter writes its own totals. *)
 let with_thousands_separators n =
   let digits = Int.to_string n in
   let length = String.length digits in
@@ -724,8 +654,6 @@ let with_thousands_separators n =
     text ^ (if separate then "," else "") ^ String.of_char c)
 ;;
 
-(* Quartus rounds to whole per cent and writes "< 1 %" for a usage below one, so a printed
-   report can be compared with the fitter's own line. *)
 let percentage ~used ~available =
   let fraction = Float.of_int used /. Float.of_int available in
   if used > 0 && Float.(fraction < 0.01)
@@ -744,9 +672,6 @@ let usage_to_string { used; available } =
   | _ -> with_thousands_separators used
 ;;
 
-(* The one list pairing a resource with its name, the report's figure and the same field
-   of a capacity. Printing, both budget checks and the capacity comparison all walk it, so
-   a resource cannot be covered by one of them and missed by another. *)
 let fields =
   [ ( "logic elements"
     , (fun (r : resources) -> r.logic_elements)
@@ -768,8 +693,6 @@ let assert_fits_within t (budget : Capacity.t) =
     List.filter_map fields ~f:(fun (name, of_resources, of_capacity) ->
       let used = (of_resources t.resources).used in
       let allowed = of_capacity budget in
-      (* Zero means "no budget given" rather than "must use none of it", so that a caller
-         can specify only the resources that matter to it. *)
       Option.some_if (allowed > 0 && used > allowed) (name, used, allowed))
   in
   if not (List.is_empty over)
@@ -792,8 +715,6 @@ let assert_fits_within_fraction t ~fraction =
       Option.bind available ~f:(fun available ->
         Option.some_if (available > 0) (name, used, available)))
   in
-  (* A check made against nothing passes, which for a report whose fitter summary did not
-     parse would hide the design being over budget entirely. *)
   if List.is_empty checked
   then
     raise_s
@@ -829,8 +750,6 @@ let assert_capacity_matches t (capacity : Capacity.t) =
   let compared =
     List.filter_map fields ~f:(fun (name, of_resources, of_capacity) ->
       let declared = of_capacity capacity in
-      (* A zero on either side is "no number", not a disagreement: the fitter prints no
-         total for registers, and a device module need not declare every resource. *)
       Option.bind (of_resources t.resources).available ~f:(fun reported ->
         Option.some_if
           (declared > 0 && reported > 0)
@@ -981,9 +900,6 @@ let to_string_hum ?policy t =
   then (
     line "unconstrained\n";
     List.iter t.unconstrained_paths ~f:(fun path -> line "  %s\n" path));
-  (* Critical warnings have no section of their own. They are in [messages_at_least
-     Warning] whichever source the report came from, and printing them separately as well
-     printed each one twice. *)
   let described =
     Message_policy.describe_all
       (Option.value policy ~default:Message_policy.empty)

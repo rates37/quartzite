@@ -1,10 +1,6 @@
-(* import_qsf.ml *)
 open! Core
 open Quartzite
 
-(* A port name becomes a [let] name. A character an identifier cannot hold becomes an
-   underscore, a leading digit gets one in front, and a keyword or a name that would
-   shadow [groups] or [all] gets one on the end. *)
 let reserved =
   String.split
     ~on:' '
@@ -30,8 +26,6 @@ let io_standard : Io_standard.t -> string = function
   | known -> Sexp.to_string (Io_standard.sexp_of_t known)
 ;;
 
-(* One [Pin.t list] expression per run of consecutive bits sharing a standard, so a bus
-   that straddles two I/O standards, or skips an index, becomes two [Pin.bus] calls. *)
 let expressions (pins : Pin.t list) =
   List.group pins ~break:(fun (a : Pin.t) (b : Pin.t) ->
     match a.index, b.index with

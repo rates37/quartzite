@@ -1,8 +1,3 @@
-(* test_quartus_message.ml *)
-
-(* The .qmsg parser, run against the files a Quartus Prime Lite 18.1 compile of the
-   blinker wrote into its db/ directory. *)
-
 open! Core
 open Quartzite
 
@@ -31,7 +26,6 @@ let%expect_test "how many of each severity" =
 ;;
 
 let%expect_test "every warning, by code" =
-  (* Sub-messages are flattened in. Hence 13410 appears once per stuck pin. *)
   List.map (warnings ()) ~f:(fun message -> message.code)
   |> List.sort_and_group ~compare:Int.compare
   |> List.iter ~f:(fun group ->
@@ -92,7 +86,6 @@ let%expect_test "a directory that does not exist is an error" =
   (match Quartus_message.of_db_dir "reference/no-such-db" with
    | Ok _ -> print_endline "unexpectedly succeeded"
    | Error error ->
-     (* The message names a path, so print only the shape of the error. *)
      print_endline (List.hd_exn (String.split_lines (Error.to_string_hum error))));
   [%expect {| ("Cannot read the Quartus db directory" (dir reference/no-such-db) |}]
 ;;

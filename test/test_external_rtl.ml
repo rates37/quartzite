@@ -1,13 +1,3 @@
-(* test_external_rtl.ml *)
-
-(* [External_rtl] on the DE10-Lite: what a design instantiating a module it did not write
-   contributes to the project, what [Project.emit] then puts in the project directory, and
-   what a simulation of such a design does.
-
-   The Verilog these tests name is written by the test itself, since what is being checked
-   is the route a file takes from disk into the project rather than anything about its
-   contents. *)
-
 open! Core
 open Hardcaml
 open Quartzite
@@ -32,8 +22,6 @@ module Ports = struct
   end
 end
 
-(* Written where the tests run, so that the path [Source.file] is given resolves to a real
-   file. A design would name one committed beside it. *)
 let inverter_path = "inverter.v"
 let () = Out_channel.write_all inverter_path ~data:inverter_v
 
@@ -67,8 +55,6 @@ let show inputs =
     printf "copy %s from %s\n" name source)
 ;;
 
-(* The directory the tests run in is under _build and differs between machines, so it is
-   not something an expect test may print. *)
 let print_exn exn =
   let rec redact : Sexp.t -> Sexp.t = function
     | Atom atom ->
@@ -102,8 +88,6 @@ let%expect_test "each kind of source, and what it says about the project" =
     |}]
 ;;
 
-(* A .qsf assignment name is what tells Quartus which language to read a file as, so an
-   extension nobody has mapped is an error here rather than a file the compile ignores. *)
 let%expect_test "a source whose extension names no assignment" =
   (match External_rtl.Source.file "vendor/core.edf" with
    | (_ : External_rtl.Source.t) -> print_endline "no exception"
@@ -117,8 +101,6 @@ let%expect_test "a source whose extension names no assignment" =
     |}]
 ;;
 
-(* The instantiation and the assignment come from one declaration, so a design cannot have
-   one without the other. *)
 let%expect_test "a design instantiating the module contributes it" =
   let _circuit, _scope, build_inputs =
     Rtl_generator.circuit (design ~simulation_model:model ())
@@ -186,9 +168,6 @@ let%expect_test "[emit] copies the source into the project directory" =
     |}]
 ;;
 
-(* A path that does not resolve is a missing file, and saying so here costs seconds. The
-   same mistake reaching Quartus is "Error (12006): Node instance ... instantiates
-   undefined entity", several minutes into a compile. *)
 let%expect_test "[emit] with a source that is not there" =
   let module Missing = External_rtl.Make (struct
       let entity = "inverter"

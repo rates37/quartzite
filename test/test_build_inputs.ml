@@ -1,4 +1,3 @@
-(* test_build_inputs.ml *)
 open! Core
 open Hardcaml
 open Quartzite
@@ -44,8 +43,6 @@ let%expect_test "contributions combine in order" =
 ;;
 
 let%expect_test "two instances of one IP give one line" =
-  (* A driver states what it needs without knowing whether
-     anything else in the design needs the same thing. *)
   show
     (Build_inputs.concat
        [ Build_inputs.qip_file "uart.qip"
@@ -120,8 +117,6 @@ let%expect_test "one assignment set to two values, in one set of contributions" 
     |}]
 ;;
 
-(* A .qsf lists one line per source file, so two values under one of those names is two
-   files and not a disagreement. *)
 let%expect_test "a file list takes as many values as it is given" =
   show
     (Build_inputs.concat
@@ -139,8 +134,6 @@ let%expect_test "a file list takes as many values as it is given" =
     |}]
 ;;
 
-(* The board's list is not part of [Build_inputs], so a design disagreeing with the board
-   is only visible once the .qsf is assembled. *)
 let%expect_test "a design disagreeing with the board about an assignment" =
   let qsf build_inputs =
     match Constraints.qsf ~build_inputs ~project:"p" ~top:Generator.top_name () with
@@ -165,8 +158,6 @@ let%expect_test "a design disagreeing with the board about an assignment" =
     |}]
 ;;
 
-(* One instance assignment name covers as many nodes as a design names, so the pair of
-   name and target is what may only carry one value. *)
 let%expect_test "one instance assignment name over several targets" =
   let fast to_ =
     Build_inputs.instance_assignment ~name:"FAST_OUTPUT_REGISTER" ~value:"ON" ~to_
@@ -218,7 +209,6 @@ let%expect_test "collect takes what was contributed inside it and nothing else" 
     |}]
 ;;
 
-(* A design that needs something in the project files says that while it elaborates. *)
 let create_with_contributions _scope (i : Signal.t Generator.User_application.I.t) =
   Build_inputs.contribute
     (Build_inputs.concat
@@ -279,7 +269,6 @@ let%expect_test "a design's instance assignments sit between the globals and the
     |> fst
   in
   let first = index_of ~prefix:"set_instance_assignment -name VIRTUAL_PIN" in
-  (* From the last global assignment through the first line of the pin table. *)
   List.iteri lines ~f:(fun i line ->
     if i >= first - 2 && i <= index_of ~prefix:"set_location_assignment"
     then print_endline line);

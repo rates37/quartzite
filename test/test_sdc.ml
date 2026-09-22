@@ -1,4 +1,3 @@
-(* test_sdc.ml *)
 open! Core
 open Quartzite
 
@@ -61,8 +60,6 @@ let%expect_test "the constraints a design writes by hand" =
 ;;
 
 let%expect_test "a clock forwarded out of a pin" =
-  (* The SDRAM case: DRAM_CLK leaves the FPGA phase-shifted from the controller clock,
-     and the memory's setup and hold are measured against the clock at the pin. *)
   show
     (Create_generated_clock
        { name = "dram_clk_out"
@@ -91,8 +88,6 @@ let%expect_test "a clock forwarded out of a pin" =
 ;;
 
 let%expect_test "a virtual clock, and a bus with delays against two of them" =
-  (* An input delay is measured against the clock that launched the data. For a
-     source-synchronous input that clock is off-chip and has no port on the FPGA. *)
   show (Create_virtual_clock { name = "cam_pclk_virtual"; period_ns = 40. });
   show
     (Input_delay
@@ -102,8 +97,6 @@ let%expect_test "a virtual clock, and a bus with delays against two of them" =
        ; ports = [ "cam_d[*]" ]
        ; add_delay = false
        });
-  (* [-add_delay] keeps the constraint above. Without it the second call replaces the
-     first and the bus is analysed against one clock only. *)
   show
     (Input_delay
        { clock = "clk50"
@@ -158,12 +151,8 @@ let%expect_test "board clocks become one group each unless the board relates the
   let clocks = [ clk50; clk50_2; adc_clk ] in
   let grouped related = show (Sdc.asynchronous_clock_groups ~clocks ~related) in
   grouped [];
-  (* A group is emitted where its first member sits in [clocks], so writing the group
-     the other way round gives the same line. *)
   grouped [ [ clk50; adc_clk ] ];
   grouped [ [ adc_clk; clk50 ] ];
-  (* One group over everything relates every clock to every other, which is what saying
-     nothing already does. *)
   grouped [ [ clk50; clk50_2; adc_clk ] ];
   show (Sdc.asynchronous_clock_groups ~clocks:[ clk50 ] ~related:[]);
   [%expect
@@ -200,15 +189,12 @@ let%expect_test "a bus becomes one pattern, not one per bit" =
 ;;
 
 let%expect_test "a constraint over no ports says nothing at all" =
-  (* [get_ports {}] matches nothing and Quartus warns about it, so a board with no
-     asynchronous outputs should produce no line rather than an empty pattern. *)
   show (Sdc.false_path_from_pins []);
   show
     (Input_delay
        { clock = "clk50"; min_ns = 0.; max_ns = 1.; ports = []; add_delay = false });
   show (Asynchronous_clock_groups []);
   show (Exclusive_clock_groups []);
-  (* An exception with no clause at all would apply to every path in the design. *)
   show (Sdc.false_path ());
   show (Sdc.max_delay ~from_:(Clocks []) ~delay_ns:1. ());
   [%expect {| |}]

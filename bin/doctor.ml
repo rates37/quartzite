@@ -1,4 +1,3 @@
-(* doctor.ml *)
 open! Core
 open Quartzite
 
@@ -12,8 +11,6 @@ let describe_host ~osrelease ~wsl_distro =
   if not is_wsl
   then "Linux" ^ kernel
   else (
-    (* WSL 2 kernels carry "WSL2" in the release string. WSL 1 has no real kernel and
-       reports a fixed version ending in "Microsoft". *)
     let version =
       match release with
       | Some release when String.Caseless.is_substring release ~substring:"wsl2" ->
@@ -83,8 +80,6 @@ let run entries ?quartus_root ~dir () =
           in
           sprintf "%s, on a %s" device.name boards
         in
-        (* One row per device, so a chain with two of them reports both with the position
-           quartus_pgm takes. *)
         let rows =
           List.concat_map cables ~f:(fun (cable : Toolchain.Cable.t) ->
             match cable.devices with

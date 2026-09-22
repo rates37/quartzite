@@ -1,4 +1,3 @@
-(* test_message_policy.ml *)
 open! Core
 open Quartzite
 
@@ -109,8 +108,6 @@ let%expect_test
     |}]
 ;;
 
-(* The sexp a [-policy FILE] holds, round-tripped, so a change to the type that would
-   stop an existing file reading shows up here. *)
 let%expect_test "a policy reads back from the sexp a policy file holds" =
   let text =
     {|((fail_at Critical_warning)

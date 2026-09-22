@@ -1,14 +1,7 @@
-(* test_{{project}}.ml *)
-
-(* [Board.Sim] simulates the generated top level, so these tests see the board's pins and
-   polarity, and read characters off the displays instead of segment bits. *)
-
 open! Core
 open {{Project}}
 open Board
 
-(* At a hundred hertz one second is a hundred cycles. The design and the simulation are
-   given the same clock, so they agree on how long [Sim.elapse] waits. *)
 let spec = { primary_clock with frequency_hz = 100 }
 
 let start () =
@@ -17,7 +10,6 @@ let start () =
   sim
 ;;
 
-(* What HEX1 and HEX0 read, in that order. *)
 let seconds sim =
   let displays = Sim.displays sim in
   String.of_list (List.map [ 1; 0 ] ~f:(fun i -> Option.value displays.(i) ~default:'?'))

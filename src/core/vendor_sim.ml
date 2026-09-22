@@ -1,4 +1,3 @@
-(* vendor_sim.ml *)
 open! Core
 open Hardcaml
 
@@ -36,13 +35,8 @@ module Make (B : Board_intf.S) = struct
     ]
   ;;
 
-  (* A port of one bit gets no range, matching what the generated Verilog declares. *)
   let range width = if width = 1 then "" else sprintf "[%d:0] " (width - 1)
   let literal value = sprintf "%d'b%s" (Bits.width value) (Bits.to_bstr value)
-
-  (* Half a period, which is the delay between the toggles of a generated clock. The
-     testbench runs on a 1 ns timescale with 1 ps precision, so three decimal places is
-     every digit the simulator keeps. *)
   let half_period_ns (clock : Clock.t) = Clock.period_ns clock /. 2.
   let input_ports = Generator.Top.I.(to_list port_names_and_widths)
   let output_ports = Generator.Top.O.(to_list port_names_and_widths)
@@ -53,8 +47,6 @@ module Make (B : Board_intf.S) = struct
       not (List.mem clock_ports name ~equal:String.equal))
   ;;
 
-  (* One [initial] entry per change at the same cycle: the first carries the delay and the
-     rest follow it at the same simulation time. *)
   let stimulus_lines (stimulus : Stimulus.t) =
     let period = Clock.period_ns B.primary_clock in
     let initial =

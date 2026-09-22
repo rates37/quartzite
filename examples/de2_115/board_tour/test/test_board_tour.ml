@@ -1,17 +1,8 @@
-(* test_board_tour.ml *)
-
-(* Tests for the DE2-115 board tour, run against a simulation of the whole board, through the
-   real top level. *)
-
 open! Core
 open Hardcaml
 open Board_tour_de2_115.Board_tour
 open Board
 
-(* The design ticks once a second. Building it for 100 Hz clocks rather than the board's
-   50 MHz makes that 100 cycles instead of 50 million. The simulation is told the same
-   primary clock, so [Sim.elapse] agrees with it. Cyclesim steps every register on every
-   cycle whichever clock it names, so the other two inputs are given the same frequency. *)
 let spec = { Board.primary_clock with frequency_hz = 100 }
 let slow (clock : Quartzite.Clock.t) = { clock with frequency_hz = 100 }
 let other_specs = Quartzite_de2_115.Clocks.map Quartzite_de2_115.Clocks.clocks ~f:slow
@@ -106,8 +97,6 @@ let%expect_test "each key lights its green LED" =
 ;;
 
 let%expect_test "LEDG8 to LEDG6 blink once a second" =
-  (* LEDG7 and LEDG6 start half a period away from LEDG8. The power-on reset holds only
-     the primary domain, and the other two counted through it. *)
   let sim = start () in
   List.iter [ 0.25; 0.5; 0.5; 0.5; 0.5 ] ~f:(fun seconds ->
     Sim.elapse sim (Time_ns.Span.of_sec seconds);

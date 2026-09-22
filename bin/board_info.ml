@@ -1,4 +1,3 @@
-(* board_info.ml *)
 open! Core
 open Quartzite
 

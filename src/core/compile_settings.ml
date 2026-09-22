@@ -1,8 +1,5 @@
-(* compile_settings.ml *)
 open! Base
 
-(* Quartus writes a value containing a space in quotes and leaves a single word bare, and
-   an unquoted multi-word value is a syntax error in the .qsf. *)
 let value_for_qsf value =
   if String.exists value ~f:Char.is_whitespace then Printf.sprintf "%S" value else value
 ;;
@@ -63,9 +60,6 @@ let register_retiming enabled =
     ~value:(on_off enabled)
 ;;
 
-(* The two remaining physical synthesis options of Quartus Prime Lite 18.1. Retiming has
-   its own argument because it is the one that moves registers across logic and so changes
-   what the timing report is analysing. *)
 let physical_synthesis enabled =
   Build_inputs.concat
     [ Build_inputs.global_assignment

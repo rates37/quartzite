@@ -1,4 +1,3 @@
-(* qsf.ml *)
 open! Core
 
 type t =
@@ -7,7 +6,6 @@ type t =
   }
 [@@deriving sexp_of]
 
-(* A quoted string is one token, so a standard such as "3.3-V LVTTL" survives the split. *)
 let tokens line =
   String.split line ~on:'"'
   |> List.concat_mapi ~f:(fun i segment ->
@@ -18,8 +16,6 @@ let tokens line =
       |> List.filter ~f:(Fn.non String.is_empty))
 ;;
 
-(* Intel's reference files write port names in upper case and Hardcaml emits lower case.
-   Quartus pin names are not case-sensitive, so lowercasing loses nothing. *)
 let port_and_index name =
   let name = String.lowercase name in
   match String.lsplit2 name ~on:'[' with

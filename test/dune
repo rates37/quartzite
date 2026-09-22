@@ -3,8 +3,6 @@
  (modules :standard \ gen_golden)
  (inline_tests
   (deps
-   ; The gate flags are tested by running the command line and reading its exit code,
-   ; which is the thing under test.
    ../bin/main.exe
    (glob_files reference/*.qsf)
    (glob_files reference/*.rpt)
@@ -24,10 +22,6 @@
   quartzite_cli)
  (preprocess
   (pps ppx_hardcaml ppx_jane ppx_expect)))
-
-; The generated constraint files are compared against committed goldens, so a change to
-; the generator shows up as a reviewable diff rather than only as a passing test.
-; [dune promote] updates them.
 
 (executable
  (name gen_golden)

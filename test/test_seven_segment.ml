@@ -1,11 +1,6 @@
-(* test_seven_segment.ml *)
 open! Core
 open Hardcaml
 module Seven_segment = Quartzite.Seven_segment
-
-(* OCaml's Printf has no binary conversion: %b means bool, and %07b is rejected outright.
-   So segment patterns get printed with [Bits.to_bstr], which is MSB first, i.e. segment g
-   leftmost and segment a rightmost. *)
 
 module I = struct
   type 'a t = { nibble : 'a [@bits 4] } [@@deriving hardcaml]
@@ -19,8 +14,6 @@ module O = struct
   [@@deriving hardcaml]
 end
 
-(* [of_hex_nibble] builds a [Signal] rather than [Bits], so the only way to see what it
-   decodes to is to actually run it. *)
 let decoded_glyphs =
   lazy
     (let create (i : Signal.t I.t) =
@@ -37,8 +30,6 @@ let decoded_glyphs =
        value, { Seven_segment.segments = !(outputs.segments); dp = !(outputs.dp) }))
 ;;
 
-(* The same thing [Rtl_generator] drives onto the pins: decimal point as bit 7, segments
-   below it, the whole lot inverted for common-anode wiring. *)
 let physical_port ?(active_low = true) (glyph : Bits.t Seven_segment.t) =
   let port = Bits.concat_msb [ glyph.dp; glyph.segments ] in
   if active_low then Bits.( ~: ) port else port
@@ -69,7 +60,6 @@ let%expect_test "the hex glyph table" =
 ;;
 
 let%expect_test "reference values from the working prototype" =
-  (* 0 -> 0b0111111, 1 -> 0b0000110, 8 -> 0b1111111, F -> 0b1110001 *)
   let glyphs = force decoded_glyphs in
   List.iter
     [ 0x0, "0111111"; 0x1, "0000110"; 0x8, "1111111"; 0xF, "1110001" ]
@@ -91,10 +81,6 @@ let%expect_test "reference values from the working prototype" =
 ;;
 
 let%expect_test "hex decoder round-trips through the physical encoding" =
-  (* This is what [to_char] is for: asserting that the display reads '4' rather than
-     that some bits have some value. It's the only real check on the common-anode
-     inversion, since dropping the inversion makes every character below come back
-     wrong. *)
   List.iter (force decoded_glyphs) ~f:(fun (value, glyph) ->
     let port = physical_port glyph in
     printf
@@ -126,8 +112,6 @@ let%expect_test "hex decoder round-trips through the physical encoding" =
 ;;
 
 let%expect_test "[to_char] notices the wrong polarity" =
-  (* Negative control. If [to_char] ignored [active_low], the round trip above would
-     pass whether or not anything actually got inverted. *)
   let _, four = List.nth_exn (force decoded_glyphs) 4 in
   let port = physical_port four in
   print_s
@@ -164,7 +148,6 @@ let%expect_test "[of_pattern] takes segment names, not a character" =
   show "";
   show "adg";
   show "abcdefg";
-  (* The same glyph the decoder gives for 1, written out by hand. *)
   show "bc";
   (match Seven_segment.of_pattern (module Bits) "h" with
    | _ -> print_endline "no error"
@@ -194,7 +177,6 @@ let%expect_test "the decimal point" =
   in
   show "plain" four;
   show "with point" (Seven_segment.with_decimal_point four Bits.vdd);
-  (* The point is a separate lamp, so lighting it must not change the character. *)
   show "blank" (Seven_segment.none (module Bits));
   show
     "blank + pt"

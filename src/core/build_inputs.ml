@@ -1,4 +1,3 @@
-(* build_inputs.ml *)
 open! Base
 
 module Instance_assignment = struct
@@ -14,9 +13,6 @@ module Instance_assignment = struct
   ;;
 end
 
-(* Where a file that has to exist in the project directory comes from. A generated one
-   carries its contents, a copied one carries the path to read them from when the emitting
-   program runs. Both end up as a file next to the .qsf. *)
 module File_origin = struct
   type t =
     | Generated of string
@@ -47,23 +43,11 @@ let empty =
   }
 ;;
 
-(* Order is contribution order and a repeat of something already there gets dropped. Two
-   instances of the same IP contribute the same timing constraint, and the .sdc needs one
-   copy of it.
-
-   Quadratic in the length of the result, since each value is searched for in what has been
-   kept and then appended. A design contributes a handful of assignments and constraints,
-   so the lists are tens of entries at most. A design that made these long enough to
-   matter would want a set keyed on the assignment name. *)
 let append_new existing added ~equal =
   List.fold added ~init:existing ~f:(fun kept value ->
     if List.mem kept value ~equal then kept else kept @ [ value ])
 ;;
 
-(* Quartus reads a .qsf top to bottom and keeps the last value it sees for an assignment
-   that names a setting, so one name carrying two values means one of them never 
-   actually reaches the fitter. A few names are lists instead: a project has as many
-   source files as it has source files, and each one is its own line. *)
 let repeatable_assignments =
   [ "VERILOG_FILE"
   ; "SYSTEMVERILOG_FILE"
@@ -187,8 +171,6 @@ let mif_file file = global_assignment ~name:"MIF_FILE" ~value:file
 let seed seed = global_assignment ~name:"SEED" ~value:(Int.to_string seed)
 let search_path directory = global_assignment ~name:"SEARCH_PATH" ~value:directory
 
-(* The assignment name Quartus reads a source file under is fixed by the language it is
-   written in, so the extension picks it. *)
 let assignment_name_for_extension =
   [ ".v", "VERILOG_FILE"
   ; ".sv", "SYSTEMVERILOG_FILE"
@@ -251,11 +233,6 @@ let files_to_copy t =
 ;;
 
 let top_level_entity_override t = t.top_level_entity
-
-(* A stack rather than one accumulator so that a nested [collect] takes its own
-   contributions and nothing else. Contributions made outside any [collect] land nowhere,
-   which is the case where nothing is being generated: a simulation elaborates the same
-   design and has no project to put anything in. *)
 let collecting : t ref list ref = ref []
 
 let contribute inputs =

@@ -1,14 +1,9 @@
-(* test_reset.ml *)
 open! Core
 open Hardcaml
 open Hardcaml.Signal
 open Quartzite
 module Attribute = Quartzite_max10.Attribute
 
-(* An [always @(posedge clock or posedge ...)] block is asynchronous assertion,
-   and the chain of two registers between [locked] and the output is synchronous
-   release. A synthesis tool that merged the two registers would leave neither,
-   which is what the attributes on them are for. *)
 let%expect_test "the synchroniser in the generated Verilog" =
   let domain =
     Reset.synchronize

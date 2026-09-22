@@ -1,5 +1,3 @@
-; Inline tests for the example. `dune runtest`
-
 (library
  (name pixel_clock_test)
  (inline_tests)

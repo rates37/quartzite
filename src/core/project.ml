@@ -1,4 +1,3 @@
-(* project.ml *)
 open! Base
 
 module Make (B : Board_intf.S) = struct
@@ -17,8 +16,6 @@ module Make (B : Board_intf.S) = struct
 
   let emit create ~dir ~project ~quartus_version =
     ensure_directory dir;
-    (* The design's own module and everything under it go in one file. A design can add
-       further sources through [Build_inputs], and each gets its own VERILOG_FILE. *)
     let build_inputs =
       Rtl_generator.generate
         create
@@ -26,17 +23,11 @@ module Make (B : Board_intf.S) = struct
     in
     let write_into_project ~name ~contents =
       let path = Stdlib.Filename.concat dir name in
-      (* A name may carry a directory, e.g. "ip/uart.qip", which is how IP generated into
-         its own folder reaches the project. *)
       ensure_directory (Stdlib.Filename.dirname path);
       Stdio.Out_channel.write_all path ~data:contents
     in
     List.iter (Build_inputs.files_to_write build_inputs) ~f:(fun (name, contents) ->
       write_into_project ~name ~contents);
-    (* A file the design named by its path on disk is copied in rather than referred to,
-       so the project directory holds everything Quartus reads. A relative path is
-       resolved against this program's working directory, which is why a failure says
-       where it was looking. *)
     List.iter (Build_inputs.files_to_copy build_inputs) ~f:(fun (name, source) ->
       let contents =
         try Stdio.In_channel.read_all source with
@@ -65,8 +56,6 @@ module Make (B : Board_intf.S) = struct
 
   let emit create ~dir ~project ~quartus_version =
     let build_inputs = emit create ~dir ~project ~quartus_version in
-    (* Written last, so it records every file as it ended up on disk. Deleting the project
-       later reads it to tell a generated file from one the user wrote or edited. *)
     Manifest.write ~dir ~files:(generated_files ~project build_inputs);
     build_inputs
   ;;
@@ -75,10 +64,6 @@ module Make (B : Board_intf.S) = struct
     generated_files ~project build_inputs @ [ Manifest.file_name ]
   ;;
 
-  (* A design's policy carries only what that design causes. The toolchain's and the
-     board's are combined in here, so six examples do not repeat them, and the design's
-     rules come last so it can override either. [None] still means "do not check", so a
-     design that passes no policy gets no checking at all. *)
   let combined_policy design_policy =
     Option.map design_policy ~f:(fun design_policy ->
       Message_policy.combine_all
@@ -147,13 +132,8 @@ module Make (B : Board_intf.S) = struct
       (fun argument -> raise_s [%message "Unexpected argument" ~_:(argument : string)])
       usage;
     let compile = !compile || !program || !flash in
-    (* Every one of these needs the project emitted first, and a Quartus install to run
-       it with. Emitting alone is what happens when none was asked for. *)
     let runs_quartus = compile || !estimate || !fit || !sta || !assemble in
     let dir = Option.value !emit_project ~default:"build" in
-    (* Lazy because we only need to find Quartus if we're going to run it, or if no
-       version was given for the .qpf. Writing out RTL and project files should work
-       even on a machine with no Quartus installed. *)
     let toolchain = lazy (Toolchain.find ?hint:!quartus_root ()) in
     let toolchain_exn () = Build_flow.ok_or_die (force toolchain) in
     match !emit_project, runs_quartus with
@@ -167,9 +147,6 @@ module Make (B : Board_intf.S) = struct
       in
       ()
     | _ ->
-      (* Default to the version that's actually installed, since declaring one you don't
-         have can cause problems (Quartus may attempt to open it, but it's not guaranteed
-         to recover everything correctly). *)
       let quartus_version =
         match !version with
         | Some version -> version
@@ -177,8 +154,6 @@ module Make (B : Board_intf.S) = struct
           (match force toolchain with
            | Ok toolchain -> Toolchain.version toolchain
            | Error error ->
-             (* Nothing else about emitting needs Quartus, only the .qpf's version field,
-                so say what to do about it rather than just reporting no install. *)
              Build_flow.die
                (Error.tag
                   error
@@ -195,8 +170,6 @@ module Make (B : Board_intf.S) = struct
         let toolchain = toolchain_exn () in
         let policy = message_policy in
         let project = !project in
-        (* Run in the order the stages run in, so asking for several at once does the
-           same thing as asking for them one after another. *)
         if !estimate
         then (
           let (_ : Report.t) =
@@ -223,8 +196,6 @@ module Make (B : Board_intf.S) = struct
         then (
           let (_ : Report.t) = Build_flow.compile toolchain ~dir ~project ~policy in
           let sof = Build_flow.sof ~dir ~project in
-          (* The board is known here, so its IDCODE finds it on the chain and neither
-             flag has a cable or a chain position to pass. *)
           let jtag_idcode = B.Device.jtag_idcode in
           if !program then Build_flow.program toolchain ~sof ~jtag_idcode ();
           if !flash

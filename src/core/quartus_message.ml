@@ -1,4 +1,3 @@
-(* quartus_message.ml *)
 open! Core
 
 type severity =
@@ -39,15 +38,6 @@ let to_string_hum t =
   Printf.sprintf "%s (%d): %s [%s]" (string_of_severity t.severity) t.code t.text t.tool
 ;;
 
-(* A .qmsg is a sequence of brace-nested groups holding quoted strings, bare words and
-   numbers. E.g.:
-
-     { "Warning" "WMLS_MLS_STUCK_PIN_HDR" "" "Output pins are stuck at VCC or GND"
-       { <sub-messages> } { <source locations> } 0 13024 "<format>" 0 0 "Fitter" 0 -1
-       1788696627662 ""}
-
-   Nothing names the fields, so parse the structure generically and pick fields out by
-   position afterwards. *)
 module Node = struct
   type t =
     | String of string
@@ -59,8 +49,6 @@ exception Parse_error of string * int
 
 let is_delimiter c = Char.is_whitespace c || Char.equal c '{' || Char.equal c '}'
 
-(* Quartus escapes with a backslash, both for quotes inside a string and for the brackets
-   of a bus index ("hex0\[7\]"). Next character is literal. *)
 let parse_string text start =
   let length = String.length text in
   let buffer = Buffer.create 64 in
@@ -133,10 +121,6 @@ let parse_records text =
   go 0 []
 ;;
 
-(* Fields by position: severity, symbol, the substituted arguments, the text, the
-   sub-messages, the source locations, an unused count, the code, the format string, two
-   unused counts, then the tool. Everything after that is a timestamp and internal
-   bookkeeping. *)
 let rec of_record record ~within =
   let bad what =
     Or_error.error_s

@@ -1,20 +1,9 @@
-(* utilities.ml *)
 open! Core
 open Hardcaml
 open Signal
 
-(* The tactile switches on boards settle within a few milliseconds of being pressed.
-   Five is at the short end of that range, long enough to cover the chatter and short
-   enough that a press and the release after it are never merged. [Board_sim.press] uses
-   the same number for the bounce it generates, so the test and the circuit it tests
-   cannot drift. *)
 let default_debounce_window = Time_ns.Span.of_ms 5.0
-
-(* Below about 50 ms a flash reads as a dimmer LED instead of as an event. *)
 let default_pulse_span = Time_ns.Span.of_ms 50.0
-
-(* Enough bits to hold [cycles - 1]. [ceil_log2 1] is 0 and there is no zero-width
-   signal, hence the floor. *)
 let counter_width cycles = Int.max 1 (Int.ceil_log2 cycles)
 
 let free_running_counter ~clock ~clear ~enable ~width =
@@ -52,8 +41,6 @@ let debounce ?(window = default_debounce_window) ~clock_spec ~clock ~clear input
     let width = counter_width cycles in
     let sampled = reg spec input in
     let changed = input <>: sampled in
-    (* Counts how long the input has held its current value, saturating at the window so
-       that the output keeps following a level that stays put. Any change restarts it. *)
     let held =
       reg_fb spec ~enable:vdd ~width ~f:(fun count ->
         mux2 changed (zero width) (mux2 (count ==:. cycles - 1) count (count +:. 1)))
@@ -81,8 +68,6 @@ let pulse_stretcher ?(span = default_pulse_span) ~clock_spec ~clock ~clear input
   if cycles <= 1
   then reg spec input
   else (
-    (* The counter holds [cycles] itself, not [cycles - 1], so it needs one more code
-       point than the debounce counter does. *)
     let width = counter_width (cycles + 1) in
     let remaining =
       reg_fb spec ~enable:vdd ~width ~f:(fun count ->
@@ -128,8 +113,6 @@ let synchronizer ?(stages = 2) (module A : Attribute_intf.S) ~clock input =
       [%message
         "[synchronizer] needs at least two stages to absorb a metastable sample"
           ~_:(stages : int)];
-  (* No clear. A register held in reset samples nothing, and the chain has to keep
-     running to resolve a metastable sample whatever the destination domain is doing. *)
   let spec = Reg_spec.create () ~clock in
   register_chain (module A) ~spec ~name:"sync" ~stages input
 ;;

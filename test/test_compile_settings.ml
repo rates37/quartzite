@@ -1,4 +1,3 @@
-(* test_compile_settings.ml *)
 open! Core
 open Quartzite
 
@@ -83,9 +82,6 @@ let%expect_test "an omitted setting contributes nothing" =
   [%expect {| set_global_assignment -name FITTER_EFFORT "STANDARD FIT" |}]
 ;;
 
-(* Two contributors setting one of these to different values is the collision
-   [Build_inputs.combine] reports, and it reads the same here as it does for any other
-   global assignment. *)
 let%expect_test "two optimisation modes collide" =
   (match
      Build_inputs.combine

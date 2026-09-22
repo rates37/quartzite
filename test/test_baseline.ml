@@ -1,10 +1,3 @@
-(* test_baseline.ml *)
-
-(* The baseline is read and written as a sexp, so the file format is the first thing
-   tested: it is committed beside a design and read back by a later build. Everything
-   after that is [diff] against a copy of one build with one figure changed, which is the
-   shape of every real comparison. *)
-
 open! Core
 open Quartzite
 
@@ -63,8 +56,6 @@ let%expect_test "written and read back" =
     [%sexp
       (Baseline.load file |> Or_error.map ~f:(Baseline.equal (force blinker))
        : bool Or_error.t)];
-  (* A file that is not a baseline names itself in the error rather than raising out of
-     the sexp parser. *)
   Out_channel.write_all file ~data:"(resources ())\n";
   (match Baseline.load file with
    | Ok _ -> print_endline "read a file that is not a baseline"
@@ -139,9 +130,6 @@ let%expect_test "a figure that moved the other way is printed and does not fail"
     |}]
 ;;
 
-(* The tolerance is what makes the gate survive contact with a real project: Quartus
-   places the same design differently between runs, so a figure a per cent or two out is
-   the same build. *)
 let%expect_test "the tolerance is a fraction of the baseline figure, either side of it" =
   let show used =
     match
@@ -162,7 +150,6 @@ let%expect_test "the tolerance is a fraction of the baseline figure, either side
              Option.value_exn change.regression)
            |> String.concat ~sep:", ")
   in
-  (* 113 * 1.05 = 118.65. *)
   List.iter [ 113; 118; 119; 200 ] ~f:show;
   [%expect
     {|

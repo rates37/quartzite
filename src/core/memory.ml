@@ -1,4 +1,3 @@
-(* memory.ml *)
 open! Base
 open Hardcaml
 
@@ -20,9 +19,6 @@ module Make (D : Device_intf.S) = struct
             ~hint:"there is no zero-width signal and no empty memory"]
   ;;
 
-  (* Picking the configuration that costs least covers both directions at once. A memory
-     narrower than the block goes deep in one block, and one wider than the block is built
-     from blocks side by side. *)
   let blocks_used ~width ~depth =
     check_shape ~width ~depth;
     List.map configurations ~f:(fun (block_width, block_depth) ->
@@ -189,8 +185,6 @@ module Make (D : Device_intf.S) = struct
     width
   ;;
 
-  (* Quartus reads the contents as binary because a .mif states its own radix.
-     Hex would need the word padded up to a whole nibble. *)
   let mif_of_contents contents =
     let width = contents_width contents in
     let buffer = Buffer.create (Array.length contents * (width + 16)) in
@@ -240,8 +234,6 @@ module Make (D : Device_intf.S) = struct
             ; parameter "width_a" (Int width)
             ; parameter "widthad_a" (Int (Signal.width address))
             ; parameter "numwords_a" (Int depth)
-              (* The block registers the address itself so an unregistered output is one
-                 cycle of latency, the same as the memories above. *)
             ; parameter "outdata_reg_a" (String "UNREGISTERED")
             ; parameter "clock_enable_input_a" (String "BYPASS")
             ; parameter "clock_enable_output_a" (String "BYPASS")

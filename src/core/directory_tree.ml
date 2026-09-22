@@ -1,9 +1,5 @@
-(* directory_tree.ml *)
 open! Core
 
-(* [Stdlib.Sys.is_directory] follows a symlink and raises when the process cannot stat the
-   path. Both matter here: a symlink to a directory is unlinked rather than descended into,
-   and an entry that cannot be read is not one to recurse through. *)
 let is_real_directory path =
   match Core_unix.lstat path with
   | { st_kind = S_DIR; _ } -> true

@@ -1,4 +1,3 @@
-(* domain.ml *)
 open! Core
 open Hardcaml
 

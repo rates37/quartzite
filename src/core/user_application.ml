@@ -1,10 +1,7 @@
-(* user_application.ml *)
 open! Base
 open Hardcaml
 
 module Make (B : Board_intf.S) = struct
-  (* The board names a fixed port after its pins ("sw", "key"). The design's module takes
-     the logical name, so the pin names stay in the top level. *)
   module Logical
       (X : Interface.S)
       (Name : sig
@@ -59,9 +56,6 @@ module Make (B : Board_intf.S) = struct
     [@@deriving sexp_of, hardcaml]
   end
 
-  (* Note this maps over [port_widths] rather than over a [t] of signals. Mapping the
-     widths is what gives a correctly sized zero for every field, including the nested
-     peripheral interfaces and the list of displays. *)
   let empty_output = O.map O.port_widths ~f:Signal.zero
 
   type create_fn = Scope.t -> Signal.t I.t -> Signal.t O.t

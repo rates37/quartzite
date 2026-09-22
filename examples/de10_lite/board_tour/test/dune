@@ -1,6 +1,3 @@
-; Inline tests for the example. `dune runtest` picks these up along with the library's
-; own tests, so an example is checked the same way anything else is.
-
 (library
  (name board_tour_test)
  (inline_tests)

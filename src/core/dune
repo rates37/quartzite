@@ -1,9 +1,6 @@
 (library
  (public_name quartzite)
  (name quartzite)
- ; Generic filesystem recursion, needed by the seed sweep and by nothing else. Every
- ; other module in this directory is public as Quartzite.<Module>; this one is not,
- ; because it is not board, device or Quartus specific and should stay deletable.
  (private_modules directory_tree)
  (libraries
   base

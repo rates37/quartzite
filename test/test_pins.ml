@@ -1,4 +1,3 @@
-(* test_pins.ml *)
 open! Core
 open Quartzite
 module De10_lite_pins = Quartzite_de10_lite.Pins
@@ -57,8 +56,6 @@ let%expect_test "[to_qsf_lines]" =
   let show pin = List.iter (Pin.to_qsf_lines pin) ~f:print_endline in
   show (Pin.scalar ~port:"clock_50" ~io_standard:Lvttl_3v3 "PIN_P11");
   show (List.nth_exn (Pin.bus ~port:"hex0" ~io_standard:Lvttl_3v3 [ "PIN_C14" ]) 0);
-  (* The optional settings only show up when you ask for them. The DE10-Lite reference
-     doesn't set either, but a board with a heavily loaded bus would. *)
   show
     (Pin.scalar
        ~port:"dram_clk"
@@ -79,9 +76,6 @@ let%expect_test "[to_qsf_lines]" =
     |}]
 ;;
 
-(* Checking the table against Intel's reference, and looking for duplicates, is part of
-   [Board_tests] so every board gets it. The negative control stays here: without it, an
-   empty expect block would look the same as a checker that compares nothing. *)
 let%expect_test "a seeded mismatch is reported" =
   let pins =
     match De10_lite_pins.all with

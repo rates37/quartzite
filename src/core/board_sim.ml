@@ -1,4 +1,3 @@
-(* board_sim.ml *)
 open! Core
 open Hardcaml
 module Waveform = Hardcaml_waveterm_cyclesim.Waveform
@@ -14,25 +13,15 @@ module Make (B : Board_intf.S) = struct
     ; inputs : Bits.t ref Generator.Top.I.t
     ; outputs : Bits.t ref Generator.Top.O.t
     ; waveform : Waveform.t option
-    ; (* What [elapse] converts a span against. The board's primary clock unless a test
-         asked for another one. *)
-      clock : Clock.t
-    ; (* One queue per key, holding the levels a bouncing press still has to apply, one
-         per cycle. [press] fills it and [cycles] drains it. *)
-      bounce : bool Queue.t array
-    ; (* Every top-level input the testbench would have to drive, which is all of them
-         except the clocks, and what each held before the first cycle. *)
-      driven : (string * Bits.t ref) list
+    ; clock : Clock.t
+    ; bounce : bool Queue.t array
+    ; driven : (string * Bits.t ref) list
     ; initial : (string * Bits.t) list
     ; previous : Bits.t array
     ; mutable cycle : int
-    ; (* Newest first, reversed by [stimulus]. *)
-      mutable recorded : Vendor_sim.Stimulus.change list
+    ; mutable recorded : Vendor_sim.Stimulus.change list
     }
 
-  (* A mechanical contact makes and breaks several times before it settles. Eight segments
-   of equal length is enough chatter to break an undebounced design, and it is a fixed
-   pattern rather than a random one so an expect test can reproduce exactly. *)
   let bounce_segments = 8
   let waveform t = t.waveform
 
@@ -46,10 +35,6 @@ module Make (B : Board_intf.S) = struct
             "This simulation recorded no waveform, so there is nothing to write"
               ~hint:"pass [~waves:true] to [create]"]
     in
-    (* A [Clock] wave carries no samples, and an [Empty] one is a divider in the terminal
-       display. Neither is a signal. A clock port is recorded but never driven, since
-       Cyclesim clocks the design rather than the port, so the one written below takes its
-       place. *)
     let traced =
       Array.to_list (Waveform.waves waveform)
       |> List.filter_map ~f:(fun wave ->
@@ -66,9 +51,6 @@ module Make (B : Board_intf.S) = struct
     let variable ~name ~width =
       Vcd.Var.create ~name ~id:(Vcd.Var.Generator.next generator) ~width ()
     in
-    (* Cyclesim has no clock port, so the clock in the file is drawn here: one period per
-       recorded cycle. Times are picoseconds, which makes a cursor in the viewer read in
-       the units a scope trace does. *)
     let clock = variable ~name:t.clock.port ~width:1 in
     let signals =
       List.map traced ~f:(fun (name, data) ->
@@ -105,12 +87,6 @@ module Make (B : Board_intf.S) = struct
       done)
   ;;
 
-  (* Ports are a [Bits.t ref]. Changing one switch means rebuilding the whole word.
-
-     The word goes through an OCaml [int], so this holds only for a port of 62 bits or
-     fewer. The widest input port on a board is its switch bank, 18 bits on the DE2-115,
-     and a board with more than 62 switches does not exist. [set_switches] takes an [int]
-     for the same reason and checks its argument against the width. *)
   let set_bit port ~index ~high =
     let width = Bits.width !port in
     if index < 0 || index >= width
@@ -126,8 +102,6 @@ module Make (B : Board_intf.S) = struct
 
   let get_bit port ~index = Bits.to_int (Bits.select !port index index) = 1
 
-  (* A fixed peripheral is one port on a board that has it and none on a board that does
-     not. [Board.Make] has checked there is never more than one. *)
   let fixed_port ~peripheral ports =
     match ports with
     | [ port ] -> port
@@ -151,12 +125,8 @@ module Make (B : Board_intf.S) = struct
     fixed_port ~peripheral:"leds" (B.Leds.to_list outputs.Generator.Top.O.leds)
   ;;
 
-  (* A key reads low when pressed on a board wired that way, so "released" is not
-     necessarily zero and the inputs cannot just be left at their initial value. *)
   let key_level ~pressed = if B.keys_active_low then not pressed else pressed
 
-  (* The clock ports are excluded because a generated testbench drives those itself, from
-     the board's frequencies rather than from anything a cycle simulation did. *)
   let driven_ports inputs =
     let clock_ports = List.map B.clocks ~f:(fun (clock : Clock.t) -> clock.port) in
     Generator.Top.I.(
@@ -198,8 +168,6 @@ module Make (B : Board_intf.S) = struct
     create ?waves ?clock (fun _scope input -> design input)
   ;;
 
-  (* Called once per cycle with the inputs as the design is about to see them, so the
-     recording is of the values each edge sampled. *)
   let record t =
     List.iteri t.driven ~f:(fun index (port, value) ->
       if not (Bits.equal t.previous.(index) !value)
@@ -229,19 +197,10 @@ module Make (B : Board_intf.S) = struct
   ;;
 
   let release_reset t = cycles t Generator.power_on_reset_cycles
-
-  let elapse t span =
-    (* At 50MHz one second is 50 million cycles. Cyclesim is needlessly slow at that scale,
-       so for runs that long, compile the design with hardcaml_verilator instead. A design
-       written to take its clock as a parameter can be built and simulated at a lower
-       frequency, which is what [~clock] is for. *)
-    cycles t (Clock.cycles_of_span_exn t.clock span)
-  ;;
-
+  let elapse t span = cycles t (Clock.cycles_of_span_exn t.clock span)
   let set_switch t index high = set_bit (switches_port t.inputs) ~index ~high
 
   let set_switches t value =
-    (* note: [Bits.of_int] truncates. *)
     if value < 0 || value >= 1 lsl B.num_switches
     then
       raise_s
@@ -272,8 +231,6 @@ module Make (B : Board_intf.S) = struct
           Queue.enqueue queue level
         done
       done;
-      (* The chatter ends on the opposite level, so the last entry is the one the contact
-         settles at. *)
       Queue.enqueue queue pressed
   ;;
 
@@ -319,8 +276,6 @@ module Make (B : Board_intf.S) = struct
   ;;
 
   let to_ascii t =
-    (* Padding is worked out from character counts rather than string lengths, because the
-       glyphs below are multi-byte and [String.length] would count bytes. *)
     let reversed n ~f = List.rev (List.init n ~f) in
     let switches =
       String.concat

@@ -1,22 +1,9 @@
-(* test_de10_lite.ml *)
-
-(* What is specific to the DE10-Lite.
-
-   The conformance suite that every board has to pass is in [Board_tests], which runs it
-   for this board. Anything that prints board-specific output belongs here instead,
-   because a suite shared between boards can only agree on printing nothing. *)
-
 open! Core
 open Quartzite
 module De10_lite = Quartzite_de10_lite.De10_lite
 module Board = Design.Make (De10_lite)
-
-(* The board's .mli already ascribes [Board_intf.S], so this is a second opinion. *)
 module _ : Board_intf.S = De10_lite
 
-(* Compile-time checks that nothing has been sealed. If either of these stops compiling,
-   the board's .mli has started hiding things, and you won't be able to write a design
-   against its peripherals or pass a PLL to anything in [Max10]. *)
 let _pll_identity (t : De10_lite.Device.Pll.t) : Quartzite_max10.Pll.t = t
 
 let _peripheral_identity (i : Hardcaml.Signal.t De10_lite.Peripherals.I.t)
@@ -69,9 +56,6 @@ let%expect_test "clocks" =
     |}]
 ;;
 
-(* A design names the other oscillators instead of indexing [clocks]. This one reads the
-   ADC clock by name, which is what the on-die ADC needs, and it would stop compiling
-   rather than change meaning if the board reordered its clock list. *)
 let _adc_clock_by_name (i : Hardcaml.Signal.t Board.I.t) = i.other_clocks.adc
 
 let%expect_test "the clocks a design can name" =
@@ -80,7 +64,6 @@ let%expect_test "the clocks a design can name" =
       to_list (map2 port_names clocks ~f:(fun field clock -> field, clock)))
     ~f:(fun (field, (clock : Clock.t)) ->
       printf "i.other_clocks.%-6s %-14s %d Hz\n" field clock.port clock.frequency_hz);
-  (* The extra ports the design interface gains, over and above the primary [clock]. *)
   List.iter
     Board.I.(to_list port_names)
     ~f:(fun name ->
@@ -138,8 +121,6 @@ let%expect_test "MAX 10 has both an ADC and user flash" =
 ;;
 
 let%expect_test "unimplemented device features fail loudly rather than silently" =
-  (* Why the device says [Some (module Adc)] rather than [None]: a design reaching for the
-     ADC before it exists gets an error, not a wrong answer about the hardware. *)
   let (module Adc : Adc_intf.S) = Option.value_exn De10_lite.Device.on_die_adc in
   (match
      Adc.create
@@ -151,8 +132,6 @@ let%expect_test "unimplemented device features fail loudly rather than silently"
   [%expect {| ("[Max10.Adc.create] is not implemented yet" (part 10M50)) |}]
 ;;
 
-(* The PLL a VGA design needs, solved against the board's own oscillator. 25.175 MHz is
-   not a ratio of 50 MHz, so return is the nearest one the counters hold. *)
 let%expect_test "a pixel clock off the board's oscillator" =
   let config =
     Quartzite_max10.Pll.Config.create
@@ -179,10 +158,6 @@ let%expect_test "MAX 10 configuration assignments Cyclone IV has no equivalent o
   [%expect {| ((ENABLE_CONFIGURATION_PINS OFF) (ENABLE_BOOT_SEL_PIN OFF)) |}]
 ;;
 
-(* MAX 10 configures from flash on the same die, and a design with a ROM needs a
-   configuration mode that puts the memory contents into that image. The mode comes from
-   the device, and only when something in the design initialises a memory, so a design
-   without one carries no line at all. *)
 let%expect_test "the configuration mode a ROM asks for reaches the .qsf once" =
   let qsf design =
     let build_inputs =

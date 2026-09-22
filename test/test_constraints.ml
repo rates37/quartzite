@@ -1,10 +1,3 @@
-(* test_constraints.ml *)
-
-(* [Constraints] itself. The board-generic checks - every pin has an I/O standard, the
-   clocks are constrained - live in [Board_tests], which runs them for every board. What is
-   here is the negative controls for those checks, plus the bits that are about the
-   generated text rather than about a board. *)
-
 open! Core
 open Quartzite
 module De10_lite = Quartzite_de10_lite.De10_lite
@@ -16,8 +9,6 @@ let lines_matching text ~substring =
 ;;
 
 let%expect_test "a pin cannot reach the .qsf without its I/O standard" =
-  (* Negative control for the check in [Board_tests]. [Pin.to_qsf_lines] is what keeps the
-     counts equal, so the guard is only worth anything if it would notice them differing. *)
   let qsf = Constraints.qsf ~project:"p" ~top:"t" () in
   let sabotaged =
     String.split_lines qsf
@@ -33,8 +24,6 @@ let%expect_test "a pin cannot reach the .qsf without its I/O standard" =
 ;;
 
 let%expect_test "an oscillator left out of the clock groups is noticed" =
-  (* Negative control for [Board_tests.check_clock_groups]. No board [Board.Make] accepts
-     can produce either of these files so the check is aimed at the text instead. *)
   let aim sdc =
     Board_tests.check_clock_groups ~what:"Sabotaged" ~clocks:De10_lite.clocks ~sdc
   in
@@ -70,11 +59,6 @@ let%expect_test "identity comes from the board, not from a literal" =
 ;;
 
 let%expect_test "a seed sweep replaces the processor count rather than adding one" =
-  (* The generated .qsf sets NUM_PARALLEL_PROCESSORS so that no compile emits Warning
-     (18236). A sweep runs several compiles at once and needs a smaller number, so
-     [Toolchain.with_seed] has to strip the line it finds before appending its own. Two
-     lines would leave Quartus reading the last one, which is the sweep's, but only by
-     accident. *)
   let qsf = Constraints.qsf ~project:"p" ~top:"t" () in
   let show what text =
     printf
@@ -91,8 +75,6 @@ let%expect_test "a seed sweep replaces the processor count rather than adding on
     |}]
 ;;
 
-(* The board, this module and a design each write global assignments without seeing the
-   others so the .qsf is the first place a disagreement between them is visible. *)
 let%expect_test "one global assignment cannot carry two values" =
   let show build_inputs ~name =
     match Constraints.qsf ~build_inputs ~project:"p" ~top:"t" () with
@@ -102,20 +84,15 @@ let%expect_test "one global assignment cannot carry two values" =
       |> List.iter ~f:print_endline
     | exception exn -> print_s [%sexp (exn : exn)]
   in
-  (* The DE10-Lite sets ENABLE_BOOT_SEL_PIN itself, so a design that sets it too is the
-     board against a design. *)
   show
     (Build_inputs.global_assignment ~name:"ENABLE_BOOT_SEL_PIN" ~value:"ON")
     ~name:"ENABLE_BOOT_SEL_PIN";
   show
     (Build_inputs.global_assignment ~name:"ENABLE_BOOT_SEL_PIN" ~value:"OFF")
     ~name:"ENABLE_BOOT_SEL_PIN";
-  (* DEVICE comes from [qsf] itself, out of [B.device]. *)
   show
     (Build_inputs.global_assignment ~name:"DEVICE" ~value:"10M08SAU169C8G")
     ~name:"DEVICE";
-  (* A file list carries one entry per line, so the design's source joins the top level
-     instead of replacing it. *)
   show (Build_inputs.verilog_file "counter.v") ~name:"VERILOG_FILE";
   [%expect
     {|
@@ -152,7 +129,6 @@ let%expect_test "asynchronous ports are false-pathed, timed ones are not" =
 ;;
 
 let%expect_test "[write_all] produces the three files" =
-  (* Relative, so this lands in the test's own build directory. *)
   let dir = "write_all_output" in
   (try Stdlib.Sys.mkdir dir 0o755 with
    | Sys_error _ -> ());

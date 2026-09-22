@@ -1,4 +1,3 @@
-(* part.ml *)
 open! Base
 
 type t =
@@ -11,9 +10,6 @@ type t =
   }
 [@@deriving sexp_of, compare, equal]
 
-(* The capacity numbers are the denominators a fit report for the part prints. A compile of
-   the DE2-115 board_tour gave 274 / 114,480 logic elements, 108 / 529 pins, 0 / 532
-   multiplier elements and 0 / 4 PLLs, and test_report checks them against that report. *)
 let ep4ce115 =
   { name = "EP4CE115"
   ; block_ram_blocks = 432

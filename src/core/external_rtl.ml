@@ -1,4 +1,3 @@
-(* external_rtl.ml *)
 open! Base
 open Hardcaml
 
@@ -33,13 +32,9 @@ module Make (X : sig
 struct
   module Instance = Instantiation.With_interface (X.I) (X.O)
 
-  (* Combined once, when the functor is applied, so two sources under one name are an
-     error where the module is declared rather than where it is instantiated. *)
   let build_inputs = Build_inputs.concat X.sources
 
   let create ?instance ?parameters ?simulation_model scope inputs =
-    (* Contributed whether the module is being simulated or synthesised. A contribution
-       made outside a collection goes nowhere, and a simulation has no project files. *)
     Build_inputs.contribute build_inputs;
     if Scope.flatten_design scope
     then (

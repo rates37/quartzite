@@ -1,4 +1,3 @@
-(* clock.ml *)
 open! Core
 
 type t =

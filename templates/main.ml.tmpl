@@ -1,15 +1,1 @@
-(* main.ml *)
-
-(* With no arguments this prints the Verilog. -emit-project DIR writes the Quartus project
-   into DIR, -compile compiles it and -program programs the board. -help lists the rest.
-
-   A compile prints each Quartus message with its code. To make a warning nobody has
-   looked at fail the build, build a [Message_policy.t] with one rule per code this design
-   produces, each with the reason it is acceptable, and pass it as [~message_policy]:
-   [Message_policy.allow] prints the message and passes, [Message_policy.ignore_] drops it
-   and [Message_policy.error] fails on it whatever Quartus calls it. The policy every
-   compile starts from and the one every design on this board starts from are combined in
-   by [main], so this one holds only what this design causes. Pass
-   [Message_policy.empty] to check with nothing of your own allowed. *)
-
 let () = {{Project}}.Board.main_simple {{Project}}.create

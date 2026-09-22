@@ -1,4 +1,3 @@
-(* pin.ml *)
 open! Base
 
 module Current_strength = struct

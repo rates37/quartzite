@@ -1,4 +1,3 @@
-(* test_memory.ml *)
 open! Core
 open Hardcaml
 open Hardcaml.Signal
@@ -44,16 +43,11 @@ let%expect_test "how many blocks a shape costs" =
   let show ~width ~depth =
     printf "%3d x %-6d %3d blocks\n" width depth (Memory.blocks_used ~width ~depth)
   in
-  (* One block whichever way it is sliced. *)
   show ~width:1 ~depth:8192;
   show ~width:9 ~depth:1024;
   show ~width:36 ~depth:256;
-  (* Deeper than any configuration reaches, so blocks stack. *)
   show ~width:8 ~depth:4096;
-  (* Wider than the block, so they sit side by side. *)
   show ~width:72 ~depth:256;
-  (* An aspect ratio that wastes most of what it takes: 12 bits fits the 18-bit
-     configuration and 512 words of the 8192 available. *)
   show ~width:12 ~depth:512;
   [%expect
     {|
@@ -93,10 +87,6 @@ let%expect_test "a memory one part holds and the other does not" =
     |}]
 ;;
 
-(* 640 by 480 at 12 bits per pixel. Neither part can hold it, and the two fail differently:
-   3,686,400 bits is more than twice the 10M50's block RAM, and it is less than the
-   EP4CE115's, which still cannot place it. That is the aspect ratio, and it is why the
-   check counts blocks rather than dividing bits. *)
 let%expect_test "a VGA framebuffer fits neither part" =
   List.iter parts ~f:(show_fit ~width:12 ~depth:(640 * 480));
   [%expect
@@ -153,9 +143,6 @@ let%expect_test "a memory too big for the part raises where it is built" =
 ;;
 
 let%expect_test "the same memory built out of logic is not checked against the block RAM" =
-  (* Nothing stops a design filling the device with registers instead, which the fitter
-     reports on its own. The point of the check is that a [`Block] memory cannot silently
-     become one. *)
   let clock = input "clock" 1 in
   show_raise (fun () ->
     Memory.single_port
@@ -187,9 +174,6 @@ let%expect_test "an address that cannot reach every word raises, naming the widt
     |}]
 ;;
 
-(* Every line of a memory's generated Verilog that says anything about the memory: the
-   declaration carrying the attribute, and the always blocks that make the read
-   synchronous. Quartus infers nothing from an asynchronous read. *)
 let declaration circuit =
   let buffer = Buffer.create 4096 in
   Rtl.output ~output_mode:(To_buffer buffer) Verilog circuit;
@@ -227,8 +211,6 @@ let store ?style ?read_address ~clock () =
       ()
 ;;
 
-(* The attribute is the whole point. Without it Quartus decides for itself, and a memory it
-   declines to infer comes out as logic elements. *)
 let%expect_test "a block memory, as Quartus sees it" =
   let clock = input "clock" 1 in
   declaration
@@ -276,8 +258,6 @@ let%expect_test "a simple dual port reads a second address" =
     |}]
 ;;
 
-(* A ROM's contents reach the project as a .mif, because Quartus on MAX 10 infers no
-   initialised memory from Verilog. *)
 let rom_contents = Array.init 8 ~f:(fun i -> Bits.of_int ~width:6 (63 - (i * 9)))
 
 let%expect_test "the .mif a ROM writes" =
@@ -324,8 +304,6 @@ let%expect_test "a ROM contributes the file, the assignment and the configuratio
     |}]
 ;;
 
-(* Two ROMs of different contents under one name would each write over the other's .mif,
-   and the design would come out reading whichever one was written last. *)
 let%expect_test "two ROMs in one design need different names" =
   let build names =
     Build_inputs.collect (fun () ->
@@ -350,8 +328,6 @@ let%expect_test "two ROMs in one design need different names" =
     |}]
 ;;
 
-(* A megafunction is a black box to Cyclesim, so under a flattened scope the ROM is a
-   multiplexer over the same contents. Both read one cycle after the address. *)
 let%expect_test "a simulated ROM reads what the .mif holds" =
   let scope = Scope.create ~flatten_design:true () in
   let clock = input "clock" 1 in
@@ -385,7 +361,6 @@ let%expect_test "a simulated ROM reads what the .mif holds" =
     |}]
 ;;
 
-(* The other path, which is what a real compile gets. *)
 let%expect_test "a synthesised ROM instantiates the memory primitive" =
   let scope = Scope.create ~flatten_design:false () in
   let circuit =

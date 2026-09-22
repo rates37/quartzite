@@ -1,4 +1,3 @@
-(* attribute.ml *)
 open! Base
 open Hardcaml
 

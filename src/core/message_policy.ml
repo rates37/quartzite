@@ -1,4 +1,3 @@
-(* message_policy.ml *)
 open! Core
 
 module Action = struct
@@ -30,9 +29,6 @@ let ignore_ code ~because = { code; action = Ignore; because }
 let error code ~because = { code; action = Error; because }
 let allow_codes codes ~because = create (List.map codes ~f:(allow ~because))
 
-(* A later rule wins, so [combine] appends and [decide] searches from the end. [fail_at]
-   is an option for the same reason: a policy that says nothing about the floor must not
-   reset one the policy it is combined onto set. *)
 let combine a b =
   { fail_at = Option.first_some b.fail_at a.fail_at; rules = a.rules @ b.rules }
 ;;
@@ -79,8 +75,6 @@ let describe t message =
   | Allowed because -> Some (line ^ " (allowed: " ^ because ^ ")")
   | Promoted because -> Some (line ^ " (promoted to an error: " ^ because ^ ")")
   | Failed | Reported ->
-    (* An informational message no rule named says nothing anyone reads, and a compile
-       produces hundreds of them. *)
     Option.some_if (Quartus_message.compare_severity message.severity Warning >= 0) line
 ;;
 

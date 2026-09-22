@@ -1,4 +1,3 @@
-(* constraints.ml *)
 open! Base
 open Stdio
 
@@ -12,9 +11,6 @@ module Make (B : Board_intf.S) = struct
 
   let quoted = Printf.sprintf "%S"
 
-  (* A .qsf is assembled as assignments and as text around them: comments, blank lines
-     and the pin assignments. Keeping the two apart means the collision check below reads
-     a name and a value it was given and never a line it has to take apart again. *)
   type item =
     | Line of string
     | Assignment of string * string
@@ -26,10 +22,6 @@ module Make (B : Board_intf.S) = struct
     | Assignment (name, value) -> Build_inputs.qsf_line ~name ~value
   ;;
 
-  (* The board, the device through a design's build inputs, and the design itself each
-     write global assignments without seeing the others. Quartus keeps the last value
-     it reads for a name, so two values for one name means one contributor's value never
-     reaches the fitter, silently. *)
   let one_value_per_assignment items =
     let seen = Hashtbl.create (module String) in
     List.filter items ~f:(function
@@ -62,8 +54,6 @@ module Make (B : Board_intf.S) = struct
         (Printf.sprintf "# %s" group :: List.concat_map pins ~f:Pin.to_qsf_lines) @ [ "" ])
       |> List.map ~f:(fun line -> Line line)
     in
-    (* A section of contributed assignments, with a blank line after it, or nothing at all
-       when the contributor has none. *)
     let section assignments =
       match assignments with
       | [] -> []
@@ -76,21 +66,11 @@ module Make (B : Board_intf.S) = struct
         ; global "DEVICE" B.device
         ; global "TOP_LEVEL_ENTITY" top_level_entity
         ; global "PROJECT_OUTPUT_DIRECTORY" "output_files"
-          (* Left unset, Quartus compiles single-threaded and warns (18236) on every
-             design. [Toolchain.with_seed] replaces this line with a per-job count
-             when several compiles run at once. *)
         ; global "NUM_PARALLEL_PROCESSORS" "ALL"
         ; Line ""
-          (* A backstop for pins this file doesn't assign. Every pin we do assign gets
-             its own IO_STANDARD line below. Relying on this global instead is what makes
-             I/O banks collide; see the note on [qsf] in the .mli. *)
         ; global "STRATIX_DEVICE_IO_STANDARD" (quoted "3.3-V LVTTL")
         ; global "RESERVE_ALL_UNUSED_PINS_WEAK_PULLUP" (quoted "AS INPUT TRI-STATED")
         ; Line ""
-          (* Without these the .sta.rpt has one slack number per clock but nothing about
-             where it came from. With them the timing analyser writes a panel per clock
-             and corner listing the tightest paths, which is what [Report.worst_paths]
-             reads. *)
         ; global "TIMEQUEST_REPORT_WORST_CASE_TIMING_PATHS" "ON"
         ; global "TIMEQUEST_REPORT_NUM_WORST_CASE_TIMING_PATHS" "20"
         ; Line ""
@@ -98,16 +78,11 @@ module Make (B : Board_intf.S) = struct
         ; global "SDC_FILE" (project ^ ".sdc")
         ; Line ""
         ]
-        (* After the board's own file list so a design's extra sources read as additions
-           to it and not part of it. *)
       ; section (Build_inputs.assignments build_inputs)
       ; section B.global_assignments
       ; (match B.raw_qsf_lines with
          | [] -> []
          | lines -> List.map lines ~f:(fun line -> Line line) @ [ Line "" ])
-        (* A block of their own between the globals and the pins. The pins are instance
-           assignments too, so a design's read as a separate statement about named nodes
-           and not as an edit to the board's pin table. *)
       ; (match Build_inputs.instance_assignments build_inputs with
          | [] -> []
          | assignments ->
@@ -121,9 +96,6 @@ module Make (B : Board_intf.S) = struct
     |> String.concat_lines
   ;;
 
-  (* A blank line between one group of constraints and the next, and none inside a
-     group. Nothing is emitted for a group whose constraints all produce no lines, which
-     is what a false path over an empty pin list does. *)
   let sdc ?(build_inputs = Build_inputs.empty) () =
     let constraints =
       List.concat
@@ -147,8 +119,6 @@ module Make (B : Board_intf.S) = struct
   ;;
 
   let qpf ~project ~quartus_version =
-    (* Quartus writes a DATE line here, but we don't, as a timestamp would make the output
-       different on every run and break the golden-file test. *)
     List.concat
       [ header "Project file"
       ; [ Printf.sprintf "QUARTUS_VERSION = %S" quartus_version

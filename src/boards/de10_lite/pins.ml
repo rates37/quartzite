@@ -1,18 +1,3 @@
-(* de10_lite/pins.ml *)
-
-(* The DE10-Lite pin table.
-
-   Extracted from Intel's University Program reference project, which ships with Quartus
-   at
-
-     University_Program/Computer_Systems/DE10-Lite/DE10-Lite_Computer/verilog/
-       DE10_Lite_Computer.qsf
-
-   A trimmed copy of that file is committed at test/reference/de10_lite.qsf. Port names
-   are Intel's, lowercased to match the Verilog that Hardcaml emits.
-
-   [Test_pins] checks this table against the reference. *)
-
 open! Base
 open Quartzite
 

@@ -1,21 +1,3 @@
-(* de2_115/pins.ml *)
-
-(* The DE2-115 pin table.
-
-   Extracted from Intel's University Program reference project, which ships with Quartus
-   at
-
-     University_Program/Computer_Systems/DE2-115/DE2-115_Computer/verilog/
-       DE2_115_Computer.qsf
-
-   A trimmed copy of that file is committed at test/reference/de2_115.qsf. Port names
-   are Intel's, lowercased to match the Verilog that Hardcaml emits. [Board_tests] checks
-   this table against the reference.
-
-   The rest of the board's pins (VGA, SDRAM, SRAM, flash, Ethernet, audio, the LCD, the
-   GPIO and HSMC headers) are not transcribed yet. They arrive with the peripherals that
-   use them. *)
-
 open! Base
 open Quartzite
 

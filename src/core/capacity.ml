@@ -1,4 +1,3 @@
-(* capacity.ml *)
 open! Base
 
 type t =

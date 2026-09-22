@@ -1,4 +1,3 @@
-(* cli.ml *)
 open! Core
 open Quartzite
 
@@ -24,11 +23,6 @@ let project_flag =
       ~doc:"NAME the project, as its .qpf and .qsf name it")
 ;;
 
-(* The two ways to give a policy on the command line. [-allow] is the shorthand for a
-   list of codes with no reason against any of them; [-policy] reads the sexp of a
-   [Message_policy.t], which is the only way to ignore a code, promote one, or move the
-   severity floor without writing OCaml. Given both, the file is the base and [-allow]
-   adds to it. Given neither, nothing is checked. *)
 let policy_flag =
   let%map_open.Command allowed =
     flag
@@ -73,8 +67,6 @@ let board_flag =
 
 let find_toolchain quartus_root = Build_flow.find_toolchain ?hint:quartus_root ()
 
-(* The checks a build can be failed on, as flags. Each one is an assertion [Report] or
-   [Baseline] already carries; none is applied unless its flag is given. *)
 type gates =
   { meets_timing : bool
   ; fully_constrained : bool
@@ -184,7 +176,6 @@ let apply_gates boards gates report =
     in
     print_string (Baseline.to_string_hum comparison);
     assert_ (fun () -> Baseline.assert_no_regression comparison));
-  (* Written last, so a build that failed a gate does not become the baseline. *)
   Option.iter gates.save_baseline ~f:(fun file ->
     ok_or_die (Baseline.save (Baseline.of_report report) ~file);
     printf "wrote the baseline to %s\n" file)
@@ -214,7 +205,6 @@ let init boards =
             | Some project ->
               Or_error.map (Skeleton.check_project_name project) ~f:(fun () -> project)
             | None ->
-              (* "." has no useful base name until it is resolved. *)
               let resolved = Option.try_with (fun () -> Filename_unix.realpath dir) in
               Skeleton.project_name_of_directory (Option.value resolved ~default:dir))
        in
@@ -389,9 +379,6 @@ let device_index_flag =
          found)")
 ;;
 
-(* Both [program] and [flash] take the board so the device can be found by its IDCODE
-   rather than by a position, and both infer it from the project's .qsf when it is not
-   given. *)
 let programmed_board_flag =
   Command.Param.(
     flag
@@ -404,8 +391,6 @@ let words line =
   String.split (String.strip line) ~on:' ' |> List.filter ~f:(Fn.non String.is_empty)
 ;;
 
-(* A compile writes output_files/<project>.sof beside the project's .qsf, and the .qsf
-   names the device. *)
 let board_of_bitstream boards ~sof =
   let open Or_error.Let_syntax in
   let project = Filename.chop_extension (Filename.basename sof) in
@@ -538,7 +523,6 @@ let report boards =
      and gates = gate_flags
      and board = gated_board_flag in
      fun () ->
-       (* Messages are in the project's db/, which sits beside output_files/. *)
        let db_dir = Filename.dirname (String.rstrip dir ~drop:(Char.equal '/')) ^/ "db" in
        let db_dir = Option.some_if (Stdlib.Sys.file_exists db_dir) db_dir in
        let report = ok_or_die (Report.of_output_dir ?db_dir ?project dir) in

@@ -1,4 +1,3 @@
-(* test_qsf.ml *)
 open! Core
 open Quartzite
 open Quartzite_cli
@@ -14,7 +13,6 @@ let lines =
   ; "set_location_assignment PIN_A7 -to KEY[1]"
   ; "set_location_assignment PIN_A8 -to LEDR[0]"
   ; "set_location_assignment PIN_A9 -to LEDR[1]"
-    (* Buses are written in either direction, and a location given twice keeps the last. *)
   ; "set_location_assignment PIN_A10 -to LEDR[3]"
   ; "set_location_assignment PIN_B10 -to LEDR[3]"
   ; "set_location_assignment PIN_Y14 -to G_SENSOR_INT[1]"
@@ -29,7 +27,6 @@ let lines =
   ; "set_instance_assignment -name IO_STANDARD \"3.3-V LVTTL\" -to LEDR[3]"
   ; "set_instance_assignment -name IO_STANDARD \"3.3-V LVTTL\" -to G_SENSOR_INT[1]"
   ; "set_instance_assignment -name IO_STANDARD \"3.3-V LVTTL\" -to G_SENSOR_INT[2]"
-    (* Unquoted, as the DE2-115 reference writes a one-word standard. *)
   ; "set_instance_assignment -name IO_STANDARD LVDS -to HSMC_CLKOUT_N1"
   ; "set_instance_assignment -name IO_STANDARD \"1.2-V HSUL\" -to DONE"
   ]
@@ -73,8 +70,6 @@ let%expect_test "a location with no standard is an error" =
     |}]
 ;;
 
-(* One run per consecutive stretch of a bus at one standard: [ledr] skips bit 2 and
-   changes standard at bit 3, so it is two calls, and [g_sensor_int] starts at 1. *)
 let%expect_test "[Import_qsf.to_ocaml]" =
   let qsf = ok_exn (Qsf.parse lines) in
   print_string (Import_qsf.to_ocaml ~source:"example.qsf" qsf);

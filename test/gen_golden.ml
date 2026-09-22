@@ -1,10 +1,3 @@
-(* gen_golden.ml *)
-
-(* Prints the constraint files a board generates, so dune can diff them against the
-   committed goldens. After an intentional change, run [dune promote] to update them.
-
-     gen_golden.exe BOARD KIND    e.g. gen_golden.exe de2_115 sdc *)
-
 open! Core
 
 let () =

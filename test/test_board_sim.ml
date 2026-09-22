@@ -1,12 +1,9 @@
-(* test_board_sim.ml *)
 open! Core
 open Hardcaml
 open Quartzite
 module De10_lite = Quartzite_de10_lite.De10_lite
 module Board = Design.Make (De10_lite)
 open Board
-
-(* Two small designs to drive the simulation with. *)
 
 let switches_to_leds (i : Signal.t I.t) = { empty_output with leds = i.switches }
 
@@ -65,9 +62,6 @@ let%expect_test "keys read as pressed whatever the board's wiring does" =
   show "both pressed";
   Sim.release sim 0;
   show "key 0 released";
-  (* This board is active low, so "pressed" is a zero on the pin. A test that only ever
-     looked at the physical value would have to know that; [to_ascii] and [press] don't
-     make you. *)
   printf "keys_active_low = %b\n" De10_lite.keys_active_low;
   print_string (Sim.to_ascii sim);
   [%expect
@@ -83,8 +77,6 @@ let%expect_test "keys read as pressed whatever the board's wiring does" =
 ;;
 
 let%expect_test "reset is not run for you" =
-  (* A design that counts should not have counted anything until reset lets go, and
-     [create] must not quietly run those cycles or a test could never observe reset. *)
   let counter (i : Signal.t I.t) =
     let count =
       Utilities.free_running_counter
@@ -126,16 +118,12 @@ let%expect_test "[elapse] converts time to cycles against the board clock" =
   in
   let sim = Sim.create_simple counter in
   Sim.release_reset sim;
-  (* 20ns is one cycle of the 50MHz clock, so a microsecond is fifty of them. *)
   Sim.elapse sim (Time_ns.Span.of_us 1.0);
   printf "after 1us: leds = %d\n" (Bits.to_int (Sim.Physical.leds sim));
   [%expect {| after 1us: leds = 51 |}]
 ;;
 
 let%expect_test "[create ~clock] is what [elapse] counts in" =
-  (* The board's clock is 50 MHz, so a second of simulated time is 50 million cycles and
-     no test can run it in a reasonable duration. A design built for a slower clock is
-     simulated with that clock, and a second becomes a few hundred cycles. *)
   let counter (i : Signal.t I.t) =
     { empty_output with
       leds =
@@ -160,7 +148,6 @@ let%expect_test "[create ~clock] is what [elapse] counts in" =
 let%expect_test "[set_switches] refuses a value that does not fit" =
   let sim = Sim.create_simple switches_to_leds in
   Sim.release_reset sim;
-  (* The largest value this board can hold, and the first one it cannot. *)
   List.iter [ 0b1111111111; 0b10000000000; -1 ] ~f:(fun value ->
     match Sim.set_switches sim value with
     | () ->
@@ -251,8 +238,6 @@ let%expect_test "a VCD, and what it takes to get one" =
   Sim.save_vcd sim ~file;
   let lines = In_channel.read_lines file in
   Core_unix.unlink file;
-  (* An unused port is not in the circuit, so the design above puts [sw] in the file and
-     leaves [key] out. clock_50 is drawn by [save_vcd] rather than recorded. *)
   List.filter lines ~f:(fun line ->
     String.is_prefix line ~prefix:"$var" || String.is_prefix line ~prefix:"$timescale")
   |> List.iter ~f:print_endline;
@@ -260,8 +245,6 @@ let%expect_test "a VCD, and what it takes to get one" =
     List.filter_map lines ~f:(fun line ->
       Option.try_with (fun () -> Int.of_string (String.chop_prefix_exn line ~prefix:"#")))
   in
-  (* One cycle of the 50 MHz clock is 20000 ps, and the last recorded cycle is the one
-     before [release_reset] plus four. *)
   printf
     "\n%d timestamps, %d ps apart, last at %d ps\n"
     (List.length times)

@@ -1,4 +1,3 @@
-(* manifest.ml *)
 open! Core
 
 module Status = struct

@@ -1,6 +1,3 @@
-; The design is a library so that the tests can simulate it, with a separate
-; executable for the command line
-
 (library
  (name popcount)
  (modules popcount)

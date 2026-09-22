@@ -1,7 +1,5 @@
-(* skeleton.ml *)
 open! Core
 
-(* Library names a project links or generates, which a design library cannot also take. *)
 let reserved_names =
   [ "main"; "test"; "base"; "core"; "stdio"; "hardcaml"; "ppx_jane"; "ppx_hardcaml" ]
 ;;
@@ -36,7 +34,6 @@ let project_name_of_directory directory =
   let name =
     String.rstrip directory ~drop:(Char.equal '/')
     |> Filename.basename
-    (* The rule that gives a board its [sanitised_name] applied to a directory name. *)
     |> Quartzite.Board.sanitise_name
   in
   Or_error.map (check_project_name name) ~f:(fun () -> name)

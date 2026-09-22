@@ -1,4 +1,3 @@
-(* sdc.ml *)
 open! Base
 
 module Collection = struct
@@ -90,10 +89,6 @@ type t =
 
 let ports_pattern patterns = String.concat ~sep:" " patterns
 
-(* [-from], [-through] and [-to] in the order the Quartus documentation writes them, and
-   each omitted when the caller gave none. An exception over a collection matching
-   nothing, such as [get_ports {}], is what Quartus warns about, so a clause that is
-   present and empty suppresses the whole line. *)
 let path_clauses ~from_ ~to_ ~through =
   let clauses =
     [ "-from", from_; "-through", through; "-to", to_ ]
@@ -125,8 +120,6 @@ let clock_groups option groups =
 
 let delay_lines command ~clock ~min_ns ~max_ns ~ports ~add_delay =
   match ports with
-  (* Delays over no ports would produce [get_ports {}], which Quartus reads as a pattern
-     matching nothing and warns about. *)
   | [] -> []
   | ports ->
     let add_delay = if add_delay then " -add_delay" else "" in
@@ -217,8 +210,6 @@ let false_path_from_pins pins =
   false_path ~from_:(Ports (Pin.port_patterns pins)) ~to_:Registers ()
 ;;
 
-(* [-from *] rather than no [-from] at all: the two mean the same thing to the timing
-   analyser, and this is the spelling the vendor .sdc files use. *)
 let false_path_to_pins pins =
   false_path ~from_:(Raw "*") ~to_:(Ports (Pin.port_patterns pins)) ()
 ;;
@@ -228,10 +219,6 @@ let clock_group_names ~clocks ~related =
     match List.find related ~f:(List.exists ~f:(Clock.equal clock)) with
     | None -> Some [ clock.Clock.name ]
     | Some group ->
-      (* One entry per group at the position of its first member in [clocks] and in
-         [clocks] order within, so the line does not depend on how the board wrote the
-         group down. A clock in [related] but not in [clocks] is dropped;
-         [Board.check_related_clock_groups] is what rejects one. *)
       let members =
         List.filter clocks ~f:(fun clock -> List.exists group ~f:(Clock.equal clock))
       in
@@ -242,16 +229,10 @@ let clock_group_names ~clocks ~related =
 
 let asynchronous_clock_groups ~clocks ~related =
   match clock_group_names ~clocks ~related with
-  (* A single group cuts nothing: a clock in no group is related to every other clock,
-     so one group of everything is the same as saying nothing at all. *)
   | [] | [ _ ] -> Asynchronous_clock_groups []
   | groups -> Asynchronous_clock_groups groups
 ;;
 
-(* Clock definitions have to come first, since everything else refers to them by name.
-   [derive_clock_uncertainty] belongs with them and after [derive_pll_clocks], because it
-   applies to the clocks that exist at the point it runs. Exceptions come last: a false
-   path over a path that was never constrained is not an error, but it reads as one. *)
 let group = function
   | Create_clock _
   | Create_virtual_clock _
@@ -264,10 +245,6 @@ let group = function
   | Raw _ -> 4
 ;;
 
-(* Within the clock group the cases still have an order: a generated clock names a source
-   that has to be defined already, and [derive_pll_clocks] is what defines the PLL output
-   a generated clock is most often derived from. Everywhere else the order a caller gave
-   is the order that comes out. *)
 let rank t =
   let within =
     match t with

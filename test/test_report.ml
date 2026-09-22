@@ -1,14 +1,3 @@
-(* test_report.ml *)
-
-(* The report parser, run against trimmed copies of real Quartus 18.1 output so it can be
-   tested without a compile.
-
-   The fixtures are named blinker because that is the project name Quartus compiled, and
-   it appears inside the files, in the panel headings and the hierarchy names. The example
-   they came from is now examples/de10_lite/board_tour. Renaming the fixtures would mean
-   recapturing them from a fresh compile, moving every number in this file for a reason
-   unrelated to the parser. *)
-
 open! Core
 open Quartzite
 
@@ -93,10 +82,6 @@ let%expect_test "[assert_meets_timing] on a design that does" =
 ;;
 
 let%expect_test "[assert_meets_timing] raises on negative slack" =
-  (* Negative control. Flip the sign of one slack in the sample and check the assertion
-     notices. The same slack appears in the fast corner's hold summary and in its path
-     panel, so one replacement flips both and the error carries the paths as well as
-     the number. *)
   let timing =
     In_channel.read_all "reference/blinker.sta.rpt"
     |> String.substr_replace_all ~pattern:"; 0.152 ;" ~with_:"; -0.152 ;"
@@ -130,10 +115,6 @@ let%expect_test "[assert_meets_timing] raises on negative slack" =
     |}]
 ;;
 
-(* A compile where the analyser produced nothing: the fitter ran and placed the design, and
-   the .sta.rpt has no Fmax, setup or hold summary in it at all. Every assertion made of
-   an empty result passes, which is why this is a committed fixture rather than a string
-   built in the test. *)
 let unanalysed =
   lazy
     (Report.of_strings
@@ -172,8 +153,6 @@ let%expect_test "[assert_meets_timing] raises on a report with no timing at all"
 ;;
 
 let%expect_test "[assert_meets_timing] raises on a clock with no slack summary" =
-  (* An Fmax summary but nothing else in output. The analyser found the clock, so it
-     appears in [timing], but neither check was made of it. *)
   let timing =
     {|
 +--------------------------------------------------+
@@ -190,7 +169,6 @@ let%expect_test "[assert_meets_timing] raises on a clock with no slack summary" 
     |> ok_exn
   in
   print_s [%sexp (Report.timing report : Report.timing list)];
-  (* A missing figure prints as a dash. *)
   print_string (Report.to_string_hum report);
   (match Report.assert_meets_timing report with
    | () -> print_endline "did not raise"
@@ -217,7 +195,6 @@ let%expect_test "[assert_meets_timing] raises on a clock with no slack summary" 
 ;;
 
 let%expect_test "[assert_fully_constrained]" =
-  (* The blinker constrains everything it has, so it passes. *)
   Report.assert_fully_constrained (force blinker);
   print_endline "fully constrained";
   (match Report.assert_fully_constrained (force unanalysed) with
@@ -249,7 +226,6 @@ let%expect_test "[assert_fits_within]" =
     ; plls = 0
     }
   in
-  (* Zero means "no budget for this one", so the design fits. *)
   Report.assert_fits_within report budget;
   print_endline "fits";
   (match Report.assert_fits_within report { budget with logic_elements = 100 } with
@@ -264,11 +240,8 @@ let%expect_test "[assert_fits_within]" =
 
 let%expect_test "[assert_fits_within_fraction] measures against the report's own totals" =
   let report = force blinker in
-  (* The blinker uses 113 of 49,760 logic elements and 73 of 360 pins, so it is under a
-     fifth of the part everywhere. *)
   Report.assert_fits_within_fraction report ~fraction:0.25;
   print_endline "fits in a quarter of the part";
-  (* The pins are the tightest at 20.3 per cent, and nothing else is close. *)
   (match Report.assert_fits_within_fraction report ~fraction:0.2 with
    | () -> print_endline "did not raise"
    | exception exn -> print_s [%sexp (exn : exn)]);
@@ -298,10 +271,6 @@ let%expect_test "[assert_fits_within_fraction] rejects a fraction that is not on
     |}]
 ;;
 
-(* The two independent statements of what a 10M50 holds: the part record, transcribed from
-   the device overview and read before a compile, and the denominators the fitter printed
-   after placing a design on the real part. This is what settles the numbers. *)
-
 let%expect_test "[assert_capacity_matches] against the 10M50's declared capacity" =
   print_s [%sexp (Quartzite_max10.Device_10m50.capacity : Capacity.t)];
   Report.assert_capacity_matches (force blinker) Quartzite_max10.Device_10m50.capacity;
@@ -315,8 +284,6 @@ let%expect_test "[assert_capacity_matches] against the 10M50's declared capacity
 ;;
 
 let%expect_test "[assert_capacity_matches] against the EP4CE115's declared capacity" =
-  (* The DE2-115 fixture is the Fitter Summary and nothing else, since the denominators are
-     the only thing it is here for. *)
   let report =
     Report.of_strings
       ~timing:""
@@ -342,8 +309,6 @@ let%expect_test "[assert_capacity_matches] names a resource the device has wrong
   (match Report.assert_capacity_matches (force blinker) declared with
    | () -> print_endline "did not raise"
    | exception exn -> print_s [%sexp (exn : exn)]);
-  (* A capacity declaring nothing leaves the check with nothing to compare, which is a
-     failure rather than a pass. *)
   (match Report.assert_capacity_matches (force blinker) Capacity.none with
    | () -> print_endline "did not raise"
    | exception exn -> print_s [%sexp (exn : exn)]);
@@ -361,8 +326,6 @@ let%expect_test "[assert_capacity_matches] names a resource the device has wrong
       "either the report carries no totals or the device declares none, so this check confirmed nothing"))
     |}]
 ;;
-
-(* The fixture directory holds two projects' timing reports. *)
 
 let%expect_test "a directory holding two projects' reports errors rather than picking one"
   =
@@ -393,7 +356,6 @@ let%expect_test "[~project] reads that project's reports" =
 ;;
 
 let%expect_test "[~project] names the report it could not find" =
-  (* The unanalysed timing report has no fitter report beside it. *)
   (match Report.of_output_dir ~project:"unanalysed" "reference" with
    | Ok _ -> print_endline "unexpectedly found a fitter report"
    | Error error -> print_s [%sexp (error : Error.t)]);
@@ -407,19 +369,14 @@ let%expect_test "[~project] names the report it could not find" =
 ;;
 
 let%expect_test "[timing_of_output_dir] reads a timing report with no fit beside it" =
-  (* What a directory looks like after [Toolchain.sta] on a project whose fitter report
-     is not there: the analyser rewrote the .sta.rpt and nothing else. *)
   (match Report.timing_of_output_dir ~project:"unanalysed" "reference" with
    | Error error -> print_s [%sexp (error : Error.t)]
    | Ok report ->
      print_s [%message "clocks" ~_:(List.length (Report.timing report) : int)];
      print_s [%sexp (Report.resources report : Report.resources)];
-     (* Nothing placed the design, so every resource assertion has to say so rather than
-        pass on numbers that are not there. *)
      (match Report.assert_fits_within_fraction report ~fraction:0.9 with
       | () -> print_endline "did not raise"
       | exception exn -> print_s [%sexp (exn : exn)]));
-  (* Reading the blinker the same way finds the .fit.rpt beside it and uses it. *)
   (match Report.timing_of_output_dir ~project:"blinker" "reference" with
    | Error error -> print_s [%sexp (error : Error.t)]
    | Ok report ->
@@ -469,7 +426,6 @@ let%expect_test "the policy accepts exactly the codes it is given" =
   let policy = blinker_policy in
   Report.assert_no_unexpected_messages (force with_messages) ~policy;
   print_endline "no unexpected messages";
-  (* Drop one rule from the policy, and that warning has to be named. *)
   (match
      Report.assert_no_unexpected_messages
        (force with_messages)
@@ -500,10 +456,6 @@ let%expect_test "messages_at_least is inclusive of the severity it is given" =
   printf "info %d, warning %d, error %d\n" (count Info) (count Warning) (count Error);
   [%expect {| info 230, warning 31, error 0 |}]
 ;;
-
-(* Quartus records the same critical warning twice: as a plain line at the top of the
-   .fit.rpt, and as a record in db/<project>.fit.qmsg. A report built from an output
-   directory has both, one built from text alone has only the first. *)
 
 let critical_warning_line =
   "Critical Warning (169026): The Fitter cannot place 2 periphery component(s) due to \
@@ -541,7 +493,6 @@ let%expect_test "one critical warning, whether it came from db/ or from the repo
     printf "%s\n" name;
     List.iter (Report.messages_at_least report Critical_warning) ~f:(fun message ->
       printf "  %s\n" (Quartus_message.to_string_hum message));
-    (* The whole printed report must name the code once, not once per source. *)
     let printed = Report.to_string_hum report in
     printf
       "  printed %d time(s)\n"
@@ -566,8 +517,6 @@ let%expect_test "one critical warning, whether it came from db/ or from the repo
 ;;
 
 let%expect_test "the fallback is dropped as soon as there are structured messages" =
-  (* The fixture's own .fit.rpt has no critical warning in it, so this is the ordinary
-     case: the .qmsg files are the whole answer. *)
   let report = force with_messages in
   printf
     "critical warnings %d, warnings and worse %d\n"
@@ -632,8 +581,6 @@ let%expect_test "the pin-out file" =
 let%expect_test "[assert_pins_honoured] against the board's own table" =
   Report.assert_pins_honoured (force blinker) Quartzite_de10_lite.De10_lite.Pins.all;
   print_endline "every pin went where the board asked";
-  (* The .pin file writes "A8" where the board writes "PIN_A8", so the same pin has to
-     match whichever way round its location is spelled. *)
   Report.assert_pins_honoured
     (force blinker)
     [ Pin.scalar ~port:"clock_50" ~io_standard:Lvttl_3v3 "P11" ];
@@ -646,10 +593,6 @@ let%expect_test "[assert_pins_honoured] against the board's own table" =
 ;;
 
 let%expect_test "[assert_pins_honoured] names every pin Quartus placed differently" =
-  (* Negative control, one break of each kind: 
-      * a location the fitter did not use
-      * an I/O standard it did not use
-      * a port that is not in the design at all. *)
   let broken =
     Pin.scalar ~port:"clock_50" ~io_standard:Lvttl_3v3 "PIN_B8"
     :: Pin.scalar ~port:"dram_cke" ~io_standard:Lvttl_3v3 "PIN_L14"

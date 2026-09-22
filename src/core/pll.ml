@@ -1,24 +1,13 @@
-(* pll.ml *)
 open! Base
 open Hardcaml
 
 module Make (Device : sig
     val family : Family.t
 
-    (** The device's synthesis attributes, for the reset synchroniser of each output
-        domain. Core names no device, so it arrives as a parameter here. *)
     module Attribute : Attribute_intf.S
   end) : Pll_intf.S = struct
   let primitive = "altpll"
-
-  (* c0 to c4. The counters exist on the die; this is not a limit of the megafunction. *)
   let max_outputs = 5
-
-  (* The datasheet gives this per speed grade. Below is the widest range across all
-     of them, so it will accept a clock that some parts would actually reject.
-
-     TODO: narrow this per speed grade. It needs the speed grade on [Part.t], which
-     nothing else wants yet. *)
   let input_range_hz = 5_000_000, 472_500_000
   let intended_device_family = Family.to_string Device.family
 
@@ -51,20 +40,7 @@ module Make (Device : sig
     [@@deriving sexp_of]
 
     let default_tolerance_ppm = 100
-
-    (* One VCO feeds every output. It runs at [reference * m / n], and output [i] is that
-       divided by a post-scale counter [c]. So the outputs are not independent: they share
-       [m] and [n], and only [c] is theirs.
-
-       The frequency reported here has to be the one the part will run at. *)
     let max_counter = 512
-
-    (* MAX 10 Clocking and PLL User Guide, and the Cyclone IV Device Handbook, which give
-       the same two ranges. [input_range_hz] above is the third.
-
-       Confirmed on both families by a compile: 25.175 MHz from 50 MHz solves to 145/288,
-       and the timing report's Clocks panel gives the same multiply and divide factors for
-       the PLL Quartus built on a 10M50 and on an EP4CE115. *)
     let pfd_range_hz = 5_000_000, 325_000_000
     let vco_range_hz = 600_000_000, 1_300_000_000
 
@@ -72,8 +48,6 @@ module Make (Device : sig
       (actual -. Int.to_float requested) /. Int.to_float requested *. 1e6
     ;;
 
-    (* The best post-scale counter for one output off a given VCO and the error it
-       leaves, in ppm. *)
     let post_scale_for ~vco_hz ~target_hz =
       let post_scale =
         Float.iround_nearest_exn (vco_hz /. Int.to_float target_hz)
@@ -84,19 +58,12 @@ module Make (Device : sig
       post_scale, ppm ~actual ~requested:target_hz
     ;;
 
-    (* A configuration is ranked by its worst output first, since it is only as good as
-       the output that misses by most, and by the total error second, so a tie does not
-       depend on the order the VCO frequencies were tried in. *)
     let compare_cost (worst, total) (worst', total') =
       match Float.compare worst worst' with
       | 0 -> Float.compare total total'
       | ordering -> ordering
     ;;
 
-    (* Every VCO frequency the part can produce from this reference, tried against every
-       output. The bounds keep this to a few hundred iterations: the phase-frequency
-       detector's lower limit caps [n] at ten for a 50 MHz reference, and the VCO's range
-       leaves about fourteen values of [m] per [n]. *)
     let solve ~(input : Clock.t) ~targets =
       let reference = Int.to_float input.frequency_hz in
       let pfd_low, pfd_high = pfd_range_hz in
@@ -238,10 +205,6 @@ module Make (Device : sig
     let multiply_by t = t.multiply_by
     let divide_by t = t.divide_by
     let post_scale_counters t = List.map t.solved ~f:(fun solved -> solved.post_scale)
-
-    (* What the megafunction is told: the ratio of the reference each output comes to,
-       in lowest terms. It recovers the counters from that, and reaches the same
-       frequency, because the ratio was solved against the same counter limits. *)
     let rec gcd a b = if b = 0 then a else gcd b (a % b)
 
     let factors t =
@@ -262,13 +225,6 @@ module Make (Device : sig
         { Clock.name; port = name; frequency_hz = Float.iround_nearest_exn frequency })
     ;;
 
-    (* The megafunction takes the reference as a period in picoseconds and the phase shift
-       of an output in picoseconds as a string, which is what the IP catalogue writes.
-
-       TODO: only [inclk0_input_frequency] has been through a compile. A phase shift and
-       a duty cycle other than 50 are transcribed from the IP catalogue's own output and
-       nothing has measured one. Settle them by compiling a design with a shifted output
-       and reading the phase Quartus reports in the .sta.rpt clocks panel. *)
     let period_ps frequency_hz = Float.iround_nearest_exn (1e12 /. frequency_hz)
 
     let phase_shift_ps t solved =
@@ -292,9 +248,6 @@ module Make (Device : sig
               "inclk0_input_frequency"
               (period_ps (Int.to_float t.input.Clock.frequency_hz))
           ; int "width_clock" max_outputs
-            (* Left to the megafunction, an unconnected port is inferred from the
-               connection, and every bit of [clk] is connected because it is one vector.
-               Saying which outputs are used stops the unused ones costing a counter. *)
           ; string "port_inclk0" "PORT_USED"
           ; string "port_inclk1" "PORT_UNUSED"
           ; string "port_areset" "PORT_USED"
@@ -326,10 +279,6 @@ module Make (Device : sig
     ; domains : Domain.t list
     }
 
-  (* One domain per output: the output clock, the frequency it actually runs at, and a
-     clear held until the PLL locks. A design that times anything on a derived clock
-     needs all three, and the frequency is the one place the requested value and the
-     reachable one differ. *)
   let domains config ~clocks ~locked =
     List.map2_exn clocks (Config.output_clocks config) ~f:(fun clock spec ->
       Reset.synchronize (module Device.Attribute) ~clock ~spec ~locked)
@@ -355,14 +304,10 @@ module Make (Device : sig
   end
 
   let create ?instance scope config ~clock ~areset =
-    (* Contributed whether the PLL is being simulated or synthesised. A contribution made
-       outside a collection goes nowhere, and a simulation has no project files. *)
     Build_inputs.contribute (Build_inputs.sdc [ Sdc.Derive_pll_clocks ]);
     if Scope.flatten_design scope
     then Sim.create config ~clock ~areset
     else (
-      (* [inclk] is two bits, for a design that switches between two reference clocks.
-         The second is tied off here; nothing in this library switches. *)
       let inclk = Signal.concat_msb [ Signal.gnd; clock ] in
       let instantiation =
         Instantiation.create

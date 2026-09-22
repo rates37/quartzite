@@ -1,4 +1,3 @@
-(* baseline.ml *)
 open! Core
 
 type t =
@@ -24,10 +23,6 @@ let save t ~file =
   |> Or_error.tag_s ~tag:[%message "Cannot write the baseline" file]
 ;;
 
-(* Quartus 18.1 gives the same figures for the same source at the same settings, so the
-   tolerance is there for the edits between two baselines: an unrelated change moves the
-   placement and takes Fmax a per cent or two with it, and a gate that fires on that
-   gets turned off before it ever catches the drop worth catching. *)
 let default_tolerance = 0.05
 
 type quantity =

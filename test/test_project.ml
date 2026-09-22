@@ -1,19 +1,9 @@
-(* test_project.ml *)
-
-(* [Project] and [Rtl_generator] on the DE10-Lite: the names and ports of the generated
-   top level, and the files [emit] writes. The properties that hold for every board -
-   polarity at the boundary, displays reading back as characters, the decimal point on the
-   top bit - are checked for every board in [Board_tests]. *)
-
 open! Core
 open Quartzite
 module De10_lite = Quartzite_de10_lite.De10_lite
 module Board = Design.Make (De10_lite)
 open Board
 
-(* Negative control for the port/pin consistency check that [Board_tests] runs for every
-   board. Renaming the LED port leaves the ten pins on "ledr" while the RTL now calls the
-   port "led", so both halves of the check should fire. *)
 let%expect_test "the check notices a port added on only one side" =
   let module Renamed = struct
     include De10_lite
@@ -56,7 +46,6 @@ let%expect_test "the generated top level's ports" =
       (fun _scope i -> { empty_output with leds = i.switches })
       (To_buffer buffer)
   in
-  (* Just the port declarations. The body is the reset counter plus the wiring. *)
   Buffer.contents buffer
   |> String.split_lines
   |> List.filter ~f:(fun line ->

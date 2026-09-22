@@ -1,5 +1,3 @@
-; Generators for committed device data.
-
 (executable
  (name extract_banks)
  (modules extract_banks)

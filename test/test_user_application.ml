@@ -1,4 +1,3 @@
-(* test_user_application.ml *)
 open! Core
 open Hardcaml
 open Quartzite
@@ -43,10 +42,6 @@ let%expect_test "the outputs a design drives" =
 ;;
 
 let%expect_test "an absent peripheral costs nothing" =
-  (* None of the DE10-Lite's peripherals are wired up yet, so all of them are
-     [Peripheral.None]. Each contributes no ports at all, which is the thing a count of
-     zero couldn't do: Hardcaml has no zero-width signal, so [@bits 0] wouldn't
-     compile. *)
   printf
     "peripherals: %d input, %d output ports\n"
     (List.length De10_lite.Peripherals.I.(to_list port_names))
@@ -80,14 +75,12 @@ let%expect_test "[empty_output] is sized from the board" =
     |}]
 ;;
 
-(* This is the whole of what a design has to write. *)
 let create _scope (i : Signal.t Board.I.t) = { Board.empty_output with leds = i.switches }
 
 let%expect_test "a design elaborates to RTL" =
   let module Circuit = Circuit.With_interface (Board.I) (Board.O) in
   let scope = Scope.create ~flatten_design:true () in
   let circuit = Circuit.create_exn ~name:"user_application" (create scope) in
-  (* Just the port declarations. The body is one wire assignment per output. *)
   Rtl.print Verilog circuit;
   [%expect
     {|
@@ -169,8 +162,6 @@ let%expect_test "[hierarchical] gives the design its own module" =
     ~database:(Scope.circuit_database scope)
     Verilog
     circuit;
-  (* Just the structural lines. This checks that [blinky] comes out as its own module
-     that [top] instantiates, rather than being inlined into it. *)
   Buffer.contents buffer
   |> String.split_lines
   |> List.filter ~f:(fun line ->

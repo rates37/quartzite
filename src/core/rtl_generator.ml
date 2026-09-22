@@ -1,21 +1,14 @@
-(* rtl_generator.ml *)
 open! Base
 open Hardcaml
 
 module Make (B : Board_intf.S) = struct
   module User_application = User_application.Make (B)
 
-  (* The name of the generated module, which is also what the .qsf has to give as
-     TOP_LEVEL_ENTITY. *)
   let top_name = B.sanitised_name ^ "_top"
   let num_clocks = List.length B.clocks
   let display_bits = if B.seven_segment_decimal_point then 8 else 7
 
   module Top = struct
-    (* The port names come from the board ("sw" on a DE board, and one entry per clock
-       out of [Clock.port]), so they can't be written as [@rtlname] literals here. The
-       ppx gives us the shape of the record, then [Interface.Update] swaps in the board's
-       names. The two [Pre_*] modules exist only for that. *)
     module Pre_i = struct
       type 'a t =
         { clocks : 'a list [@length num_clocks]
@@ -77,9 +70,6 @@ module Make (B : Board_intf.S) = struct
 
   let create user_create scope (i : Signal.t Top.I.t) =
     let open Signal in
-    (* [Top.I.clocks] is in the order the board lists them, so a clock is found by
-       position. [Board.Make] has already checked that every one of these lookups
-       succeeds. *)
     let clock_port (clock : Clock.t) =
       match List.findi B.clocks ~f:(fun _ candidate -> Clock.equal candidate clock) with
       | Some (index, _) -> List.nth_exn i.clocks index
@@ -94,7 +84,6 @@ module Make (B : Board_intf.S) = struct
     let clock = clock_port B.primary_clock in
     let other_clocks = B.Clocks.map B.Clocks.clocks ~f:clock_port in
     let clear = Reset.power_on ~clock in
-    (* Polarity is a board property. This is the only place it gets applied. *)
     let buttons = if B.keys_active_low then B.Keys.map i.keys ~f:( ~: ) else i.keys in
     let output =
       user_create
@@ -107,8 +96,6 @@ module Make (B : Board_intf.S) = struct
         ; peripherals = i.peripherals
         }
     in
-    (* [Seven_segment.to_char] decodes this layout, which is how the tests check the
-       inversion. *)
     let pack_display (display : Signal.t Seven_segment.t) =
       let packed =
         if B.seven_segment_decimal_point
@@ -118,8 +105,6 @@ module Make (B : Board_intf.S) = struct
       if B.seven_segment_active_low then ~:packed else packed
     in
     let { User_application.O.leds; seven_segment; peripherals } = output in
-    (* Without this the mismatch surfaces from deep inside Hardcaml as "length mismatch in
-       map2_exn: 7 <> 6", which says nothing about displays. *)
     if List.length seven_segment <> B.num_seven_segment
     then
       raise_s

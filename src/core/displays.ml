@@ -1,4 +1,3 @@
-(* displays.ml *)
 open! Base
 open Hardcaml
 

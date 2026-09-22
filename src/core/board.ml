@@ -1,4 +1,3 @@
-(* board.ml *)
 open! Base
 
 let sanitise_name name =
@@ -19,8 +18,6 @@ let check_clocks (module B : Board_intf.Basic) =
 ;;
 
 let check_named_clocks (module B : Board_intf.Basic) =
-  (* [Clocks] is how a design names an oscillator, and the primary clock is the only one
-     reachable without it. *)
   let named_clocks =
     B.Clocks.(to_list (map2 port_names clocks ~f:(fun field clock -> field, clock)))
   in
@@ -70,9 +67,6 @@ let check_named_clocks (module B : Board_intf.Basic) =
 ;;
 
 let check_related_clock_groups (module B : Board_intf.Basic) =
-  (* A group naming a clock the board does not have puts a name in [set_clock_groups]
-     that no [create_clock] defines, and Quartus reads it as a pattern matching nothing.
-     A clock in two groups is a contradiction the .sdc cannot express. *)
   List.iter B.related_clock_groups ~f:(fun group ->
     if List.length group < 2
     then
@@ -110,9 +104,6 @@ let check_related_clock_groups (module B : Board_intf.Basic) =
 ;;
 
 let check_device (module B : Board_intf.Basic) =
-  (* Catches a board paired with a device module for a different part. Left alone it would
-     show up much later as something like wrong flash geometry, wrong number of ADC
-     blocks, etc. *)
   if not (String.is_prefix B.device ~prefix:B.Device.part)
   then
     raise_s
@@ -124,8 +115,6 @@ let check_device (module B : Board_intf.Basic) =
 ;;
 
 let check_counts (module B : Board_intf.Basic) =
-  (* [Board_sim] drives and reads a fixed peripheral as one port, and a zero-width port
-     fails inside Hardcaml with an error naming nothing the board author wrote. *)
   List.iter
     [ ("Switches", B.Switches.(to_list port_widths))
     ; ("Keys", B.Keys.(to_list port_widths))
@@ -155,9 +144,6 @@ let check_counts (module B : Board_intf.Basic) =
 ;;
 
 let check_port_names (module B : Board_intf.Basic) =
-  (* Constraints assigns pins by port name and Quartus ignores an assignment to a port that
-     does not exist, so a name that is not in the pin table costs the whole peripheral with
-     no diagnostic from the toolchain. *)
   let declared_ports =
     List.map B.Pins.core ~f:(fun (pin : Pin.t) -> pin.port) |> Set.of_list (module String)
   in
@@ -187,8 +173,6 @@ let check_port_names (module B : Board_intf.Basic) =
   List.iter B.Keys.(to_list port_names) ~f:(check_port "Keys");
   List.iter B.Leds.(to_list port_names) ~f:(check_port "Leds");
   check_not_empty "seven_segment_port" B.seven_segment_port;
-  (* Each display is its own port, [seven_segment_port ^ index], so the prefix is checked
-     by looking for all of them. *)
   List.init B.num_seven_segment ~f:(fun index ->
     B.seven_segment_port ^ Int.to_string index)
   |> List.iter ~f:(fun port ->
@@ -204,9 +188,6 @@ let check_port_names (module B : Board_intf.Basic) =
 ;;
 
 let check_io_banks (module B : Board_intf.Basic) ~pins =
-  (* The fitter enforces one supply voltage per I/O bank and reports a violation as error
-     169026 after several minutes of compiling, naming one of the two pins involved. The
-     same check over the same static data runs here and fails much faster. *)
   match B.Device.pin_banks with
   | None -> ()
   | Some pin_banks ->
@@ -239,7 +220,6 @@ module Make (B : Board_intf.Basic) = struct
     let all = List.concat_map groups ~f:snd
   end
 
-  (* Board data is static, so these run as soon as the board is linked. *)
   let () =
     check_clocks (module B);
     check_named_clocks (module B);

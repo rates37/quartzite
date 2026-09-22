@@ -1,23 +1,10 @@
-(* test_toolchain.ml *)
 open! Core
 open Quartzite
-
-(* These tests touch the machine they run on, where CI has no Quartus, a developer machine
-   may have a different version, and a board may or may not be plugged in. So they are
-   written to print nothing when everything is as it should be, and to complain only when
-   an invariant is actually violated, the same shape as [Reference_qsf.check].
-
-   The alternative, printing what was found, makes the expectation a description of one
-   machine at one moment: plugging in a DE10-Lite was enough to fail a suite that had
-   passed minutes earlier. dune also will not re-run these when only the hardware
-   changes, since a USB port is not a build dependency: [dune runtest --force] is what
-   exercises them. *)
 
 let installed = lazy (Toolchain.find ())
 
 let%expect_test "an install that is found is usable" =
   (match force installed with
-   (* No Quartus on this machine. Nothing to check, and not a failure. *)
    | Error _ -> ()
    | Ok toolchain ->
      let version = Toolchain.version toolchain in
@@ -34,9 +21,6 @@ let%expect_test "an install that is found is usable" =
 ;;
 
 let%expect_test "a directory named like an install is not evidence of one" =
-  (* /mnt/c/intelFPGA/18.1 on this machine holds only ModelSim, no Quartus. Pointing
-     -quartus-root at it has to fail: we were told where to look, so quietly using some
-     other install instead would be worse than an error. *)
   let decoy = "/mnt/c/intelFPGA/18.1" in
   if Stdlib.Sys.file_exists decoy
   then (
@@ -53,14 +37,10 @@ let%expect_test "a directory named like an install is not evidence of one" =
 ;;
 
 let%expect_test "the search doesn't read anything it wasn't pointed at" =
-  (* The point of the hardcoded location list: this should never list the root of a drive,
-     a home directory or /opt. Rather than trying to observe syscalls, check the shape of
-     what gets searched. Every path is a vendor directory with a version under it. *)
   match Toolchain.find () with
   | Error _ -> [%expect.unreachable]
   | Ok toolchain ->
     let root = Toolchain.root toolchain in
-    (* .../<vendor>/<version>/quartus, so the vendor name is three components up. *)
     let vendor =
       Stdlib.Filename.basename (Stdlib.Filename.dirname (Stdlib.Filename.dirname root))
     in
@@ -75,9 +55,6 @@ let%expect_test "both tool trees are searched" =
   (match force installed with
    | Error _ -> ()
    | Ok toolchain ->
-     (* [elf2flash] is only in ../nios2eds/bin, so resolving it proves that tree is
-        searched. [nios2-terminal], despite the name, is in quartus/bin64 on this install,
-        which is exactly why both directories have to be looked in. *)
      List.iter
        [ "quartus_sh", "bin64"; "elf2flash", "nios2eds" ]
        ~f:(fun (tool, expected) ->
@@ -109,7 +86,6 @@ let%expect_test "the JTAG chain enumerates, whether or not a board is attached" 
      (match Toolchain.cables toolchain with
       | Error error -> print_s [%sexp (error : Error.t)]
       | Ok cables ->
-        (* Nothing attached is a legitimate answer, so the invariant is about shape. *)
         List.iter cables ~f:(fun cable ->
           if cable.index < 1 || String.is_empty cable.name
           then print_s [%message "Malformed cable" ~_:(cable : Toolchain.Cable.t)])));
@@ -121,10 +97,8 @@ let%expect_test "a Windows install refuses a Linux-side build directory" =
    | Error _ -> ()
    | Ok toolchain ->
      let windows_install = String.is_prefix (Toolchain.root toolchain) ~prefix:"/mnt/" in
-     (* A Linux install doesn't have this restriction. *)
      if windows_install
      then (
-       (* /tmp is on the Linux side of WSL, where a Windows executable cannot open files. *)
        let linux_side = Core_unix.mkdtemp "/tmp/quartzite_visibility" in
        (match Toolchain.check_build_directory toolchain ~dir:linux_side with
         | Ok () ->
@@ -137,8 +111,6 @@ let%expect_test "a Windows install refuses a Linux-side build directory" =
               [%message
                 "Error does not say where to move the project" ~_:(error : Error.t)]);
        Core_unix.rmdir linux_side;
-       (* A symlink from a Windows-visible path to a Linux-side one has to be resolved,
-          or it slips past the check. *)
        let linux_side = Core_unix.mkdtemp "/tmp/quartzite_visibility" in
        let link = Core_unix.mkdtemp "quartzite_link" in
        Core_unix.rmdir link;
@@ -148,7 +120,6 @@ let%expect_test "a Windows install refuses a Linux-side build directory" =
         | Error _ -> ());
        Core_unix.unlink link;
        Core_unix.rmdir linux_side;
-       (* The directory this test runs in is under /mnt/, so it has to pass. *)
        match Toolchain.check_build_directory toolchain ~dir:"." with
        | Ok () -> ()
        | Error error ->
@@ -178,15 +149,9 @@ let%expect_test "flash operations follow the image type" =
 ;;
 
 let%expect_test "a conversion that cannot work is reported as an error" =
-  (* quartus_cpf reports the actual reason on a line that doesn't start with "Error", so
-     the check that a failed conversion fails rests on the summary line and the exit
-     status. Feeding it something that is not a .sof exercises that. *)
   match force installed with
   | Error _ -> ()
   | Ok toolchain ->
-    (* Under the current directory, not /tmp. A Windows Quartus run from WSL cannot see
-       the Linux side of the filesystem, and a conversion that failed because the tool
-       never found the file would prove nothing about the error path. *)
     let dir = Core_unix.mkdtemp "quartus_cpf" in
     let sof = dir ^/ "not_really.sof" in
     Out_channel.write_all sof ~data:"this is not a bitstream\n";
@@ -196,23 +161,17 @@ let%expect_test "a conversion that cannot work is reported as an error" =
        let message = Error.to_string_hum error in
        if not (String.is_substring message ~substring:"quartus_cpf")
        then print_s [%message "Error doesn't name the tool" ~_:(error : Error.t)]);
-    (* quartus_cpf leaves a log behind as well as whatever it wrote. *)
     Array.iter (Stdlib.Sys.readdir dir) ~f:(fun entry -> Stdlib.Sys.remove (dir ^/ entry));
     Core_unix.rmdir dir;
     [%expect {| |}]
 ;;
 
 let%expect_test "a run is not judged on an earlier run's messages" =
-  (* reference/unfittable.fit.qmsg is what the fitter wrote for a DE10-Lite blinker with
-     ledr[0] assigned 2.5 V in a 3.3-V bank: one warning and two errors. Left in db/, it
-     is what a later run that dies in the mapper, or one that succeeds outright, would be
-     judged on, since a compile reads every db/<project>.*.qmsg. *)
   let dir = Core_unix.mkdtemp "quartzite_stale_db" in
   let db = dir ^/ "db" in
   Core_unix.mkdir db;
   let stale = In_channel.read_all "reference/unfittable.fit.qmsg" in
   Out_channel.write_all (db ^/ "blinker.fit.qmsg") ~data:stale;
-  (* A second project sharing the build directory, and a file that is not a message. *)
   Out_channel.write_all (db ^/ "other.fit.qmsg") ~data:stale;
   Out_channel.write_all (db ^/ "blinker.db_info") ~data:"nothing to parse\n";
   let errors project =
@@ -230,7 +189,6 @@ let%expect_test "a run is not judged on an earlier run's messages" =
   Array.iter remaining ~f:(fun entry -> Stdlib.Sys.remove (db ^/ entry));
   Core_unix.rmdir db;
   Core_unix.rmdir dir;
-  (* A directory with no db/ in it at all is what a first compile starts from. *)
   Toolchain.clear_messages ~dir ~project:"blinker";
   [%expect
     {|
@@ -241,22 +199,15 @@ let%expect_test "a run is not judged on an earlier run's messages" =
 ;;
 
 let%expect_test "[sta] with no fit to analyse fails, naming the tool" =
-  (* The stage functions cannot be checked against a real project without a compile, which
-     is minutes. What can be checked cheaply is that a stage given nothing to work on
-     reports the tool that refused, rather than returning a report read from whatever was
-     already in the directory. [fit] and [assemble] go through the same [run_stage]. *)
   match force installed with
   | Error _ -> ()
   | Ok toolchain ->
-    (* Under the current directory, not /tmp: a Windows Quartus cannot see the Linux side
-       of WSL, and a stage that failed to find the directory would prove nothing. *)
     let dir = Core_unix.mkdtemp "quartzite_stage" in
     (match Toolchain.sta ~on_output:ignore toolchain ~dir ~project:"nothing_here" with
      | Ok _ -> print_s [%message "Analysed timing with no project"]
      | Error error ->
        if not (String.is_substring (Error.to_string_hum error) ~substring:"quartus_sta")
        then print_s [%message "Error does not name the tool" ~_:(error : Error.t)]);
-    (* A stage that got as far as starting leaves a db/ and a log behind. *)
     let rec remove path =
       if Stdlib.Sys.is_directory path
       then (
@@ -277,26 +228,18 @@ let%expect_test "[jtagconfig] output parses" =
     | cables -> List.iter cables ~f:(fun c -> printf !"  %{sexp: Cable.t}\n" c)
   in
   show "nothing attached" "No JTAG hardware available\n";
-  (* Captured from a real DE10-Lite, CRLF and all. *)
   show
     "a DE10-Lite on USB-0"
     "1) USB-Blaster [USB-0]\r\n  031050DD   10M50DA(.|ES)/10M50DC\r\n\r\n";
-  (* The case the retry exists for: the cable is there but the chain did not read. *)
   show
     "chain broken"
     "1) USB-Blaster [USB-0]\n  Unable to read device chain - JTAG chain broken\n";
-  (* The second line is what a real DE2-115 reports: its EP4CE115 shares an IDCODE with the
-     EP3C120 and the 10CL120, and jtagconfig names it after them. *)
   show
     "two cables"
     "1) USB-Blaster [USB-0]\n\
     \  031050DD   10M50DA(.|ES)/10M50DC\n\
      2) USB-Blaster [USB-1]\n\
     \  020F70DD   10CL120(Y|Z)/EP3C120/..\n";
-  (* A chain with a device ahead of the FPGA, which is what [device_index] exists for.
-     TODO: no such chain has been captured from a real board. This is the DE10-Lite
-     capture with a second device line added, so the shape is right and the exact
-     spacing jtagconfig uses for a second device is not confirmed. *)
   show
     "two devices on one chain"
     "1) USB-Blaster [USB-0]\n\
@@ -347,7 +290,6 @@ let%expect_test "a device is selected by IDCODE, wherever it is on the chain" =
     \  020B40DD   EPM240/EPM570\n\
     \  031050DD   10M50DA(.|ES)/10M50DC\n"
     ~jtag_idcode:de10_lite;
-  (* The revision bits differ, and a device module's IDCODE still matches. *)
   select
     "another silicon revision"
     "1) USB-Blaster [USB-0]\n  131050DD   10M50DA(.|ES)/10M50DC\n"
@@ -392,9 +334,6 @@ let%expect_test "a device is selected by IDCODE, wherever it is on the chain" =
     |}]
 ;;
 
-(* [clean] runs nothing, so a project directory can be built by hand here: the files
-   [Project.emit] writes, with the manifest it leaves beside them, and a few of the things
-   Quartus and a seed sweep put there afterwards. *)
 let emit_project ~dir =
   let module Board = Design.Make (Quartzite_de10_lite.De10_lite) in
   let (_ : Build_inputs.t) =
@@ -427,8 +366,6 @@ let rec remove_tree path =
   else Stdlib.Sys.remove path
 ;;
 
-(* mkdtemp names the directory after the process, so an error naming it is not something an
-   expect test can hold. *)
 let clean ~dir ~all ~force =
   match Toolchain.clean ~dir ~all ~force with
   | Ok result -> print_string (Toolchain.Clean.to_string_hum result)
@@ -440,7 +377,6 @@ let clean ~dir ~all ~force =
 let%expect_test "[clean] deletes what a build left and leaves the project" =
   let dir = Core_unix.mkdtemp "quartzite_clean" in
   emit_project ~dir;
-  (* Something the user put in the project directory themselves. *)
   Out_channel.write_all (dir ^/ "notes.txt") ~data:"mine\n";
   clean ~dir ~all:false ~force:false;
   print_endline "left:";
@@ -465,8 +401,6 @@ let%expect_test "[clean -all] keeps a file that has been edited since" =
   let dir = Core_unix.mkdtemp "quartzite_clean_all" in
   emit_project ~dir;
   Out_channel.write_all (dir ^/ "notes.txt") ~data:"mine\n";
-  (* A constraint added to the generated .sdc by hand is work [clean] must not throw
-     away. *)
   Out_channel.write_all
     (dir ^/ "blinker.sdc")
     ~data:
@@ -475,7 +409,6 @@ let%expect_test "[clean -all] keeps a file that has been edited since" =
   clean ~dir ~all:true ~force:false;
   print_endline "left:";
   list_directory dir;
-  (* The .qpf is gone, so a second [clean] has nothing it will act on. *)
   clean ~dir ~all:true ~force:false;
   remove_tree dir;
   [%expect
@@ -525,7 +458,6 @@ let%expect_test "[clean -all] with no manifest says what to do about it" =
   emit_project ~dir;
   Stdlib.Sys.remove (dir ^/ Manifest.file_name);
   clean ~dir ~all:true ~force:false;
-  (* The refusal is over the files, and the directories are still there. *)
   print_endline "left:";
   list_directory dir;
   remove_tree dir;
@@ -567,8 +499,6 @@ let%expect_test "a ModelSim that is found is an executable, not a directory name
    | Error _ -> ()
    | Ok toolchain ->
      (match Toolchain.vsim toolchain with
-      (* No ModelSim on this machine. It is a component of the Quartus installer rather
-         than part of Quartus, so an install without one is normal. *)
       | Error _ -> ()
       | Ok vsim ->
         if not (Stdlib.Sys.file_exists vsim)

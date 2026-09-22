@@ -1,4 +1,3 @@
-(* test_vendor_sim.ml *)
 open! Core
 open Hardcaml
 open Quartzite
@@ -6,8 +5,6 @@ module De10_lite = Quartzite_de10_lite.De10_lite
 module Board = Design.Make (De10_lite)
 open Board
 
-(* A design small enough that the interesting part of the output is the testbench rather
-   than what it drives. *)
 let switches_to_leds (i : Signal.t I.t) = { empty_output with leds = i.switches }
 
 let run () =
