@@ -25,7 +25,7 @@ module Instance_assignment : sig
   (** One set_instance_assignment line *)
   val to_qsf_line : t -> string
 end
-  
+
 type t [@@deriving sexp_of, equal]
 
 val empty : t
