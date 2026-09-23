@@ -10,13 +10,10 @@ open! Base
     to a zero. *)
 
 type t =
-  { logic_elements : int
-    (** The family's basic logic unit. *)
-  ; registers : int
-    (** Dedicated logic registers, one per logic element typically. *)
+  { logic_elements : int (** The family's basic logic unit. *)
+  ; registers : int (** Dedicated logic registers, one per logic element typically. *)
   ; memory_bits : int (** All block RAM bits, including parity. *)
-  ; multipliers : int
-    (** Embedded 9-bit multiplier elements. *)
+  ; multipliers : int (** Embedded 9-bit multiplier elements. *)
   ; pins : int (** Package pins that can carry a signal. Depends on the package. *)
   ; plls : int
   }

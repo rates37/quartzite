@@ -1,19 +1,65 @@
 open! Base
 open Hardcaml
 
+(** The generated top level module.
+
+    [User_application] is positive logic with widths from the board. The pins are mixed:
+    keys might be active low, seven-segment digits are common-anode, switches active 
+    high, and so on. [Make (B)] builds the module between the two, with the port names
+    the board declares, and [create] performs the conversion.
+
+    {2 Polarity}
+
+    Keys are de-inverted on the way in when [B.keys_active_low]. Displays are inverted on
+    the way out when [B.seven_segment_active_low]. Nothing else in the library inverts
+    anything, so a design and its simulation have pressed as 1 and a lit segment as 1. A
+    [~:] outside [create] will disagree with it, so don't do that.
+
+    {2 Display packing}
+
+    Each glyph becomes one port of [display_bits] bits: the seven segments, with the
+    decimal point as bit 7 if the board wires one. [Seven_segment.to_char] decodes that
+    layout, so tests can assert a display reads [4] instead of comparing bit patterns.
+
+    {2 Reset}
+
+    [create] drives [User_application.I.clear] from [Reset.power_on] on the primary clock.
+    The counter saturates after [power_on_reset_cycles] and holds [clear] high until then.
+    This works because Intel FPGAs initialise every register at configuration, so the
+    counter starts from a known value. It does not work for a domain clocked by a PLL
+    output, whose registers are not clocked until the PLL locks. Those domains use
+    [Reset.synchronize], which [Pll.create] returns.
+
+    Only the primary clock's domain gets a clear. [I.other_clocks] has none. A path
+    from one oscillator to another needs its own synchroniser. *)
+
 module Make (B : Board_intf.S) : sig
   module User_application : module type of User_application.Make (B)
 
+  (** The name of the generated module and of its .v file. The .qsf must give the same
+      string as TOP_LEVEL_ENTITY, so [Project] and [Constraints] read it from here. *)
   val top_name : string
+
+  (** The width of one seven-segment port: 8 on a board that wires a decimal point, 7
+      otherwise. *)
   val display_bits : int
+
+  (** The number of primary clock cycles [clear] stays high after configuration. Exposed so
+      [Board_sim.release_reset] does not repeat the number. *)
   val power_on_reset_cycles : int
 
+  (** The top level's ports.
+
+      The shape comes from the ppx and the names from [Interface.Update], fed from
+      [B.clocks], [B.Switches] and the rest. That's why boards declares port names. The
+      records stay transparent because [Board_sim] reads them by field. *)
   module Top : sig
     module I : sig
       type 'a t =
         { clocks : 'a list
+          (** One port per board oscillator, in the order of [B.clocks]. *)
         ; switches : 'a B.Switches.t
-        ; keys : 'a B.Keys.t
+        ; keys : 'a B.Keys.t (** As wired so active low on a board that says so. *)
         ; peripherals : 'a B.Peripherals.I.t
         }
       [@@deriving sexp_of]
@@ -25,6 +71,8 @@ module Make (B : Board_intf.S) : sig
       type 'a t =
         { leds : 'a B.Leds.t
         ; seven_segment : 'a list
+          (** One packed port per digit, [display_bits] wide, inverted on a common-anode
+              display. *)
         ; peripherals : 'a B.Peripherals.O.t
         }
       [@@deriving sexp_of]
@@ -33,12 +81,25 @@ module Make (B : Board_intf.S) : sig
     end
   end
 
+  (** Runs a design inside the top level: routes the clocks, builds the power-on reset,
+      applies the polarity and packs the displays.
+
+      Raises if the design returns a number of glyphs other than [B.num_seven_segment], or
+      if the board asks for a clock it does not declare. *)
   val create
     :  User_application.create_fn
     -> Scope.t
     -> Signal.t Top.I.t
     -> Signal.t Top.O.t
 
+  (** Elaborates the design into a circuit named [top_name]. Returns the scope it was
+      elaborated in and what the design contributed to the build.
+
+      The contributions come out of elaboration because a driver contributes while it
+      builds signals. The .qip a design needs is known only once the design has run. *)
   val circuit : User_application.create_fn -> Circuit.t * Scope.t * Build_inputs.t
+
+  (** [circuit] with the Verilog written to [output_mode]. Returns the same
+      [Build_inputs.t]. *)
   val generate : User_application.create_fn -> Rtl.Output_mode.t -> Build_inputs.t
 end

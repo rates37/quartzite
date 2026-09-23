@@ -116,8 +116,7 @@ module type S = sig
 
   (** An instantiated PLL. *)
   type t =
-    { clocks : Signal.t list
-      (** One clock per requested output in the order requested. *)
+    { clocks : Signal.t list (** One clock per requested output in the order requested. *)
     ; locked : Signal.t
       (** High once the PLL has locked. The output clocks are unreliable before then, so
           each derived domain is held in reset until it goes high. *)
