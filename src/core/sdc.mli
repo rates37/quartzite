@@ -55,8 +55,7 @@ type t =
   (** A clock derived from another one at a point in the design, e.g., a clock forwarded
       out of an output pin to a memory. [source] is where it comes from and [target] is
       the node it appears at. *)
-  | Derive_pll_clocks
-  (** Declares the outputs of every PLL in the design. *)
+  | Derive_pll_clocks (** Declares the outputs of every PLL in the design. *)
   | Derive_clock_uncertainty
   | Input_delay of
       { clock : string
@@ -79,8 +78,7 @@ type t =
       { from_ : Collection.t option
       ; to_ : Collection.t option
       ; through : Collection.t option
-      }
-  (** A path excluded from analysis. *)
+      } (** A path excluded from analysis. *)
   | Multicycle of
       { from_ : Collection.t option
       ; to_ : Collection.t option
