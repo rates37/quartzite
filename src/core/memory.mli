@@ -98,6 +98,29 @@ module Make (_ : Device_intf.S) : sig
     -> unit
     -> Signal.t
 
+  (** There is no actual dual-port memory here with two ports that each read and write.
+      Hardcaml emits a second write port as a second always block over one array, and
+      Quartus doesn't infer memory primitives from that. It reports "RAM logic is
+      uninferred due to unsupported read-during-write behavior" and builds the whole
+      thing from logic. Reaching a true dual-port memory needs the primitive
+      instantiated in BIDIR_DUAL_PORT mode, as [rom] does for ROM mode, and the memory
+      is then a black box to Cyclesim. *)
+
+  (** A ROM storing [contents] one word per element, every word has the same width.
+      Reads with one cycle of latency.
+
+      Contributes three things to the project: the .mif with the contents, the MIF_FILE
+      assignment naming it, and the device's
+      [Device_intf.S.memory_initialisation_assignments] (required on MAX 10, without it
+      the fitter stops at error 16031).
+
+      [name] names the instance and the .mif, and defaults to "rom". Two ROMs with different
+      contents need different names, since the same name with different contents is an error
+      naming the file.
+
+      In a flattened scope, which is what [Board_sim] builds, this is a registered
+      multiplexer over the contents instead of an instance for Cyclesim compatibility.
+      Both read the same data with the same latency. *)
   val rom
     :  ?name:string
     -> Scope.t
@@ -107,7 +130,7 @@ module Make (_ : Device_intf.S) : sig
     -> Signal.t
 
   (** The .mif text [rom] writes, with hexadecimal addresses and binary data. Exposed so a
-      test can read the contents back. Raises if [contents] is empty or its words are not all
+      test can read the contents. Raises if [contents] is empty or its words are not all
       the same width. *)
   val mif_of_contents : Bits.t array -> string
 end
