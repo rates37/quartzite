@@ -34,8 +34,7 @@ type timing =
   { clock : string
   ; fmax_mhz : float option
   ; restricted_fmax_mhz : float option
-  ; setup_slack_ns : float option
-    (** The worst across every corner in the report. *)
+  ; setup_slack_ns : float option (** The worst across every corner in the report. *)
   ; hold_slack_ns : float option
   }
 [@@deriving sexp, equal]
