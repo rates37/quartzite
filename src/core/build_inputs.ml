@@ -13,6 +13,9 @@ module Instance_assignment = struct
   ;;
 end
 
+(* Where a file that has to exist in the project directory comes from. A generated one
+   stores the file contents. A copied one stores the path to read them from when the
+   emitting program runs. Both end up as a file beside the .qsf in the project dir. *)
 module File_origin = struct
   type t =
     | Generated of string
@@ -43,11 +46,23 @@ let empty =
   }
 ;;
 
+(* Keeps contribution order and drops a repeat of something already there. Two instances
+   of one IP contribute the same timing constraint so the .sdc only needs one copy.
+
+   Runs quadratic in the length of the result, since each value is searched for in what
+   has been kept and then appended. A design typically contributes tens of entries at
+   most. *)
 let append_new existing added ~equal =
   List.fold added ~init:existing ~f:(fun kept value ->
     if List.mem kept value ~equal then kept else kept @ [ value ])
 ;;
 
+(* Quartus reads a .qsf top to bottom and keeps the last value it reads for an assignment
+   that names a setting. So one name with two values leaves the earlier one out of the
+   build.
+
+   TODO: five of these have been through a compile. SYSTEMVERILOG_FILE, VHDL_FILE,
+   SOURCE_FILE, QSYS_FILE and HEX_FILE come from the settings handbook. *)
 let repeatable_assignments =
   [ "VERILOG_FILE"
   ; "SYSTEMVERILOG_FILE"
@@ -74,8 +89,8 @@ let conflicting_assignment ~name ~first ~second =
         (first : string)
         (second : string)
         ~hint:
-          "Quartus keeps the last value, so one of these never reaches the fitter; set \
-           it in one place"]
+          "Quartus keeps the last value it reads, so one of these would not reach the \
+           fitter; set it in one place"]
 ;;
 
 let append_assignments existing added =
@@ -110,8 +125,8 @@ let append_instance_assignments existing added =
                 ~first:(first.value : string)
                 ~second:(value : string)
                 ~hint:
-                  "Quartus keeps the last value, so one of these never reaches the \
-                   fitter; set it in one place"]
+                  "Quartus keeps the last value it reads, so one of these would not \
+                   reach the fitter; set it in one place"]
         | None -> kept @ [ assignment ]))
 ;;
 
@@ -151,7 +166,7 @@ let combine left right =
           "Two contributors each set the top-level entity"
             (left : string)
             (right : string)
-            ~hint:"only one thing can own the top level; drop one of them"]
+            ~hint:"a project has one top level; drop one of them"]
   in
   { assignments = append_assignments left.assignments right.assignments
   ; instance_assignments =
@@ -233,6 +248,9 @@ let files_to_copy t =
 ;;
 
 let top_level_entity_override t = t.top_level_entity
+
+(* A stack instead of one accumulator, so a nested [collect] takes its own contributions and
+   nothing else. *)
 let collecting : t ref list ref = ref []
 
 let contribute inputs =
