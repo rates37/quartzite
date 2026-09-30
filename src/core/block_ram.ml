@@ -27,6 +27,10 @@ let bits = function
   | M144k -> 147456
 ;;
 
+(* The port-width tables from the device handbooks, keeping each family's parity modes (x9,
+   x18, x36) and dropping the plain power-of-two mode that reaches the same depth.
+
+   TODO: only [M9k] is checked. *)
 let configurations = function
   | M512 -> [ 18, 32; 9, 64; 4, 128; 2, 256; 1, 512 ]
   | M4k -> [ 36, 128; 18, 256; 9, 512; 4, 1024; 2, 2048; 1, 4096 ]

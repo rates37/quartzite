@@ -99,12 +99,12 @@ let%expect_test "one global assignment cannot carry two values" =
     ("Two contributors set one global assignment to different values"
      (assignment ENABLE_BOOT_SEL_PIN) (first ON) (second OFF)
      (hint
-      "Quartus keeps the last value, so one of these never reaches the fitter; set it in one place"))
+      "Quartus keeps the last value it reads, so one of these would not reach the fitter; set it in one place"))
     set_global_assignment -name ENABLE_BOOT_SEL_PIN OFF
     ("Two contributors set one global assignment to different values"
      (assignment DEVICE) (first 10M50DAF484C7G) (second 10M08SAU169C8G)
      (hint
-      "Quartus keeps the last value, so one of these never reaches the fitter; set it in one place"))
+      "Quartus keeps the last value it reads, so one of these would not reach the fitter; set it in one place"))
     set_global_assignment -name VERILOG_FILE t.v
     set_global_assignment -name VERILOG_FILE counter.v
     |}]

@@ -1,5 +1,7 @@
 open! Base
 
+(* TODO: only [Max_10] and [Cyclone_iv_e] have been compiled for. *)
+
 type t =
   | Max_10
   | Cyclone_iv_e

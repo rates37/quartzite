@@ -41,8 +41,8 @@ module Make (B : Board_intf.S) = struct
                  (first : string)
                  ~second:(value : string)
                  ~hint:
-                   "Quartus keeps the last value, so one of these never reaches the \
-                    fitter; set it in one place"]))
+                   "Quartus keeps the last value it reads, so one of these would not \
+                    reach the fitter; set it in one place"]))
   ;;
 
   let qsf ?(build_inputs = Build_inputs.empty) ~project ~top () =

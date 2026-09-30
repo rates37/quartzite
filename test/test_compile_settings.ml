@@ -96,6 +96,6 @@ let%expect_test "two optimisation modes collide" =
      (assignment OPTIMIZATION_MODE) (first "\"AGGRESSIVE PERFORMANCE\"")
      (second "\"AGGRESSIVE AREA\"")
      (hint
-      "Quartus keeps the last value, so one of these never reaches the fitter; set it in one place"))
+      "Quartus keeps the last value it reads, so one of these would not reach the fitter; set it in one place"))
     |}]
 ;;

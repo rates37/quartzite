@@ -82,7 +82,7 @@ let%expect_test "two things claiming the top level is an error naming both" =
     top: gpio_wrapper
     ("Two contributors each set the top-level entity" (left gpio_wrapper)
      (right sdram_wrapper)
-     (hint "only one thing can own the top level; drop one of them"))
+     (hint "a project has one top level; drop one of them"))
     |}]
 ;;
 
@@ -113,7 +113,7 @@ let%expect_test "one assignment set to two values, in one set of contributions" 
      (assignment INTERNAL_FLASH_UPDATE_MODE) (first "\"SINGLE IMAGE\"")
      (second "\"SINGLE COMP IMAGE\"")
      (hint
-      "Quartus keeps the last value, so one of these never reaches the fitter; set it in one place"))
+      "Quartus keeps the last value it reads, so one of these would not reach the fitter; set it in one place"))
     |}]
 ;;
 
@@ -154,7 +154,7 @@ let%expect_test "a design disagreeing with the board about an assignment" =
     ("Two contributors set one global assignment to different values"
      (assignment ENABLE_BOOT_SEL_PIN) (first ON) (second OFF)
      (hint
-      "Quartus keeps the last value, so one of these never reaches the fitter; set it in one place"))
+      "Quartus keeps the last value it reads, so one of these would not reach the fitter; set it in one place"))
     |}]
 ;;
 
@@ -184,7 +184,7 @@ let%expect_test "one instance assignment name over several targets" =
     ("Two contributors set one instance assignment to different values"
      (assignment FAST_OUTPUT_REGISTER) (to_ vga_r[*]) (first ON) (second OFF)
      (hint
-      "Quartus keeps the last value, so one of these never reaches the fitter; set it in one place"))
+      "Quartus keeps the last value it reads, so one of these would not reach the fitter; set it in one place"))
     |}]
 ;;
 
