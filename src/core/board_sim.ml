@@ -15,13 +15,17 @@ module Make (B : Board_intf.S) = struct
     ; waveform : Waveform.t option
     ; clock : Clock.t
     ; bounce : bool Queue.t array
+      (* Per key, the levels a bouncing press applies on the coming cycles, one per cycle.
+         [set_key] fills the queue and [cycles] empties it. *)
     ; driven : (string * Bits.t ref) list
     ; initial : (string * Bits.t) list
     ; previous : Bits.t array
     ; mutable cycle : int
-    ; mutable recorded : Vendor_sim.Stimulus.change list
+    ; mutable recorded : Vendor_sim.Stimulus.change list (* Newest first. *)
     }
 
+  (* A bounce alternates between the two levels in 8 segments of equal length. The pattern
+     is deterministic, so an expect test output is reproducible. *)
   let bounce_segments = 8
   let waveform t = t.waveform
 
@@ -87,6 +91,9 @@ module Make (B : Board_intf.S) = struct
       done)
   ;;
 
+  (* The port value passes through an OCaml [int], which limits a port to 62 bits.
+     Currently the widest used input on a supported board is the 18 switches of
+     the DE2-115. *)
   let set_bit port ~index ~high =
     let width = Bits.width !port in
     if index < 0 || index >= width
@@ -127,6 +134,8 @@ module Make (B : Board_intf.S) = struct
 
   let key_level ~pressed = if B.keys_active_low then not pressed else pressed
 
+  (* Clock ports are excluded. A generated testbench drives them from the board's
+     frequencies *)
   let driven_ports inputs =
     let clock_ports = List.map B.clocks ~f:(fun (clock : Clock.t) -> clock.port) in
     Generator.Top.I.(
@@ -168,6 +177,7 @@ module Make (B : Board_intf.S) = struct
     create ?waves ?clock (fun _scope input -> design input)
   ;;
 
+  (* Runs before each [Cyclesim.cycle], so each change holds the value that edge samples. *)
   let record t =
     List.iteri t.driven ~f:(fun index (port, value) ->
       if not (Bits.equal t.previous.(index) !value)
@@ -299,6 +309,7 @@ module Make (B : Board_intf.S) = struct
               | Some character -> Printf.sprintf "[%c]" character
               | None -> "[?]")))
     in
+    (* The glyphs are multi-byte, so widths come from counts. [String.length] returns bytes. *)
     let switches_width = B.num_switches in
     let keys_width = Int.max 0 ((4 * B.num_keys) - 1) in
     let left = Int.max switches_width keys_width in
