@@ -109,6 +109,8 @@ module Make (B : Board_intf.S) = struct
         ]
       |> Sdc.sort
     in
+    (* Groups are separated by one blank line. A group with no lines (e.g. a false path
+       over an empty pin list) is dropped. *)
     let groups =
       List.group constraints ~break:(fun left right -> Sdc.group left <> Sdc.group right)
       |> List.map ~f:(List.concat_map ~f:Sdc.to_lines)
@@ -121,7 +123,9 @@ module Make (B : Board_intf.S) = struct
   let qpf ~project ~quartus_version =
     List.concat
       [ header "Project file"
-      ; [ Printf.sprintf "QUARTUS_VERSION = %S" quartus_version
+      ; (* Note: Quartus also writes a DATE line, but a timestamp would change the file on
+           every run and break the golden-file test. *)
+        [ Printf.sprintf "QUARTUS_VERSION = %S" quartus_version
         ; ""
         ; "# Revisions"
         ; ""
