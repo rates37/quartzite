@@ -1,5 +1,6 @@
 open! Base
 
+(* A multi-word value without quotes is a syntax error in a .qsf. *)
 let value_for_qsf value =
   if String.exists value ~f:Char.is_whitespace then Printf.sprintf "%S" value else value
 ;;
