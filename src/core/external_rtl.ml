@@ -32,6 +32,8 @@ module Make (X : sig
 struct
   module Instance = Instantiation.With_interface (X.I) (X.O)
 
+  (* Combined when the functor is applied so two sources with one name raise at the
+     declaration of the module. *)
   let build_inputs = Build_inputs.concat X.sources
 
   let create ?instance ?parameters ?simulation_model scope inputs =

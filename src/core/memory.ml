@@ -234,6 +234,8 @@ module Make (D : Device_intf.S) = struct
             ; parameter "width_a" (Int width)
             ; parameter "widthad_a" (Int (Signal.width address))
             ; parameter "numwords_a" (Int depth)
+              (* The block registers the address so an unregistered output gives one
+                 cycle of read latency. *)
             ; parameter "outdata_reg_a" (String "UNREGISTERED")
             ; parameter "clock_enable_input_a" (String "BYPASS")
             ; parameter "clock_enable_output_a" (String "BYPASS")

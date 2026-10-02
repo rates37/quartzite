@@ -51,6 +51,7 @@ type decision =
   | Reported
 [@@deriving sexp_of, compare, equal]
 
+(* [combine] appends so that the last rule for a code wins. *)
 let rule_for t ~code =
   List.fold t.rules ~init:None ~f:(fun found rule ->
     if rule.code = code then Some rule else found)

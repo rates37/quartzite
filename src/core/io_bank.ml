@@ -71,6 +71,7 @@ let check ~pin_banks pins =
         |> List.map ~f:(fun group ->
           let _, volts, _ = List.hd_exn group in
           volts, List.map group ~f:(fun (_, _, pin) -> pin))
+        (* Largest group first so the odd pins come last. *)
         |> List.sort ~compare:(fun (volts_a, pins_a) (volts_b, pins_b) ->
           match Int.compare (List.length pins_b) (List.length pins_a) with
           | 0 -> Float.compare volts_b volts_a
