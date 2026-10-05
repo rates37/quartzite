@@ -6,6 +6,7 @@ type t =
   }
 [@@deriving sexp_of]
 
+(* Quoted string is one token so e.g., "3.3-V LVTTL" stays as a single token. *)
 let tokens line =
   String.split line ~on:'"'
   |> List.concat_mapi ~f:(fun i segment ->
@@ -16,6 +17,8 @@ let tokens line =
       |> List.filter ~f:(Fn.non String.is_empty))
 ;;
 
+(* Intel reference files use upper case but Hardcaml emits lower case. Quartus pin names are
+   case-insensitive. *)
 let port_and_index name =
   let name = String.lowercase name in
   match String.lsplit2 name ~on:'[' with
