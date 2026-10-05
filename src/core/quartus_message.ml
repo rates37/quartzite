@@ -38,6 +38,16 @@ let to_string_hum t =
   Printf.sprintf "%s (%d): %s [%s]" (string_of_severity t.severity) t.code t.text t.tool
 ;;
 
+(* A .qmsg contains curly brace-nested groups of quoted strings, bare words and numbers:
+
+   {v
+     { "Warning" "WMLS_MLS_STUCK_PIN_HDR" "" "Output pins are stuck at VCC or GND"
+       { <sub-messages> } { <source locations> } 0 13024 "<format>" 0 0 "Fitter" 0 -1
+       1788696627662 ""}
+   v}
+
+   Fields have no names. The parser reads the structure generically, and [of_record]
+   picks fields based on position. *)
 module Node = struct
   type t =
     | String of string
@@ -49,6 +59,8 @@ exception Parse_error of string * int
 
 let is_delimiter c = Char.is_whitespace c || Char.equal c '{' || Char.equal c '}'
 
+(* Backslash makes the next character literal. Quartus escapes the quotes and brackets
+   of a bus index like this, e.g., "hex0\[7\]". *)
 let parse_string text start =
   let length = String.length text in
   let buffer = Buffer.create 64 in
@@ -131,6 +143,9 @@ let rec of_record record ~within =
           ~hint:
             "the .qmsg format is undocumented and may differ in another Quartus version"]
   in
+  (* By position: severity, symbol, substituted arguments, text, sub-messages, source
+     locations, an unused count, code, format string, two unused counts, tool.
+     Remaining fields are a timestamp and internal bookkeeping. *)
   match record with
   | Node.String severity
     :: Node.String symbol
