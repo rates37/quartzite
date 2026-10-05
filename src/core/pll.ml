@@ -7,7 +7,14 @@ module Make (Device : sig
     module Attribute : Attribute_intf.S
   end) : Pll_intf.S = struct
   let primitive = "altpll"
+
+  (* The post-scale counters (c0 to c4) *)
   let max_outputs = 5
+
+  (* The widest range across all speed grades in the datasheet. Some parts reject clocks
+     near each end.
+
+     TODO: narrow this per speed grade. (needs the speed grade on [Part.t]) *)
   let input_range_hz = 5_000_000, 472_500_000
   let intended_device_family = Family.to_string Device.family
 
@@ -41,6 +48,9 @@ module Make (Device : sig
 
     let default_tolerance_ppm = 100
     let max_counter = 512
+
+    (* From the MAX 10 Clocking and PLL User Guide and Cyclone IV Device Handbook. Both
+       give the same ranges. *)
     let pfd_range_hz = 5_000_000, 325_000_000
     let vco_range_hz = 600_000_000, 1_300_000_000
 
@@ -58,6 +68,8 @@ module Make (Device : sig
       post_scale, ppm ~actual ~requested:target_hz
     ;;
 
+    (* Ranks by the worst output error then by the total error. The second key makes a tie
+       independent of the order the loop tries VCO frequencies in. *)
     let compare_cost (worst, total) (worst', total') =
       match Float.compare worst worst' with
       | 0 -> Float.compare total total'
@@ -68,6 +80,8 @@ module Make (Device : sig
       let reference = Int.to_float input.frequency_hz in
       let pfd_low, pfd_high = pfd_range_hz in
       let vco_low, vco_high = vco_range_hz in
+      (* The PFD minimum limits [divide_by] to 10 for a 50 MHz reference, and the VCO range
+         allows about 14 values of [multiply_by] for each. *)
       let best = ref None in
       for divide_by = 1 to max_counter do
         let pfd = reference /. Int.to_float divide_by in
@@ -232,6 +246,12 @@ module Make (Device : sig
       Float.iround_nearest_exn (solved.output.Output.phase_degrees /. 360. *. period)
     ;;
 
+    (* The input frequency is period in picoseconds. The phase shift is in picoseconds as
+       a string, in the format the IP catalogue writes.
+
+       TODO: Only tested the phase shift and the duty cycle of 0 and 50 in compiled designs.
+       Compile an output shifted by 90 degrees and read the phase in the Clocks panel of
+       the .sta.rpt. *)
     let parameters t =
       let string name value = Parameter.create ~name ~value:(String value) in
       let int name value = Parameter.create ~name ~value:(Int value) in
@@ -253,6 +273,8 @@ module Make (Device : sig
           ; string "port_areset" "PORT_USED"
           ; string "port_locked" "PORT_USED"
           ]
+          (* [clk] is one vector, so every bit counts as connected. Marking the unused
+           outputs PORT_UNUSED frees their counters. *)
         ; List.init max_outputs ~f:(fun index ->
             string
               (Printf.sprintf "port_clk%d" index)
@@ -308,6 +330,8 @@ module Make (Device : sig
     if Scope.flatten_design scope
     then Sim.create config ~clock ~areset
     else (
+      (* The second [inclk] bit selects a second reference clock. Library doesn't
+         switch references, so it's tied low here. *)
       let inclk = Signal.concat_msb [ Signal.gnd; clock ] in
       let instantiation =
         Instantiation.create
