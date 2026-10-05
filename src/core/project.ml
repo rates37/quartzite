@@ -22,6 +22,8 @@ module Make (B : Board_intf.S) = struct
         (To_file (Stdlib.Filename.concat dir (top_name ^ ".v")))
     in
     let write_into_project ~name ~contents =
+      (* name can include a directory, e.g., "ip/uart.qip" for IP generated into its own
+         folder *)
       let path = Stdlib.Filename.concat dir name in
       ensure_directory (Stdlib.Filename.dirname path);
       Stdio.Out_channel.write_all path ~data:contents
@@ -196,6 +198,8 @@ module Make (B : Board_intf.S) = struct
         then (
           let (_ : Report.t) = Build_flow.compile toolchain ~dir ~project ~policy in
           let sof = Build_flow.sof ~dir ~project in
+          (* The device IDCODE locates the board on the JTAG chain so neither needs a
+             cable / chain position. *)
           let jtag_idcode = B.Device.jtag_idcode in
           if !program then Build_flow.program toolchain ~sof ~jtag_idcode ();
           if !flash
