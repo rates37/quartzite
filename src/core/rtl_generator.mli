@@ -85,7 +85,7 @@ module Make (B : Board_intf.S) : sig
       applies the polarity and packs the displays.
 
       Raises if the design returns a number of glyphs other than [B.num_seven_segment], or
-      if the board asks for a clock it does not declare. *)
+      if the board uses a clock missing from its [clocks] list. *)
   val create
     :  User_application.create_fn
     -> Scope.t

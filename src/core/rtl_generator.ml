@@ -70,13 +70,15 @@ module Make (B : Board_intf.S) = struct
 
   let create user_create scope (i : Signal.t Top.I.t) =
     let open Signal in
+    (* [i.clocks] is in the board's order -> clock is found by position. [Board.Make]
+       checks that each lookup succeeds. *)
     let clock_port (clock : Clock.t) =
       match List.findi B.clocks ~f:(fun _ candidate -> Clock.equal candidate clock) with
       | Some (index, _) -> List.nth_exn i.clocks index
       | None ->
         raise_s
           [%message
-            "Board asks for a clock it does not declare"
+            "Board uses a clock missing from its clocks list"
               ~board:(B.name : string)
               ~(clock : Clock.t)
               ~clocks:(B.clocks : Clock.t list)]
@@ -84,6 +86,7 @@ module Make (B : Board_intf.S) = struct
     let clock = clock_port B.primary_clock in
     let other_clocks = B.Clocks.map B.Clocks.clocks ~f:clock_port in
     let clear = Reset.power_on ~clock in
+    (* Key and display polarity are applied here!!! *)
     let buttons = if B.keys_active_low then B.Keys.map i.keys ~f:( ~: ) else i.keys in
     let output =
       user_create
@@ -105,6 +108,8 @@ module Make (B : Board_intf.S) = struct
       if B.seven_segment_active_low then ~:packed else packed
     in
     let { User_application.O.leds; seven_segment; peripherals } = output in
+    (* Without this check the mismatch raises inside Hardcaml as something like "length
+       mismatch in map2_exn: 7 <> 6", which isn't sufficiently informative. *)
     if List.length seven_segment <> B.num_seven_segment
     then
       raise_s
