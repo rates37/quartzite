@@ -2,6 +2,7 @@ open! Base
 open Hardcaml
 open Signal
 
+(* About 5 µs at 50 MHz. Long enough for the board to settle but short enough to simulate. *)
 let power_on_cycles = 256
 
 let power_on ~clock =
