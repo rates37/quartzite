@@ -4,6 +4,8 @@ open Signal
 
 let default_debounce_window = Time_ns.Span.of_ms 5.0
 let default_pulse_span = Time_ns.Span.of_ms 50.0
+
+(* Enough bits for [cycles - 1] ([ceil_log2 1] is 0, and we can't have zero width) *)
 let counter_width cycles = Int.max 1 (Int.ceil_log2 cycles)
 
 let free_running_counter ~clock ~clear ~enable ~width =
@@ -41,6 +43,7 @@ let debounce ?(window = default_debounce_window) ~clock_spec ~clock ~clear input
     let width = counter_width cycles in
     let sampled = reg spec input in
     let changed = input <>: sampled in
+    (* How long the input has held its value. *)
     let held =
       reg_fb spec ~enable:vdd ~width ~f:(fun count ->
         mux2 changed (zero width) (mux2 (count ==:. cycles - 1) count (count +:. 1)))
