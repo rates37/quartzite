@@ -2,6 +2,7 @@ open! Base
 open Hardcaml
 
 module Make (B : Board_intf.S) = struct
+  (* Board ports are named after the pins ("sw", "key") *)
   module Logical
       (X : Interface.S)
       (Name : sig
@@ -56,6 +57,8 @@ module Make (B : Board_intf.S) = struct
     [@@deriving sexp_of, hardcaml]
   end
 
+  (* Mapping [port_widths] gives a zero of the appropriate width for every field
+     including the peripheral interfaces, display list, etc. *)
   let empty_output = O.map O.port_widths ~f:Signal.zero
 
   type create_fn = Scope.t -> Signal.t I.t -> Signal.t O.t
