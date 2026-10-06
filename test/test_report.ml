@@ -148,7 +148,7 @@ let%expect_test "[assert_meets_timing] raises on a report with no timing at all"
     ("The timing report has no clocks in it, so nothing was analysed"
      (read ("the strings passed to [of_strings]"))
      (hint
-      "check that the .sdc constrains a clock the design actually has, and that the timing analyser ran to completion"))
+      "check that the .sdc constrains a clock the design has, and that the timing analyser ran to completion"))
     |}]
 ;;
 
@@ -211,7 +211,7 @@ let%expect_test "[assert_fully_constrained]" =
       "Unconstrained Output Port Paths (setup 61, hold 61)")
      (read ("the strings passed to [of_strings]"))
      (hint
-      "an unconstrained path is not analysed at all, so timing closure says nothing about it; constrain it in the .sdc or false-path it deliberately"))
+      "an unconstrained path is not analysed at all, so timing closure says nothing about it; constrain it in the .sdc or declare it a false path"))
     |}]
 ;;
 
@@ -319,7 +319,7 @@ let%expect_test "[assert_capacity_matches] names a resource the device has wrong
       ((resource plls) (declared 2) (fitter_reported 4)))
      (read ("the strings passed to [of_strings]"))
      (hint
-      "the fitter is right about the part it fitted; correct the device module, which is where the numbers a design is checked against before a compile come from"))
+      "the fitter report describes the part it fitted; correct the device module, since a design is checked against its figures before a compile"))
     ("Nothing in the fitter report and the declared capacity could be compared"
      (read ("the strings passed to [of_strings]"))
      (hint

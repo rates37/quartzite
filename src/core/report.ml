@@ -61,7 +61,9 @@ type t =
   ; pin_assignments : pin_assignment list
   ; unconstrained_paths : string list
   ; scraped_critical_warnings : Quartus_message.t list
+    (* From the report text. Used only if no db/ was read. *)
   ; slacks_by_corner : (string * (string * float option * float option) list) list
+    (* Per corner, for [to_string_hum]. [timing] stores the worst. *)
   ; messages : Quartus_message.t list
   ; sources : string list
   }
@@ -80,6 +82,8 @@ let tightest ?(count = default_path_count) paths =
 
 let worst_paths ?count t = tightest ?count t.paths
 
+(* Two sources are never combined so a critical warning appears in both -> merge would
+   report it twice. *)
 let messages t =
   if List.is_empty t.messages then t.scraped_critical_warnings else t.messages
 ;;
@@ -89,6 +93,20 @@ let messages_at_least t severity =
     Quartus_message.compare_severity message.severity severity >= 0)
 ;;
 
+(* Every Quartus report is a series of tables like:
+
+   {v
+     +-------+-------+
+     ; Title         ;
+     +-------+-------+
+     ; Clock ; Slack ;
+     +-------+-------+
+     ; clk50 ; 15.418;
+     +-------+-------+
+   v}
+
+   A row with one cell is a title, then a row of several is the table header, then the
+   data rows. The tables are looked up by title. *)
 module Table = struct
   type t =
     { title : string
@@ -360,6 +378,8 @@ let parse_usage_by_entity tables =
         }))
 ;;
 
+(* The .pin file is fixed columns separated by colons under one header line. Not in table
+   format. *)
 let pin_assignments_of_string text =
   let lines = String.split_lines text in
   let fields line = String.split line ~on:':' |> List.map ~f:String.strip in
@@ -553,8 +573,8 @@ let assert_meets_timing t =
         "The timing report has no clocks in it, so nothing was analysed"
           ~read:(t.sources : string list)
           ~hint:
-            "check that the .sdc constrains a clock the design actually has, and that \
-             the timing analyser ran to completion"];
+            "check that the .sdc constrains a clock the design has, and that the timing \
+             analyser ran to completion"];
   let slacks timing = [ "setup", timing.setup_slack_ns; "hold", timing.hold_slack_ns ] in
   let missing =
     List.concat_map t.timing ~f:(fun timing ->
@@ -613,7 +633,7 @@ let assert_fully_constrained t =
           ~read:(t.sources : string list)
           ~hint:
             "an unconstrained path is not analysed at all, so timing closure says \
-             nothing about it; constrain it in the .sdc or false-path it deliberately"]
+             nothing about it; constrain it in the .sdc or declare it a false path"]
 ;;
 
 type violation =
@@ -654,6 +674,7 @@ let with_thousands_separators n =
     text ^ (if separate then "," else "") ^ String.of_char c)
 ;;
 
+(* Rounds to whole per cent and prints "< 1%" below one. *)
 let percentage ~used ~available =
   let fraction = Float.of_int used /. Float.of_int available in
   if used > 0 && Float.(fraction < 0.01)
@@ -672,6 +693,7 @@ let usage_to_string { used; available } =
   | _ -> with_thousands_separators used
 ;;
 
+(* List pairing each resource with its name, report figure and capacity fields. *)
 let fields =
   [ ( "logic elements"
     , (fun (r : resources) -> r.logic_elements)
@@ -776,9 +798,8 @@ let assert_capacity_matches t (capacity : Capacity.t) =
           ~_:(differing : disagreement list)
           ~read:(t.sources : string list)
           ~hint:
-            "the fitter is right about the part it fitted; correct the device module, \
-             which is where the numbers a design is checked against before a compile \
-             come from"]
+            "the fitter report describes the part it fitted; correct the device module, \
+             since a design is checked against its figures before a compile"]
 ;;
 
 type pin_problem =
