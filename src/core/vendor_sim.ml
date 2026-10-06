@@ -35,8 +35,12 @@ module Make (B : Board_intf.S) = struct
     ]
   ;;
 
+  (* No range on a one-bit port *)
   let range width = if width = 1 then "" else sprintf "[%d:0] " (width - 1)
   let literal value = sprintf "%d'b%s" (Bits.width value) (Bits.to_bstr value)
+
+  (* The delay between clock toggles. Timescale is 1 ns with 1 ps precision (three
+     decimal places is enough to keep every digit the sim uses). *)
   let half_period_ns (clock : Clock.t) = Clock.period_ns clock /. 2.
   let input_ports = Generator.Top.I.(to_list port_names_and_widths)
   let output_ports = Generator.Top.O.(to_list port_names_and_widths)
@@ -86,7 +90,7 @@ module Make (B : Board_intf.S) = struct
     List.concat
       [ List.map (header "A testbench" ~project) ~f:comment
       ; [ comment ""
-        ; comment "The stimulus is what a cycle simulation of this design applied: one"
+        ; comment "The stimulus comes from a cycle simulation of this design: one"
         ; comment
             (sprintf
                "entry per change, at the %s cycle it happened on."
@@ -169,10 +173,10 @@ module Make (B : Board_intf.S) = struct
         ; "}"
         ; "vlib work"
         ; ""
-        ; comment "+initreg+0 starts every register at 0, which is what an Intel FPGA"
-        ; comment "does at configuration and what the power-on reset counter in the top"
-        ; comment "level relies on. Without it the counter starts at x, the reset never"
-        ; comment "releases, and the whole design stays x for the length of the run."
+        ; comment "+initreg+0 starts every register at 0, as an Intel FPGA does at"
+        ; comment "configuration. The power-on reset counter in the top level depends on"
+        ; comment "it. Without it the counter starts at x, the reset never releases, and"
+        ; comment "the whole design stays x for the length of the run."
         ]
       ; List.map
           (sources @ [ top_name ^ ".v" ])
@@ -184,9 +188,8 @@ module Make (B : Board_intf.S) = struct
             (List.map libraries ~f:(sprintf "-L %s") |> String.concat ~sep:" ")
             (testbench_name ~project)
         ; ""
-        ; comment
-            "The board's pins, which is what a cycle simulation's VCD holds too. For the"
-        ; comment "design's own signals as well:"
+        ; comment "The board's pins, the same signals a cycle simulation's VCD holds. To"
+        ; comment "add the design's own signals:"
         ; comment ""
         ; comment (sprintf "    vcd add -r /%s/dut/*" (testbench_name ~project))
         ; comment ""
