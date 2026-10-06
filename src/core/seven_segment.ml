@@ -23,6 +23,7 @@ let bits_of_pattern pattern =
     acc lor (1 lsl segment_index segment))
 ;;
 
+(* Each symbol is the list of segments it lights. *)
 let glyphs =
   [ '0', "abcdef"
   ; '1', "bc"
@@ -102,6 +103,7 @@ let decimal_point_is_lit ?active_low port =
 
 let to_char ?active_low port =
   let lit = lit_segments ?active_low port in
+  (* Bit 7 (if present) is the decimal point and doesn't affect the character. *)
   let segments = Bits.to_int (Bits.select lit 6 0) in
   if segments = 0
   then Some ' '
