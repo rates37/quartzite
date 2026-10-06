@@ -120,6 +120,7 @@ let clock_groups option groups =
 
 let delay_lines command ~clock ~min_ns ~max_ns ~ports ~add_delay =
   match ports with
+  (* No ports would give [get_ports {}], which Quartus warns about. *)
   | [] -> []
   | ports ->
     let add_delay = if add_delay then " -add_delay" else "" in
@@ -210,6 +211,8 @@ let false_path_from_pins pins =
   false_path ~from_:(Ports (Pin.port_patterns pins)) ~to_:Registers ()
 ;;
 
+(* [-from *] and an omitted [-from] are equivalent in the timing analyser. Vendor .sdc
+   files use [-from *]. *)
 let false_path_to_pins pins =
   false_path ~from_:(Raw "*") ~to_:(Ports (Pin.port_patterns pins)) ()
 ;;
