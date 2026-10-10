@@ -1,5 +1,10 @@
+(** The EP4CE115 in the F29 package, as on the DE2-115. *)
+
 include Device.Make (struct
     let part = Part.ep4ce115
+
+    (* The bank map is per package. F29 is the only EP4CE115 package any board here uses
+       currently. *)
     let pin_banks = Some Banks_ep4ce115f29.pin_banks
     let configuration_device = "EPCS64"
   end)
