@@ -1,5 +1,8 @@
 open! Base
 open Quartzite
+
+(* [Basic] defines its own [Pins], [Clocks] and [Peripherals]. Aliases keep the
+   modules of this directory reachable inside it. *)
 module Pin_table = Pins
 module Board_clocks = Clocks
 module Board_peripherals = Peripherals
@@ -23,6 +26,7 @@ module Basic = struct
   let num_seven_segment = 8
   let seven_segment_decimal_point = false
 
+  (* Port names come from the pin table. *)
   module Switches = Board_intf.Port (struct
       let name = (List.hd_exn Pin_table.switches).port
       let width = 18
@@ -42,6 +46,9 @@ module Basic = struct
   let keys_active_low = true
   let seven_segment_active_low = true
 
+  (* There is no timing to analyse on switches,  keys, LEDs and displays. The green
+     LEDs' false path comes from
+     [Peripherals]. *)
   let sdc_constraints =
     [ Sdc.false_path_from_pins (List.concat [ Pin_table.switches; Pin_table.keys ])
     ; Sdc.false_path_to_pins (List.concat [ Pin_table.leds; Pin_table.seven_segment ])
