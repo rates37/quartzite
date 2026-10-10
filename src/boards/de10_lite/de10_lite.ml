@@ -1,5 +1,8 @@
 open! Base
 open Quartzite
+
+(* [Basic] defines its own [Pins], [Clocks] and [Peripherals]. These aliases keep the
+   modules of this directory reachable inside it. *)
 module Pin_table = Pins
 module Board_clocks = Clocks
 module Board_peripherals = Peripherals
@@ -23,6 +26,7 @@ module Basic = struct
   let num_seven_segment = 6
   let seven_segment_decimal_point = true
 
+  (* Port names come from the pin table. *)
   module Switches = Board_intf.Port (struct
       let name = (List.hd_exn Pin_table.switches).port
       let width = 10
@@ -42,12 +46,16 @@ module Basic = struct
   let keys_active_low = true
   let seven_segment_active_low = true
 
+  (* Switches and keys are mechanical, and a person reads the LEDs and displays, so there is
+     no timing to analyse on any of them *)
   let sdc_constraints =
     [ Sdc.false_path_from_pins (List.concat [ Pin_table.switches; Pin_table.keys ])
     ; Sdc.false_path_to_pins (List.concat [ Pin_table.leds; Pin_table.seven_segment ])
     ]
   ;;
 
+  (* The other pin groups (VGA, SDRAM, GPIO, Arduino, accelerometer) reach the .qsf through
+     peripherals. *)
   module Pins = struct
     let core =
       List.concat
@@ -62,6 +70,9 @@ module Basic = struct
 
   module Peripherals = Board_peripherals
 
+  (* MAX 10 configuration settings. Configuration mode is not set here. E.g., a design
+     with an initialised memory needs a mode with ERAM, and the device contributes it
+     through [Device_intf.S.memory_initialisation_assignments]. *)
   let global_assignments =
     [ "ENABLE_CONFIGURATION_PINS", "OFF"; "ENABLE_BOOT_SEL_PIN", "OFF" ]
   ;;
@@ -80,6 +91,10 @@ module Basic = struct
 end
 
 include Board.Make (Basic)
+
+(* Module aliases. [Board.Make]'s result strengthens these modules without aliasing them,
+   which loses the identity of the nested modules. E.g., [Device.Pll.t] would differ from
+   [Quartzite_max10.Pll.t], and a peripheral's [I] and [O] record fields would be hidden. *)
 module Device = Quartzite_max10.Device_10m50
 module Clocks = Board_clocks
 module Peripherals = Board_peripherals
