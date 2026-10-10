@@ -2,6 +2,8 @@ open! Base
 open Quartzite
 
 module Oscillator = struct
+  (* Intel's port names in lowercase. The DE2-115 user manual calls these CLOCK_50,
+     CLOCK2_50 and CLOCK3_50. *)
   let clk1 = { Clock.name = "clk50"; port = "clock_50"; frequency_hz = 50_000_000 }
   let clk2 = { Clock.name = "clk50_2"; port = "clock2_50"; frequency_hz = 50_000_000 }
   let clk3 = { Clock.name = "clk50_3"; port = "clock3_50"; frequency_hz = 50_000_000 }
