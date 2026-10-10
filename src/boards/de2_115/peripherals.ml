@@ -2,6 +2,8 @@ open! Base
 open Hardcaml
 open Quartzite
 
+(* Not every board has green LEDs, so they are a [Peripheral.S]. The board passes one
+   [Peripheral.S] to [Board_intf.S], so each peripheral is a field of the records below. *)
 module Green_leds = struct
   let num_leds = List.length Pins.green_leds
 
