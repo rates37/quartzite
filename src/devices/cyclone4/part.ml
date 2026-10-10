@@ -10,6 +10,9 @@ type t =
   }
 [@@deriving sexp_of, compare, equal]
 
+(* The capacity figures are the totals a fit report for the part prints. Taken
+   from a test compile of the DE2-115 board_tour, which listed 274 / 114,480
+   logic elements, 108 / 529 pins, 0 / 532 multiplier elements and 0 / 4 PLLs. *)
 let ep4ce115 =
   { name = "EP4CE115"
   ; block_ram_blocks = 432
