@@ -13,6 +13,7 @@ type t =
   }
 [@@deriving sexp_of, compare, equal]
 
+(* TODO: [adc_channels_per_block] is unconfirmed. Check it when implementing [Adc.create]. *)
 let m10m50 =
   { name = "10M50"
   ; ufm_sector_pages = [ 256; 256 ]
