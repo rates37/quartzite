@@ -1,8 +1,16 @@
 open! Base
 open Hardcaml
 
+(* MAX 10 user flash memory, through the altera_onchip_flash megafunction.
+
+   TODO: [create] is not implemented.
+
+   Sector geometry differs between parts, so this is a functor over [Part.t]. [Part] gives
+   the sources of the figures. *)
 let primitive = "altera_onchip_flash"
 let data_bits = 32
+
+(* Quartus' IP counts UFM in pages of 32 words. *)
 let words_per_page = 32
 
 module Make (P : sig
