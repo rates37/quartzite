@@ -16,7 +16,7 @@
  (name quartzite)
  (synopsis "Intel/Altera FPGA board support for Hardcaml")
  (description
-  "Write a Hardcaml design against a clean, positive-logic interface whose widths come\nfrom the board. quartzite generates the Verilog top level and the Quartus project\nfiles, finds your Quartus install, compiles, and programs the board. Targets the\nTerasic DE10-Lite (MAX 10) and the Terasic DE2-115 (Cyclone IV E).")
+  "Write a Hardcaml design against a clean, positive-logic interface whose widths come\nfrom the board. quartzite generates the Verilog top level and the Quartus project\nfiles, finds your Quartus install, compiles, and programs the board. Currently targets the\nTerasic DE10-Lite (MAX 10) and the Terasic DE2-115 (Cyclone IV E).")
  (depends
   (ocaml (>= 5.1.0))
   (base (and (>= v0.17) (< v0.18~)))
@@ -28,7 +28,4 @@
   (core_unix (and (>= v0.17) (< v0.18~)))
   (hardcaml_waveterm (and (>= v0.17.0) (< v0.18~)))
   (ppx_expect (and :with-test (>= v0.17) (< v0.18~)))
-  ; TODO: these bounds have not been installed into a fresh opam switch.
-  ; Only `dune build @doc` uses odoc. It is also the only check on the markup inside doc
-  ; comments.
   (odoc :with-doc)))
