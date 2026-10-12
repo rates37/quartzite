@@ -1,3 +1,18 @@
+; The Quartus build. A compile takes minutes, so `dune build` skips it and
+; `dune build @bitstream` runs it. dune prints Quartus' output when the compile finishes.
+;
+; The target is the whole project directory. Quartus writes db/, incremental_db/ and a
+; report per stage beside the bitstream, and a design can add files of its own (a .mif,
+; generated IP), so a fixed list of targets cannot name them all.
+;
+; A Windows Quartus run from WSL builds only under /mnt/, so keep this project under
+; /mnt/c/... . On the Linux side of WSL the compile stops before Quartus starts, with an
+; error saying so.
+;
+; Program the board with the result:
+;
+;   quartzite program -sof _build/default/quartus/build/output_files/{{project}}.sof
+
 (rule
  (targets
   (dir build))
@@ -8,6 +23,9 @@
 (alias
  (name bitstream)
  (deps build))
+
+; Replaces this directory's default alias, which would build every target here, the
+; compile included.
 
 (rule
  (alias default)

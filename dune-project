@@ -28,4 +28,7 @@
   (core_unix (and (>= v0.17) (< v0.18~)))
   (hardcaml_waveterm (and (>= v0.17.0) (< v0.18~)))
   (ppx_expect (and :with-test (>= v0.17) (< v0.18~)))
+  ; TODO: these bounds have not been installed into a fresh opam switch.
+  ; Only `dune build @doc` uses odoc. It is also the only check on the markup inside doc
+  ; comments.
   (odoc :with-doc)))

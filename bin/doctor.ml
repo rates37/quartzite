@@ -4,6 +4,7 @@ open Quartzite
 let describe_host ~osrelease ~wsl_distro =
   let release = Option.map osrelease ~f:String.strip in
   let kernel = Option.value_map release ~default:"" ~f:(sprintf ", kernel %s") in
+  (* TODO: only a WSL 2 release string has been read on a real machine. *)
   let is_wsl =
     Option.value_map release ~default:false ~f:(fun release ->
       String.Caseless.is_substring release ~substring:"microsoft")
@@ -71,7 +72,7 @@ let run entries ?quartus_root ~dir () =
         let describe (device : Toolchain.Cable.Device.t) =
           let boards =
             match Board_entry.with_jtag_idcode entries device.idcode with
-            | [] -> "no board quartzite knows"
+            | [] -> "no board in quartzite's list"
             | boards ->
               List.map boards ~f:(fun (entry : Board_entry.t) ->
                 let module B = (val entry.board) in
@@ -80,6 +81,7 @@ let run entries ?quartus_root ~dir () =
           in
           sprintf "%s, on a %s" device.name boards
         in
+        (* One row per device, with the position quartus_pgm takes. *)
         let rows =
           List.concat_map cables ~f:(fun (cable : Toolchain.Cable.t) ->
             match cable.devices with

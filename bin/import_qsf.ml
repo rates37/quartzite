@@ -10,6 +10,9 @@ let reserved =
      open or private rec sig struct then to true try type val virtual when while with"
 ;;
 
+(* Turns a port name into a [let] name. A character an identifier cannot hold becomes an
+   underscore. A leading digit gets an underscore in front. A keyword, [groups] or [all]
+   gets one on the end. *)
 let identifier port =
   let name =
     String.map port ~f:(fun c ->
@@ -26,6 +29,8 @@ let io_standard : Io_standard.t -> string = function
   | known -> Sexp.to_string (Io_standard.sexp_of_t known)
 ;;
 
+(* One expression per run of consecutive bits with one standard. A bus that changes
+   standard or skips an index becomes two [Pin.bus] calls. *)
 let expressions (pins : Pin.t list) =
   List.group pins ~break:(fun (a : Pin.t) (b : Pin.t) ->
     match a.index, b.index with

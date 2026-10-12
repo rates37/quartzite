@@ -1,9 +1,15 @@
+; The quartzite command line. The commands are in the quartzite_cli library so the test
+; suite can call them. main.ml holds only the list of boards.
+
 (library
  (name quartzite_cli)
  (modules :standard \ main)
  (libraries core core_unix core_unix.filename_unix quartzite)
  (preprocess
   (pps ppx_jane)))
+
+; Embeds the files `quartzite init` writes, so an installed binary needs no templates
+; directory at run time.
 
 (rule
  (target templates.ml)

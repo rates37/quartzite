@@ -192,6 +192,7 @@ let%expect_test "init writes these files, and every placeholder is filled" =
     quartus/dune
     .gitignore
     README.md
+    ;   quartzite program -sof _build/default/quartus/build/output_files/traffic_light.sof
       (run ../main.exe -emit-project build -project traffic_light -compile)))
     module Board = Design.Make (Quartzite_de10_lite.De10_lite)
     |}]

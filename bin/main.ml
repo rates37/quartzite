@@ -1,5 +1,7 @@
 open Quartzite_cli
 
+(* The boards the command line can name. The rest of quartzite is functors over one board
+   and never lists them, but [boards], [pins], [init] and [flash] need the list. *)
 let boards : Board_entry.t list =
   [ { id = "de10_lite"
     ; library = "quartzite.de10_lite"

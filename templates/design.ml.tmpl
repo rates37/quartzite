@@ -1,3 +1,13 @@
+(* A {{board_name}} design from quartzite init.
+
+   - the LEDs follow the switches
+   - HEX1:HEX0 count seconds in hexadecimal
+   - holding button 0 stops the count
+
+   [spec] is the clock frequency the design is built for. It defaults to the board's. The
+   test builds the design against a slower clock, so a second is a hundred simulated
+   cycles instead of fifty million. *)
+
 open! Base
 open Hardcaml
 open Signal
@@ -6,6 +16,8 @@ module Board = Design.Make ({{board_module}})
 open Board
 
 let create ?spec (i : Signal.t I.t) =
+  (* The clock, its clear and its frequency, so a helper timed in seconds converts against
+     the right clock. *)
   let domain = primary_domain ?spec i in
   let tick = Utilities.With_domain.strobe_hz ~domain ~hz:1.0 in
   let seconds =

@@ -1,5 +1,6 @@
 open! Core
 
+(* Libraries a project links or generates, which a design library cannot share a name with. *)
 let reserved_names =
   [ "main"; "test"; "base"; "core"; "stdio"; "hardcaml"; "ppx_jane"; "ppx_hardcaml" ]
 ;;
@@ -34,6 +35,7 @@ let project_name_of_directory directory =
   let name =
     String.rstrip directory ~drop:(Char.equal '/')
     |> Filename.basename
+    (* The rule that gives a board its [sanitised_name]. *)
     |> Quartzite.Board.sanitise_name
   in
   Or_error.map (check_project_name name) ~f:(fun () -> name)
@@ -59,7 +61,7 @@ let files (entry : Board_entry.t) ~project =
     then
       raise_s
         [%message
-          "A template has a placeholder nothing fills in"
+          "A template has an unfilled placeholder"
             ~file:(path : string)
             ~known:(List.map substitutions ~f:fst : string list)];
     path, contents

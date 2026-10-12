@@ -23,6 +23,9 @@ let project_flag =
       ~doc:"NAME the project, as its .qpf and .qsf name it")
 ;;
 
+(* [-allow] lists codes allowed with no reason. [-policy] reads a [Message_policy.t] sexp,
+   the way to ignore or promote a code or move the severity floor. With both, [-allow] adds
+   to the file. With neither nothing is checked. *)
 let policy_flag =
   let%map_open.Command allowed =
     flag
@@ -48,7 +51,7 @@ let policy_flag =
                "Cannot read the message policy"
                  ~file
                  ~hint:
-                   "e.g. ((fail_at Critical_warning) (rules (((code 169177) (action \
+                   "e.g., ((fail_at Critical_warning) (rules (((code 169177) (action \
                     Allow) (because \"AN 447\")))))"]))
   in
   let from_allow =
@@ -79,6 +82,7 @@ type gates =
   ; tolerance : float
   }
 
+(* Each gate flag applies one assertion from [Report] or [Baseline], and only when given. *)
 let gate_flags =
   let%map_open.Command meets_timing =
     flag "-meets-timing" no_arg ~doc:" fail unless every clock closes setup and hold"
@@ -101,7 +105,7 @@ let gate_flags =
       "-max-fraction"
       (optional float)
       ~doc:
-        "F fail above fraction F of any resource the fit report gives a total for, e.g. \
+        "F fail above fraction F of any resource the fit report gives a total for, e.g., \
          0.9"
   and pins_honoured =
     flag
@@ -176,6 +180,7 @@ let apply_gates boards gates report =
     in
     print_string (Baseline.to_string_hum comparison);
     assert_ (fun () -> Baseline.assert_no_regression comparison));
+  (* Last, so a build that failed a gate does not become the baseline. *)
   Option.iter gates.save_baseline ~f:(fun file ->
     ok_or_die (Baseline.save (Baseline.of_report report) ~file);
     printf "wrote the baseline to %s\n" file)
@@ -205,6 +210,7 @@ let init boards =
             | Some project ->
               Or_error.map (Skeleton.check_project_name project) ~f:(fun () -> project)
             | None ->
+              (* "." has no useful base name until it is resolved. *)
               let resolved = Option.try_with (fun () -> Filename_unix.realpath dir) in
               Skeleton.project_name_of_directory (Option.value resolved ~default:dir))
        in
@@ -338,11 +344,11 @@ let estimate =
   Command.basic
     ~summary:"estimate Fmax without running the fitter"
     ~readme:(fun () ->
-      "quartus_map, then quartus_fit --early_place, then quartus_sta. The feedback loop \
-       for an RTL change. What it skips is the fitter, so the saving grows with the \
-       design. The numbers come off a placement made to be quick and no bitstream comes \
-       out of it, so a design close to its target still has to be compiled. Quartus 18.1 \
-       has no early_timing_estimate flow, which is why these run separately.")
+      "quartus_map, then quartus_fit --early_place, then quartus_sta. Use it after an \
+       RTL change. It skips the full fit, so the time saved grows with the design. The \
+       numbers come from a quick placement and no bitstream comes out, so a design close \
+       to its target still needs a compile. Quartus 18.1 has no early_timing_estimate \
+       flow, so the three tools run separately.")
     (let%map_open.Command dir = dir_flag
      and project = project_flag
      and policy = policy_flag
@@ -391,6 +397,8 @@ let words line =
   String.split (String.strip line) ~on:' ' |> List.filter ~f:(Fn.non String.is_empty)
 ;;
 
+(* A compile writes output_files/PROJECT.sof beside the project's .qsf, and the .qsf names
+   the device. [program] and [flash] use this when no -board is given. *)
 let board_of_bitstream boards ~sof =
   let open Or_error.Let_syntax in
   let project = Filename.chop_extension (Filename.basename sof) in
@@ -414,7 +422,7 @@ let board_of_bitstream boards ~sof =
      | [ entry ] -> Ok entry
      | [] ->
        Or_error.error_s
-         [%message "No board quartzite knows carries this device" device hint]
+         [%message "No board in quartzite's list carries this device" device hint]
      | entries ->
        Or_error.error_s
          [%message
@@ -431,7 +439,7 @@ let program boards =
       "The board's JTAG IDCODE finds it on the chain, so a second cable or a device \
        ahead of the FPGA needs no counting. The board comes from -board, or from the \
        DEVICE line of the .qsf in the directory above the .sof's. -cable and \
-       -device-index override the search, for a chain it cannot work out.")
+       -device-index override the search, for a chain the search cannot resolve.")
     (let%map_open.Command sof = sof_flag
      and board = programmed_board_flag
      and cable = cable_flag
@@ -523,6 +531,7 @@ let report boards =
      and gates = gate_flags
      and board = gated_board_flag in
      fun () ->
+       (* Messages are in the project's db/, beside output_files/. *)
        let db_dir = Filename.dirname (String.rstrip dir ~drop:(Char.equal '/')) ^/ "db" in
        let db_dir = Option.some_if (Stdlib.Sys.file_exists db_dir) db_dir in
        let report = ok_or_die (Report.of_output_dir ?db_dir ?project dir) in
@@ -547,7 +556,7 @@ let sweep =
        flag
          "-seeds"
          (required (Arg_type.comma_separated int))
-         ~doc:"SEEDS the seeds, comma-separated, e.g. 1,2,3,4"
+         ~doc:"SEEDS the seeds, comma-separated, e.g., 1,2,3,4"
      and jobs =
        flag
          "-jobs"
@@ -597,10 +606,9 @@ let archive =
   Command.basic
     ~summary:"write a .qar of the project, the file you send to someone else"
     ~readme:(fun () ->
-      "A quartzite project is generated, so the OCaml is what you would naturally send \
-       and is not something the recipient can open. The archive holds the project files \
-       and every source they name, and Quartus restores it with Project > Restore \
-       Archived Project.")
+      "A quartzite project is generated from OCaml, which a Quartus user cannot open. \
+       The archive holds the project files and every source they name. Quartus restores \
+       it with Project > Restore Archived Project.")
     (let%map_open.Command dir = dir_flag
      and project = project_flag
      and output =
@@ -613,8 +621,8 @@ let archive =
          "-include-output"
          no_arg
          ~doc:
-           " archive the compilation database and the output files too, which reproduces \
-            one compile rather than the design"
+           " archive the compilation database and the output files too, to reproduce one \
+            compile and not only the design"
      and quartus_root = quartus_root_flag in
      fun () ->
        let toolchain = find_toolchain quartus_root in
@@ -632,9 +640,8 @@ let simulate =
        instantiated memory simulates there as something other than what the fitter \
        places. ModelSim-Intel has Intel's own models of both. This runs vsim over the \
        .do script and testbench a design's test emitted with Vendor_sim.emit.\n\n\
-       ModelSim is a component of the Quartus Prime Lite installer rather than part of \
-       Quartus, so it may not be installed and it need not sit beside the Quartus this \
-       finds.")
+       ModelSim is a separate component of the Quartus Prime Lite installer. It may be \
+       missing, and it can be installed apart from the Quartus found.")
     (let%map_open.Command dir = dir_flag
      and project = project_flag
      and script =
@@ -657,10 +664,10 @@ let clean =
       "Removes db/, incremental_db/, output_files/, qdb/, greybox_tmp/, simulation/ and \
        seeds/, and leaves the generated project files so the next compile needs no \
        re-emit. -all removes those as well.\n\n\
-       Which files quartzite generated comes from the manifest it wrote beside them, so \
-       a file edited since, and any file quartzite never wrote, is kept and reported. \
-       -force deletes an edited file too, and is the only way to use -all in a directory \
-       with no manifest. A directory with no .qpf in it is refused.")
+       The manifest quartzite writes beside the generated files lists them, so a file \
+       edited since, and any file quartzite never wrote, is kept and reported. -force \
+       deletes an edited file too, and is the only way to use -all in a directory with \
+       no manifest. A directory with no .qpf in it is refused.")
     (let%map_open.Command dir = dir_flag
      and all =
        flag
