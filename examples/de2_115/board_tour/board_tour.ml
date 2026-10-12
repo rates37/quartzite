@@ -1,3 +1,16 @@
+(* A DE2-115 design using every part of the board a design can reach.
+
+   - LEDR is a Larson scanner with SW0 up, and mirrors the switches with SW0 down
+   - holding KEY0 freezes the scanner, and holding KEY1 blanks LEDR
+   - LEDG3 to LEDG0 light while each of KEY3 to KEY0 are held down
+   - LEDG8, LEDG7 and LEDG6 blink once a second, each on its own clock input: CLOCK_50,
+     CLOCK2_50 and CLOCK3_50
+   - HEX7:HEX6 count up in hex once a second
+   - HEX4 to HEX0 show the value on all 18 switches in hex
+
+   Similar to the DE10-Lite board tour, [spec] is explained there. [other_specs] does
+   the same for the two other clock inputs. *)
+
 open! Base
 open Hardcaml
 open Signal
@@ -29,6 +42,8 @@ let create ?spec ?(other_specs = Quartzite_de2_115.Clocks.clocks) (i : Signal.t 
   let counter =
     Utilities.With_domain.free_running_counter ~domain ~enable:tick ~width:8
   in
+  (* [i.clear] belongs to the primary clock. The other two domains have no reset, so their
+     registers start from their configured zero. *)
   let heartbeats =
     [ blink ~domain
     ; blink
