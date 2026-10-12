@@ -1,3 +1,6 @@
+// WIDTH is a parameter so the design can pass the board's switch count. The count is four
+// bits, enough for up to width 15 inputs
+
 module popcount #(
     parameter WIDTH = 10
 ) (
