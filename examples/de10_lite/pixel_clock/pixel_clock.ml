@@ -1,3 +1,14 @@
+(* Derives the 25.175 MHz VGA pixel clock from the board's 50 MHz oscillator with the
+   device's PLL, and blinks one LED in each clock domain.
+
+   - LEDR0 toggles once a second on the 50 MHz oscillator
+   - LEDR1 toggles once a second on the PLL output
+   - LEDR9 is the PLL's [locked] output
+   - HEX5:HEX4, HEX3 and HEX1:HEX0 show the multiply, divide and post-scale counters in hex
+
+   Both blinkers are timed against the frequency of their own clock, so on a working board
+   they stay in step. *)
+
 open! Base
 open Hardcaml
 open Signal
@@ -8,6 +19,8 @@ module Pll = Device.Pll
 
 let pixel_clock_hz = 25_175_000
 
+(* 25.175 MHz is not an integer ratio of 50 MHz, so [create] reports the closest result it
+   reaches. [ok_exn] fits here. *)
 let config =
   Pll.Config.create
     ~input:primary_clock
@@ -16,6 +29,8 @@ let config =
   |> Or_error.ok_exn
 ;;
 
+(* The frequency the PLL output reaches. Time anything on that domain against this, not
+   [primary_clock]. *)
 let pixel_clock_spec = List.hd_exn (Pll.Config.output_clocks config)
 
 let blinker ~domain ~hz =
@@ -27,6 +42,8 @@ let create ?(hz = 1.0) scope (i : Signal.t I.t) =
   let pll =
     Pll.create ~instance:"pixel_pll" scope config ~clock:i.clock ~areset:i.clear
   in
+  (* The power-on reset counts on the board's oscillator and a counter on the PLL output
+     does not run until the PLL locks. *)
   let pixel_domain = List.hd_exn pll.domains in
   let system = blinker ~domain:(primary_domain i) ~hz in
   let pixel = blinker ~domain:pixel_domain ~hz in
