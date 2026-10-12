@@ -1,3 +1,6 @@
+; The design is a library so test/ can simulate it, with a separate executable for the
+; command line. Copy this layout for a new example.
+
 (library
  (name board_tour)
  (modules board_tour)
