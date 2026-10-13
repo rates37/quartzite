@@ -1,3 +1,20 @@
+# Shared rules for the example Makefiles. An example's Makefile sets PROJECT and TARGET and
+# includes this file. FLASH_TARGET names where 'make flash' writes on that board, (not
+# actually used, just for the make help output).
+#
+# Each rule wraps the executable's own flags. quartzite finds the Quartus install at run
+# time. Name one that is elsewhere with:
+#
+#     make program QUARTUS_ROOT=/path/to/intelFPGA_lite/18.1
+#
+# Only 'make verilog' works with no Quartus. The others need a version for the .qpf, so
+# on a machine with no install, give one:
+#
+#     make project QUARTUS_VERSION=18.1.0
+#
+# The Quartus executable must be able to read BUILD. With a Windows Quartus under WSL, that
+# means it must be on a path below /mnt/.
+
 ROOT    := $(CURDIR)/../../..
 BUILD   ?= $(CURDIR)/build
 DUNE    ?= dune
@@ -12,10 +29,12 @@ FLAGS := $(if $(QUARTUS_ROOT),-quartus-root $(QUARTUS_ROOT)) \
 
 RUN := cd $(ROOT) && $(DUNE) exec $(TARGET) --
 
+# The quartzite command line, for what the executable's flags do not cover.
 CLI := cd $(ROOT) && $(DUNE) exec bin/main.exe --
 CLI_FLAGS := $(if $(QUARTUS_ROOT),-quartus-root $(QUARTUS_ROOT))
 SEEDS ?= 1,2,3,4
 
+# Extra flags for 'make clean', e.g., -force to delete a generated file edited since.
 CLEAN_FLAGS ?=
 
 .PHONY: help verilog project check estimate compile fit sta assemble sweep program flash archive clean
@@ -66,6 +85,9 @@ estimate:
 compile:
 	$(RUN) -project $(PROJECT) -emit-project $(BUILD) -compile $(FLAGS)
 
+# fit, sta and assemble run one stage over what the last compile left in $(BUILD). Each
+# re-emits the project first, so the stage reads the current design and .sdc.
+
 fit:
 	$(RUN) -project $(PROJECT) -emit-project $(BUILD) -fit $(FLAGS)
 
@@ -84,5 +106,7 @@ flash:
 archive: project
 	$(CLI) archive -dir $(BUILD) -project $(PROJECT) $(CLI_FLAGS)
 
+# Through the command line, so a file edited by hand in $(BUILD) is reported and kept.
+# Does nothing if the project was never emitted.
 clean:
 	@if [ -d $(BUILD) ]; then $(CLI) clean -dir $(BUILD) -all $(CLEAN_FLAGS); fi
