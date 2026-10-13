@@ -1,0 +1,11 @@
+(library
+ (name dimmer)
+ (modules dimmer)
+ (libraries core hardcaml quartzite quartzite_max10 quartzite_de10_lite)
+ (preprocess
+  (pps ppx_hardcaml ppx_jane)))
+
+(executable
+ (name main)
+ (modules main)
+ (libraries dimmer))
