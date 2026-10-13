@@ -64,7 +64,7 @@ let print_exn exn =
   print_s (redact [%sexp (exn : exn)])
 ;;
 
-let%expect_test "each kind of source, and what it says about the project" =
+let%expect_test "each kind of source, and what it adds to the project" =
   show
     (Build_inputs.concat
        (List.map

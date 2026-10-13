@@ -123,7 +123,7 @@ let%expect_test "[elapse] converts time to cycles against the board clock" =
   [%expect {| after 1us: leds = 51 |}]
 ;;
 
-let%expect_test "[create ~clock] is what [elapse] counts in" =
+let%expect_test "[elapse] counts in the clock given to [create ~clock]" =
   let counter (i : Signal.t I.t) =
     { empty_output with
       leds =

@@ -1,3 +1,8 @@
+(* The report parser. Using real Quartus 18.1 output snippets/reports.
+
+   The fixtures are named blinker, the project name Quartus compiled, which appears inside
+   the files. They came from examples/de10_lite/board_tour. *)
+
 open! Core
 open Quartzite
 
@@ -115,6 +120,8 @@ let%expect_test "[assert_meets_timing] raises on negative slack" =
     |}]
 ;;
 
+(* A compile where the fitter placed the design and the .sta.rpt has no Fmax, setup or hold
+   summary. *)
 let unanalysed =
   lazy
     (Report.of_strings
@@ -327,8 +334,7 @@ let%expect_test "[assert_capacity_matches] names a resource the device has wrong
     |}]
 ;;
 
-let%expect_test "a directory holding two projects' reports errors rather than picking one"
-  =
+let%expect_test "a directory holding two projects' reports is an error" =
   (match Report.of_output_dir "reference" with
    | Ok _ -> print_endline "unexpectedly read one of them"
    | Error error -> print_s [%sexp (error : Error.t)]);
@@ -457,6 +463,8 @@ let%expect_test "messages_at_least is inclusive of the severity it is given" =
   [%expect {| info 230, warning 31, error 0 |}]
 ;;
 
+(* Quartus records a critical warning twice, one as a line at the top of the .fit.rpt and
+   as a record in db/<project>.fit.qmsg. *)
 let critical_warning_line =
   "Critical Warning (169026): The Fitter cannot place 2 periphery component(s) due to \
    conflicts with existing constraints"

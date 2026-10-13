@@ -58,7 +58,7 @@ let%expect_test "identity comes from the board, not from a literal" =
     |}]
 ;;
 
-let%expect_test "a seed sweep replaces the processor count rather than adding one" =
+let%expect_test "a seed sweep replaces the processor count" =
   let qsf = Constraints.qsf ~project:"p" ~top:"t" () in
   let show what text =
     printf

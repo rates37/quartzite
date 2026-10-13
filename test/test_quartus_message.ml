@@ -63,7 +63,7 @@ let%expect_test "backslash escapes in the text are unescaped" =
   [%expect {| Warning (13410): Pin "hex0[7]" is stuck at VCC [Design Software] |}]
 ;;
 
-let%expect_test "a file that is not a .qmsg fails rather than parsing partially" =
+let%expect_test "a file that is not a .qmsg fails without a partial result" =
   print_s
     [%sexp (Quartus_message.of_qmsg_file "reference/blinker.sta.rpt" : _ Or_error.t)];
   [%expect

@@ -120,7 +120,7 @@ let%expect_test "MAX 10 has both an ADC and user flash" =
     |}]
 ;;
 
-let%expect_test "unimplemented device features fail loudly rather than silently" =
+let%expect_test "unimplemented device features raise" =
   let (module Adc : Adc_intf.S) = Option.value_exn De10_lite.Device.on_die_adc in
   (match
      Adc.create

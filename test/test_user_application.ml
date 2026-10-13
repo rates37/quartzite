@@ -8,7 +8,7 @@ let show_ports ports =
   List.iter ports ~f:(fun (name, width) -> printf "%-22s %2d\n" name width)
 ;;
 
-let%expect_test "the inputs a design sees" =
+let%expect_test "the inputs a design receives" =
   show_ports Board.I.(to_list port_names_and_widths);
   [%expect
     {|

@@ -2,6 +2,7 @@ open! Core
 open Hardcaml
 open Quartzite
 
+(* The checks are functions, so the negative controls can pass them a broken board. *)
 let check_pin_assignments (module B : Board_intf.S) =
   let module Constraints = Constraints.Make (B) in
   let module Generator = Rtl_generator.Make (B) in
@@ -215,6 +216,8 @@ let check_other_clocks_are_routed (module B : Board_intf.S) =
 ;;
 
 let check_reference_pin_table (module B : Board_intf.S) =
+  (* A board with an Intel reference project has a trimmed copy of its pin assignments at
+     test/reference/<sanitised_name>.qsf. The check runs only when that file exists. *)
   let vendored = "reference/" ^ B.sanitised_name ^ ".qsf" in
   if Stdlib.Sys.file_exists vendored
   then
@@ -391,6 +394,9 @@ module Make (B : Board_intf.S) = struct
           "The design was still held after release_reset, so the reset never lets go"
             ~board:B.name];
     let sim = Sim.create create in
+    (* This does not assert the reset lasts exactly [power_on_reset_cycles] (that constant
+       comes from the same place as the RTL's. The checks are that the reset releases,
+       does not come back, and releases on the cycle the counter gives. *)
     let first = ref None in
     let restarted = ref false in
     let previous = ref 0 in
@@ -499,9 +505,13 @@ module Make (B : Board_intf.S) = struct
   ;;
 end
 
+(* Every supported board. ppx_expect runs a test only from the file that declares it, so the
+   list is here and not in each board's test file. *)
 module _ = Make (Quartzite_de10_lite.De10_lite)
 module _ = Make (Quartzite_de2_115.De2_115)
 
+(* The DE10-Lite with no switches. No supported board lacks a fixed peripheral, so this
+   shows a board like this passes the suite. *)
 module Without_switches = Board.Make (struct
     include Quartzite_de10_lite.De10_lite
     module Pin_table = Quartzite_de10_lite.Pins

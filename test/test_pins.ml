@@ -98,7 +98,7 @@ let%expect_test "a seeded mismatch is reported" =
     |}]
 ;;
 
-let%expect_test "which I/O standards the board actually uses" =
+let%expect_test "which I/O standards the board uses" =
   List.map De10_lite_pins.all ~f:(fun pin -> Io_standard.to_qsf_string pin.io_standard)
   |> List.sort_and_group ~compare:String.compare
   |> List.iter ~f:(fun group ->

@@ -211,7 +211,7 @@ let store ?style ?read_address ~clock () =
       ()
 ;;
 
-let%expect_test "a block memory, as Quartus sees it" =
+let%expect_test "a block memory, as Quartus reports it" =
   let clock = input "clock" 1 in
   declaration
     (Circuit.create_exn ~name:"store_top" [ output "q" (store ~clock ~style:`Block ()) ]);

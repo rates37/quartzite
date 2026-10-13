@@ -72,7 +72,7 @@ let%expect_test "spans shorter than half a cycle are an error" =
     |}]
 ;;
 
-let%expect_test "[cycles_of_span_exn] raises rather than returning zero" =
+let%expect_test "[cycles_of_span_exn] raises on a span of zero cycles" =
   (match Clock.cycles_of_span_exn clk50 (Time_ns.Span.of_ns 5.) with
    | cycles -> printf "unexpectedly returned %d\n" cycles
    | exception exn -> print_s [%sexp (exn : exn)]);

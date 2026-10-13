@@ -1,3 +1,6 @@
+(* A board and a device with everything switched off. It shows the signatures in src/core
+   can be written, and keeps them that way. *)
+
 open! Core
 open Hardcaml
 open Quartzite
@@ -181,6 +184,8 @@ let%expect_test "the top level is named after [sanitised_name]" =
     |}]
 ;;
 
+(* [Board.Make] checks a board as soon as it is linked so a broken board cannot be a module
+   here. Each check is applied to one directly, which also picks the complaint to read. *)
 let reject description (check : (module Board_intf.Basic) -> unit) board =
   print_endline description;
   match check board with
@@ -564,6 +569,8 @@ let%expect_test "an optional device feature answers at compile time" =
     |}]
 ;;
 
+(* A peripheral with a record interface. [Peripheral.None] has a concrete [Interface.Empty],
+   so two sealed copies would compare equal and the test would pass even with sealing. *)
 module Probe_vga = struct
   module I = struct
     type 'a t = { hs : 'a } [@@deriving hardcaml]

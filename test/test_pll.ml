@@ -133,7 +133,7 @@ let%expect_test "what a config refuses" =
     |}]
 ;;
 
-let%expect_test "the tolerance is what turns a miss into an error" =
+let%expect_test "a miss beyond the tolerance is an error" =
   let show tolerance_ppm =
     match
       Pll.Config.create

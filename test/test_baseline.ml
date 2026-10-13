@@ -188,7 +188,7 @@ let%expect_test "a clock the new build no longer has, and one it added" =
     |}]
 ;;
 
-let%expect_test "a baseline taken on another part is refused rather than compared" =
+let%expect_test "a baseline taken on another part is refused" =
   let other_part =
     { (force blinker) with
       resources =

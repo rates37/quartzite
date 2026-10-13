@@ -1,6 +1,10 @@
 open! Core
 open Quartzite
 
+(* These tests depend on the machine: whether Quartus is installed, which version, and
+   whether a board is plugged in. Each prints nothing unless an invariant fails, so the
+   expectation does not describe one machine at one moment. dune does not re-run them when
+   only the hardware changes. Use [dune runtest --force]. *)
 let installed = lazy (Toolchain.find ())
 
 let%expect_test "an install that is found is usable" =
@@ -101,8 +105,7 @@ let%expect_test "a Windows install refuses a Linux-side build directory" =
      then (
        let linux_side = Core_unix.mkdtemp "/tmp/quartzite_visibility" in
        (match Toolchain.check_build_directory toolchain ~dir:linux_side with
-        | Ok () ->
-          print_s [%message "Accepted a directory Windows cannot see" ~linux_side]
+        | Ok () -> print_s [%message "Accepted a directory outside /mnt/" ~linux_side]
         | Error error ->
           let message = Error.to_string_hum error in
           if not (String.is_substring message ~substring:"/mnt/c")
@@ -123,7 +126,7 @@ let%expect_test "a Windows install refuses a Linux-side build directory" =
        match Toolchain.check_build_directory toolchain ~dir:"." with
        | Ok () -> ()
        | Error error ->
-         print_s [%message "Refused a directory Windows can see" ~_:(error : Error.t)]));
+         print_s [%message "Refused a directory under /mnt/" ~_:(error : Error.t)]));
   [%expect {| |}]
 ;;
 
@@ -152,6 +155,8 @@ let%expect_test "a conversion that cannot work is reported as an error" =
   match force installed with
   | Error _ -> ()
   | Ok toolchain ->
+    (* Under the current directory, not /tmp. A Windows Quartus cannot open a path on the
+       Linux side of WSL, and that failure would not test the error path. *)
     let dir = Core_unix.mkdtemp "quartus_cpf" in
     let sof = dir ^/ "not_really.sof" in
     Out_channel.write_all sof ~data:"this is not a bitstream\n";
@@ -366,6 +371,8 @@ let rec remove_tree path =
   else Stdlib.Sys.remove path
 ;;
 
+(* mkdtemp names the directory after the process, so an error naming it cannot appear in
+   an expect block. *)
 let clean ~dir ~all ~force =
   match Toolchain.clean ~dir ~all ~force with
   | Ok result -> print_string (Toolchain.Clean.to_string_hum result)
