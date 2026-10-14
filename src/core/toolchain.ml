@@ -5,12 +5,14 @@ type t =
   ; version : string
   }
 
+(* Strips the CR that Windows tools write (even when run from WSL). *)
 let strip_lines output = String.split_lines output |> List.map ~f:String.strip
 
 module Cable = struct
   module Idcode = struct
     type t = int [@@deriving equal]
 
+    (* Hexadecimal, as jtagconfig and pgm_parts.txt print it. *)
     let sexp_of_t t = Sexp.Atom (sprintf "0x%08X" t)
   end
 
@@ -32,6 +34,8 @@ module Cable = struct
 
   let same_part a b = a land 0x0FFF_FFFF = b land 0x0FFF_FFFF
 
+  (* A device line under a cable starts with an eight-digit hex IDCODE. Any other line
+     there is a diagnostic, e.g., the broken-chain message. *)
   let device_of_line ~index line =
     match String.split line ~on:' ' |> List.filter ~f:(Fn.non String.is_empty) with
     | idcode :: (_ :: _ as rest) when String.length idcode = 8 ->
@@ -41,6 +45,15 @@ module Cable = struct
     | _ -> None
   ;;
 
+  (* jtagconfig output:
+
+     {v
+       1) USB-Blaster [USB-0]
+         031050DD   10M50DA(.|ES)/10M50DC
+         020B40DD   EP2C35
+     v}
+
+     Devices are numbered from 1 in chain order, the numbering quartus_pgm uses. *)
   let parse output =
     List.fold (strip_lines output) ~init:[] ~f:(fun cables line ->
       match String.lsplit2 line ~on:')' with
@@ -108,6 +121,8 @@ end
 let root t = t.root
 let version t = t.version
 
+(* The Stdlib functions raise when the path cannot be read, e.g., a broken symlink or a
+   permission error. *)
 let exists path =
   try Stdlib.Sys.file_exists path with
   | _ -> false
@@ -118,8 +133,10 @@ let is_directory path =
   | _ -> false
 ;;
 
+(* Windows installs, used from WSL, add .exe. Linux installs do not. *)
 let executable_suffixes = [ ""; ".exe" ]
 
+(* Some Nios II tools are outside quartus/. *)
 let tool_directories root =
   [ root ^/ "bin64"; root ^/ "bin"; Filename.dirname root ^/ "nios2eds" ^/ "bin" ]
 ;;
@@ -155,6 +172,7 @@ let subdirectories dir =
   | exception _ -> []
 ;;
 
+(* Integer lists compare "18.1.0.625" and "18.1" correctly. *)
 let version_key version =
   String.split version ~on:'.' |> List.filter_map ~f:Int.of_string_opt
 ;;
@@ -166,6 +184,7 @@ let read_version root =
       List.find_map lines ~f:(fun line ->
         match String.lsplit2 (String.strip line) ~on:'=' with
         | Some ("Version", value) ->
+          (* version.txt gives e.g., 18.1.0.625. The usual name is the first three parts. *)
           String.split value ~on:'.'
           |> (fun parts -> List.take parts 3)
           |> String.concat ~sep:"."
@@ -175,6 +194,7 @@ let read_version root =
   in
   match from_file with
   | Some version -> version
+  (* No version.txt. Use the directory name, as in .../18.1/quartus. *)
   | None -> Filename.basename (Filename.dirname root)
 ;;
 
@@ -205,12 +225,14 @@ let on_path () =
     else None)
 ;;
 
+(* A directory named like an install is checked for quartus_sh before it counts. *)
 let install_at root =
   match find_tool root "quartus_sh" with
   | Some _ -> Some { root; version = read_version root }
   | None -> None
 ;;
 
+(* An install named explicitly must exist. *)
 let use_exactly ~what candidates =
   match List.find_map candidates ~f:install_at with
   | Some install -> Ok install
@@ -309,7 +331,7 @@ let check_build_directory t ~dir =
     else
       Or_error.error_s
         [%message
-          "A Windows Quartus install cannot build in a directory Windows cannot see"
+          "A Windows Quartus install cannot build in a directory outside /mnt/"
             ~quartus:(t.root : string)
             ~(dir : string)
             ~(resolved : string)
@@ -325,6 +347,8 @@ let shell_command executable args ~dir =
   Printf.sprintf "cd %s && %s" (Filename.quote dir) command
 ;;
 
+(* With [on_output], each line is passed on as it is read, so a long compile shows progress.
+   Without it the output is read in one piece. *)
 let run_executable ?on_output executable args ~dir =
   let channel =
     Core_unix.open_process_in (shell_command executable args ~dir ^ " 2>&1")
@@ -351,6 +375,8 @@ let run_executable ?on_output executable args ~dir =
 ;;
 
 let run ?on_output t tool args ~dir = run_executable ?on_output (bin t tool) args ~dir
+
+(* Progress goes to stderr, apart from anything the program prints on stdout. *)
 let echo line = Out_channel.fprintf Out_channel.stderr "%s\n%!" line
 
 let diagnostics output =
@@ -381,6 +407,8 @@ let structured_diagnostics ~dir ~project =
     |> List.map ~f:Quartus_message.to_string_hum
 ;;
 
+(* Quartus prints the cause of a failure far above its summary, and can exit non-zero with
+   nothing obvious at the end of the log. [structured] holds the .qmsg diagnostics. *)
 let check ?(structured = []) ~what ~tool ~output ~status () =
   let diagnostics =
     match structured with
@@ -622,12 +650,15 @@ let sweep_seeds ?jobs ?(on_output = echo) t ~dir ~project ~seeds =
     |> Int.min (List.length seeds)
     |> Int.max 1
   in
+  (* Unset, each compile uses the whole machine, and [jobs] of them oversubscribe it. *)
   let processors = Int.max 1 (processors_available / jobs) in
   let seed_dir seed = dir ^/ seeds_directory ^/ Printf.sprintf "seed_%d" seed in
   let%bind () =
     Or_error.try_with (fun () ->
       List.iter seeds ~f:(fun seed ->
         let seed_dir = seed_dir seed in
+        (* Copied without the Quartus output directories, so each seed starts with no db/
+           and needs no [clear_messages]. *)
         Directory_tree.remove seed_dir;
         Directory_tree.copy
           ~src:dir
@@ -643,6 +674,8 @@ let sweep_seeds ?jobs ?(on_output = echo) t ~dir ~project ~seeds =
         (bin t "quartus_sh")
         [ "--flow"; "compile"; project ]
         ~dir:(seed_dir seed)
+      (* A log file per compile. Several children writing to pipes read one at a time block
+         once a pipe fills. *)
       ^ Printf.sprintf " > %s 2>&1" sweep_log
     in
     on_output (Printf.sprintf "seed %d: compiling in %s" seed (seed_dir seed));
@@ -768,6 +801,8 @@ let clean ~dir ~all ~force =
   let directories =
     List.filter generated_directories ~f:(fun directory -> exists (dir ^/ directory))
   in
+  (* Every part of the job is worked out before anything is deleted, so a refusal over the
+     files leaves the directories in place. *)
   let%bind files, kept = if all then files_to_clean ~dir ~force else Ok ([], []) in
   let%map () =
     Or_error.try_with (fun () ->
@@ -798,6 +833,8 @@ let archive ?(on_output = echo) t ~dir ~project ?output ?(include_output = false
   dir ^/ qar
 ;;
 
+(* ModelSim exits 0 on a testbench that failed to compile or hit $fatal, so the errors come
+   from the transcript. *)
 let simulation_diagnostics output =
   strip_lines output
   |> List.filter ~f:(fun line ->
@@ -832,6 +869,8 @@ let cables t =
   let pause () = Core_unix.nanosleep 0.5 |> (ignore : float -> unit) in
   let rec go attempts_left =
     let output, status = run t "jtagconfig" [] ~dir:"." in
+    (* jtagconfig exits 4 with this message when no cable is plugged in. That means no
+       board (not a failure). *)
     if String.is_substring output ~substring:"No JTAG hardware available"
     then Ok []
     else if chain_unreadable output && attempts_left > 0
@@ -849,6 +888,9 @@ let cables t =
   go 2
 ;;
 
+(* [cable] and [device_index] override the chain. With neither and a [jtag_idcode], the
+   chain is read and the one device with that IDCODE is used. With no IDCODE either, the
+   first device on the first cable is used. *)
 let jtag_target t ~cable ~device_index ~jtag_idcode =
   match cable, device_index, jtag_idcode with
   | Some cable, Some device_index, _ -> Ok (cable, device_index)
@@ -897,6 +939,15 @@ let remove_existing_image ~dir image =
   if exists path then Stdlib.Sys.remove path
 ;;
 
+(* E.g., for Quartus 18.1 and a DE10-Lite:
+
+   {v
+     quartus_cpf -c blinker.sof blinker.pof
+   v}
+
+   There is no -d. It names a configuration device, and MAX 10 holds its configuration on
+   the FPGA die. Passing the part gives "Error (213035): Configuration device 10M50DAF484 is
+   illegal". The legal values are EPCS and EPCQ devices, the Cyclone case in [to_jic]. *)
 let to_pof t ~sof ~pof =
   let open Or_error.Let_syntax in
   let dir = Filename.dirname sof in
@@ -908,6 +959,12 @@ let to_pof t ~sof ~pof =
   check ~what:"Conversion to .pof failed" ~tool:"quartus_cpf" ~output ~status ()
 ;;
 
+(* -d is the serial configuration device holding the image. -s is the FPGA that loads it,
+   as the full ordering code in a board's [device]:
+
+   {v
+     quartus_cpf -c -d EPCS64 -s EP4CE115F29C7 blinker.sof blinker.jic
+   v} *)
 let to_jic t ~sof ~jic ~device ~configuration_device =
   let open Or_error.Let_syntax in
   let dir = Filename.dirname sof in
