@@ -22,8 +22,22 @@ module Ports = struct
   end
 end
 
+(* Only the [emit] test below reads this path, and it writes its own copy of the source
+   first. dune runs each partition of the inline tests as a separate process in this one
+   directory, so when the module loads, a file written here could be rewritten by every
+   process while another one reads it. This race introduced some inconsistency in running
+   tests, so this is the workaround. *)
 let inverter_path = "inverter.v"
-let () = Out_channel.write_all inverter_path ~data:inverter_v
+
+module type External_rtl_instance = sig
+  val create
+    :  ?instance:string
+    -> ?parameters:Hardcaml.Parameter.t list
+    -> ?simulation_model:(Signal.t Ports.I.t -> Signal.t Ports.O.t)
+    -> Scope.t
+    -> Signal.t Ports.I.t
+    -> Signal.t Ports.O.t
+end
 
 module Inverter = External_rtl.Make (struct
     let entity = "inverter"
@@ -35,16 +49,20 @@ module Inverter = External_rtl.Make (struct
 
 let model (i : Signal.t Ports.I.t) = { Ports.O.result = Signal.( ~: ) i.data }
 
-let design ?simulation_model () scope (i : Signal.t I.t) =
-  let { Ports.O.result } =
-    Inverter.create
+let design_with
+      (module M : External_rtl_instance)
       ?simulation_model
-      ~instance:"inverter"
+      ()
       scope
-      { Ports.I.data = i.switches }
+      (i : Signal.t I.t)
+  =
+  let { Ports.O.result } =
+    M.create ?simulation_model ~instance:"inverter" scope { Ports.I.data = i.switches }
   in
   { empty_output with leds = result }
 ;;
+
+let design ?simulation_model () = design_with (module Inverter) ?simulation_model ()
 
 let show inputs =
   List.iter (Build_inputs.assignments inputs) ~f:(fun (name, value) ->
@@ -130,10 +148,23 @@ let%expect_test "the instance appears in the generated Verilog" =
 ;;
 
 let%expect_test "[emit] copies the source into the project directory" =
-  let dir = "external_rtl_output" in
+  (* A fresh directory per run, so no other test process can touch the source or the
+     project while this test reads them. The copy keeps the filename inverter.v. *)
+  let scratch = Stdlib.Filename.temp_dir "test_external_rtl" "" in
+  let source = scratch ^/ "inverter_source.v" in
+  Out_channel.write_all source ~data:inverter_v;
+  let module From_scratch = External_rtl.Make (struct
+      let entity = "inverter"
+      let sources = [ External_rtl.Source.file ~name:"inverter.v" source ]
+
+      module I = Ports.I
+      module O = Ports.O
+    end)
+  in
+  let dir = scratch ^/ "project" in
   let build_inputs =
     Project.emit
-      (design ~simulation_model:model ())
+      (design_with (module From_scratch) ~simulation_model:model ())
       ~dir
       ~project:"de10_lite"
       ~quartus_version:"18.1"
