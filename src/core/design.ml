@@ -82,6 +82,15 @@ module Make (B : Board_intf.S) = struct
     end
   end
 
+  (** A console over JTAG. [create] has this board's family and device filled in. *)
+  module Jtag_uart = struct
+    include Jtag_uart
+
+    let create ?instance ?drop_after scope domain ~tx =
+      create ?instance ?drop_after scope ~family:Device.family ~device:B.device domain ~tx
+    ;;
+  end
+
   (** A clock + clear and frequency. *)
   module Domain = Domain
 

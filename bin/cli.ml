@@ -509,6 +509,26 @@ let cables =
            print_endline (Toolchain.Cable.to_string_hum cable)))
 ;;
 
+let terminal =
+  Command.basic
+    ~summary:"open nios2-terminal on the JTAG UART of the running design"
+    ~readme:(fun () ->
+      "Sends what you type to a design built with Jtag_uart and prints what it sends \
+       back. Ctrl-C quits.")
+    (let%map_open.Command quartus_root = quartus_root_flag
+     and cable =
+       flag
+         "-cable"
+         (optional string)
+         ~doc:"CABLE the cable as nios2-terminal names it, e.g., \"USB-Blaster [USB-0]\""
+     and quit_after =
+       flag "-quit-after" (optional int) ~doc:"SECONDS quit after this many seconds"
+     in
+     fun () ->
+       let toolchain = find_toolchain quartus_root in
+       ok_or_die (Jtag_uart.Host.terminal ?cable ?quit_after toolchain ()))
+;;
+
 let report boards =
   Command.basic
     ~summary:"print what Quartus reported about a compile that has already run"
@@ -771,6 +791,7 @@ let command boards =
     ; "program", program boards
     ; "flash", flash boards
     ; "cables", cables
+    ; "terminal", terminal
     ; "report", report boards
     ; "sweep", sweep
     ; "simulate", simulate
