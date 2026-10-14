@@ -1,0 +1,11 @@
+(library
+ (name jtag_console_de2_115)
+ (modules jtag_console)
+ (libraries base hardcaml quartzite quartzite_de2_115)
+ (preprocess
+  (pps ppx_hardcaml ppx_jane)))
+
+(executable
+ (name main)
+ (modules main)
+ (libraries jtag_console_de2_115))
