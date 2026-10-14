@@ -48,17 +48,23 @@ let run ~quartus_root =
     printf "Switches: %s\n%!" (Bits.to_bstr switches);
     let num_leds = Jtag_registers.Board.num_leds in
     let%bind () =
-      List.init num_leds ~f:Fn.id
-      |> List.map ~f:(fun k ->
-        let%map () =
-          Jtag_master.write_register
-            master
-            registers
-            "leds"
-            (Bits.of_int ~width:num_leds (1 lsl k))
-        in
-        Core_unix.nanosleep 0.1 |> (ignore : float -> unit))
-      |> Or_error.all_unit
+      (* One write at a time, in order. [List.init] would call its function from the
+         last LED to the first. *)
+      let rec walk k =
+        if k = num_leds
+        then Ok ()
+        else (
+          let%bind () =
+            Jtag_master.write_register
+              master
+              registers
+              "leds"
+              (Bits.of_int ~width:num_leds (1 lsl k))
+          in
+          Core_unix.nanosleep 0.1 |> (ignore : float -> unit);
+          walk (k + 1))
+      in
+      walk 0
     in
     let pattern = Bits.of_int ~width:num_leds 0b1010101010 in
     let%bind () = Jtag_master.write_register master registers "leds" pattern in
