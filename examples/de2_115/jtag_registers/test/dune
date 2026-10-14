@@ -1,0 +1,6 @@
+(library
+ (name jtag_registers_de2_115_test)
+ (inline_tests)
+ (libraries core hardcaml quartzite jtag_registers_de2_115)
+ (preprocess
+  (pps ppx_jane ppx_hardcaml ppx_expect)))
