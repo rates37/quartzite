@@ -15,6 +15,7 @@
   core
   hardcaml
   hardcaml_waveterm
+  hardcaml_step_testbench
   quartzite
   quartzite_max10
   quartzite_cyclone4

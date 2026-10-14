@@ -27,5 +27,6 @@
   (ppx_jane (and (>= v0.17) (< v0.18~)))
   (core_unix (and (>= v0.17) (< v0.18~)))
   (hardcaml_waveterm (and (>= v0.17.0) (< v0.18~)))
+  (hardcaml_step_testbench (and (>= v0.17.0) (< v0.18~)))
   (ppx_expect (and :with-test (>= v0.17) (< v0.18~)))
   (odoc :with-doc)))
