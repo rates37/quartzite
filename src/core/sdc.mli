@@ -187,3 +187,10 @@ val sort : t list -> t list
 (** The group a constraint belongs to, counting from 0: clock definitions, clock
     relationships, I/O delays, exceptions, then [Raw]. *)
 val group : t -> int
+
+(** False paths from altera_reserved_tdi and altera_reserved_tms and to
+    altera_reserved_tdo, the device's JTAG pins. A design with an SLD node, such as
+    [Jtag_master] or a [Probe], brings them into timing analysis, which reports them
+    unconstrained otherwise. The pins connect to the dedicated JTAG block so their timing
+    is set by the cable and the TCK rate the JTAG server picks. *)
+val jtag_pin_false_paths : t list

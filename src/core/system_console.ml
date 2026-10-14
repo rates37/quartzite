@@ -96,3 +96,26 @@ let start ?(on_output = ignore) toolchain =
        close t;
        Error (Error.tag error ~tag:"system-console did not start"))
 ;;
+
+(* A TCL list. An item containing spaces is braced. *)
+let parse_list s =
+  let rec go chars current acc ~depth =
+    match chars with
+    | [] ->
+      let acc =
+        if List.is_empty current then acc else String.of_list (List.rev current) :: acc
+      in
+      List.rev acc
+    | '{' :: rest when depth = 0 -> go rest current acc ~depth:1
+    | '}' :: rest when depth = 1 -> go rest current acc ~depth:0
+    | (' ' | '\n' | '\t') :: rest when depth = 0 ->
+      let acc =
+        if List.is_empty current then acc else String.of_list (List.rev current) :: acc
+      in
+      go rest [] acc ~depth
+    | c :: rest -> go rest (c :: current) acc ~depth
+  in
+  go (String.to_list s) [] [] ~depth:0
+;;
+
+let brace s = "{" ^ s ^ "}"

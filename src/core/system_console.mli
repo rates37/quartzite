@@ -30,6 +30,16 @@ val eval : t -> string -> string Or_error.t
 (** Ends the process. Later calls to [eval] return an error. Calling it twice is fine. *)
 val close : t -> unit
 
+(** {1 TCL values} *)
+
+(** Splits a TCL list (since system-console returns one) into its items. An item containing
+    spaces is braced in the list and the braces are removed. Nested lists are not
+    split. *)
+val parse_list : string -> string list
+
+(** Braces [s] so TCL reads it as one word, e.g., a service path containing spaces. *)
+val brace : string -> string
+
 (** {1 The protocol, exposed so it can be tested} *)
 
 (** The line [eval] writes for [command] (newline included). *)

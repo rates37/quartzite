@@ -100,15 +100,6 @@ let qsys ~family ~device ~clock_hz =
 |}]
 ;;
 
-(* The SLD node in the master brings the device's JTAG pins into the timing analysis which
-   reports them unconstrained. The pins connect to the dedicated JTAG block so timing to
-   them is set by the cable and the TCK rate the JTAG server picks. *)
-let jtag_pin_constraints =
-  [ Sdc.false_path ~from_:(Ports [ "altera_reserved_tdi"; "altera_reserved_tms" ]) ()
-  ; Sdc.false_path ~to_:(Ports [ "altera_reserved_tdo" ]) ()
-  ]
-;;
-
 module Hardware (Bus : Avalon.Mm) = struct
   let entity = entity
   let qsys = qsys
@@ -136,7 +127,7 @@ module Hardware (Bus : Avalon.Mm) = struct
         module O = Ports.O
       end)
     in
-    Build_inputs.contribute (Build_inputs.sdc jtag_pin_constraints);
+    Build_inputs.contribute (Build_inputs.sdc Sdc.jtag_pin_false_paths);
     let s2m = Bus.Slave_to_master.Of_signal.wires () in
     let o =
       Instance.create
@@ -224,37 +215,18 @@ let select_service_path paths ~cable =
           ~hint:"pass ~cable with a part of the service path that picks one, e.g., USB-0"]
 ;;
 
-(* system-console returns a TCL list. A path holding spaces is braced. *)
-let split_tcl_list s =
-  let rec go chars current acc ~depth =
-    match chars with
-    | [] ->
-      let acc =
-        if List.is_empty current then acc else String.of_list (List.rev current) :: acc
-      in
-      List.rev acc
-    | '{' :: rest when depth = 0 -> go rest current acc ~depth:1
-    | '}' :: rest when depth = 1 -> go rest current acc ~depth:0
-    | (' ' | '\n' | '\t') :: rest when depth = 0 ->
-      let acc =
-        if List.is_empty current then acc else String.of_list (List.rev current) :: acc
-      in
-      go rest [] acc ~depth
-    | c :: rest -> go rest (c :: current) acc ~depth
-  in
-  go (String.to_list s) [] [] ~depth:0
-;;
-
-let tcl_brace s = "{" ^ s ^ "}"
-
 let connect ?on_output toolchain ?cable () =
   let open Or_error.Let_syntax in
   let%bind console = System_console.start ?on_output toolchain in
   let result =
     let%bind paths = System_console.eval console "get_service_paths master" in
-    let%bind service_path = select_service_path (split_tcl_list paths) ~cable in
+    let%bind service_path =
+      select_service_path (System_console.parse_list paths) ~cable
+    in
     let%map (_ : string) =
-      System_console.eval console ("open_service master " ^ tcl_brace service_path)
+      System_console.eval
+        console
+        ("open_service master " ^ System_console.brace service_path)
     in
     { console; service_path }
   in
@@ -264,7 +236,9 @@ let connect ?on_output toolchain ?cable () =
 
 let close t =
   (match
-     System_console.eval t.console ("close_service master " ^ tcl_brace t.service_path)
+     System_console.eval
+       t.console
+       ("close_service master " ^ System_console.brace t.service_path)
    with
    | Ok (_ : string) | Error _ -> ());
   System_console.close t.console
@@ -294,7 +268,7 @@ let parse_words reply =
 let master t command arguments =
   System_console.eval
     t.console
-    (String.concat ~sep:" " (command :: tcl_brace t.service_path :: arguments))
+    (String.concat ~sep:" " (command :: System_console.brace t.service_path :: arguments))
 ;;
 
 let hex value = sprintf "0x%08x" (value land 0xFFFF_FFFF)

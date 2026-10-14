@@ -263,3 +263,9 @@ let rank t =
 let sort constraints =
   List.stable_sort constraints ~compare:(Comparable.lift [%compare: int * int] ~f:rank)
 ;;
+
+let jtag_pin_false_paths =
+  [ false_path ~from_:(Ports [ "altera_reserved_tdi"; "altera_reserved_tms" ]) ()
+  ; false_path ~to_:(Ports [ "altera_reserved_tdo" ]) ()
+  ]
+;;
