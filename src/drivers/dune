@@ -1,3 +1,9 @@
+; Design blocks shared between designs, e.g., VGA timing.
+;
+; TODO: empty. Seven_segment moved to src/core because User_application refers to it, and
+; core cannot depend on a library downstream of it. A block a design uses that the board
+; interface does not belongs here.
+
 (library
  (public_name quartzite.drivers)
  (name quartzite_drivers)
