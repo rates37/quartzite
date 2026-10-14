@@ -1,5 +1,5 @@
-; The quartzite command line. The commands are the quartzite_cli library, so the test
-; suite can call them. main.ml holds the list of boards and nothing else.
+; The quartzite command line. The commands are in the quartzite_cli library so the test
+; suite can call them. main.ml holds only the list of boards.
 
 (library
  (name quartzite_cli)
@@ -8,12 +8,8 @@
  (preprocess
   (pps ppx_jane)))
 
-; The files `quartzite init` writes, embedded so that an installed binary does not have to
-; find the templates directory at run time.
-;
-; TODO: an install with `dune install` has been used from outside the repository. An
-; install through `opam pin` or `opam install .` has not, so this rule has not run in
-; opam's build directory.
+; Embeds the files `quartzite init` writes, so an installed binary needs no templates
+; directory at run time.
 
 (rule
  (target templates.ml)

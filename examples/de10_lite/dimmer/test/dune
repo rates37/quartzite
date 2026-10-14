@@ -1,0 +1,6 @@
+(library
+ (name dimmer_test)
+ (inline_tests)
+ (libraries core hardcaml quartzite dimmer)
+ (preprocess
+  (pps ppx_jane ppx_expect)))

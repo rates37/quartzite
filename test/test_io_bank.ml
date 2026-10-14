@@ -1,4 +1,3 @@
-(* test_io_bank.ml *)
 open! Core
 open Quartzite
 module De10_lite = Quartzite_de10_lite.De10_lite
@@ -36,9 +35,6 @@ let%expect_test "the supply voltage of each I/O standard" =
     |}]
 ;;
 
-(* The DE10-Lite's keys are Schmitt-trigger inputs and its LEDs are LVTTL, and they share
-   bank 7 on the real board. Comparing constructors rather than voltages would reject the
-   board that Intel ships. *)
 let%expect_test "different standards at the same voltage share a bank" =
   show
     (Io_bank.check
@@ -60,9 +56,6 @@ let%expect_test "the DE10-Lite's own table" =
     |}]
 ;;
 
-(* The failure the library exists to catch: one pin transcribed at the wrong voltage into
-   a bank of pins at another. Quartus reports this as error 169026 after the fitter has
-   run, and names only the pin it rejected. *)
 let%expect_test "one pin at the wrong voltage in a bank of 3.3 V pins" =
   let broken =
     List.map De10_lite.Pins.all ~f:(fun (pin : Pin.t) ->
@@ -83,10 +76,10 @@ let%expect_test "two banks in conflict are reported separately" =
   show
     (Io_bank.check
        ~pin_banks
-       [ Pin.scalar ~port:"ledr" ~io_standard:Lvttl_3v3 "PIN_A8" (* bank 7 *)
-       ; Pin.scalar ~port:"a" ~io_standard:Volts_2v5 "PIN_A7" (* bank 7 *)
-       ; Pin.scalar ~port:"b" ~io_standard:Lvttl_3v3 "PIN_A21" (* bank 6 *)
-       ; Pin.scalar ~port:"c" ~io_standard:Volts_1v8 "PIN_B21" (* bank 6 *)
+       [ Pin.scalar ~port:"ledr" ~io_standard:Lvttl_3v3 "PIN_A8"
+       ; Pin.scalar ~port:"a" ~io_standard:Volts_2v5 "PIN_A7"
+       ; Pin.scalar ~port:"b" ~io_standard:Lvttl_3v3 "PIN_A21"
+       ; Pin.scalar ~port:"c" ~io_standard:Volts_1v8 "PIN_B21"
        ]);
   [%expect
     {|
@@ -100,8 +93,6 @@ let%expect_test "two banks in conflict are reported separately" =
     |}]
 ;;
 
-(* A location with no bank is either not a pin of this package or one that carries power
-   rather than signal. Either way the pin table is wrong. *)
 let%expect_test "a location the package has no signal pin at" =
   show
     (Io_bank.check
@@ -117,8 +108,6 @@ let%expect_test "a location the package has no signal pin at" =
     |}]
 ;;
 
-(* Quartus writes "A8" in a .pin file and "PIN_A8" in a .qsf, so the check accepts either
-   on either side. *)
 let%expect_test "both spellings of a location" =
   show
     (Io_bank.check
@@ -134,8 +123,6 @@ let%expect_test "both spellings of a location" =
     |}]
 ;;
 
-(* A standard whose supply voltage isn't known can't be compared against anything, so it
-   is left out. *)
 let%expect_test "standards with no known voltage are skipped" =
   let pins =
     [ Pin.scalar ~port:"ledr" ~io_standard:Lvttl_3v3 "PIN_A8"
@@ -153,7 +140,6 @@ let%expect_test "standards with no known voltage are skipped" =
     |}]
 ;;
 
-(* The bank map is keyed by string because MAX 10 splits bank 1 into 1A and 1B. *)
 let%expect_test "banks that are not numbers" =
   print_s
     [%sexp

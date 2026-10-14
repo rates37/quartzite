@@ -1,25 +1,6 @@
-(* de2_115/pins.ml *)
-
-(* The DE2-115 pin table.
-
-   Extracted from Intel's University Program reference project, which ships with Quartus
-   at
-
-     University_Program/Computer_Systems/DE2-115/DE2-115_Computer/verilog/
-       DE2_115_Computer.qsf
-
-   A trimmed copy of that file is committed at test/reference/de2_115.qsf. Port names
-   are Intel's, lowercased to match the Verilog that Hardcaml emits. [Board_tests] checks
-   this table against the reference.
-
-   The rest of the board's pins (VGA, SDRAM, SRAM, flash, Ethernet, audio, the LCD, the
-   GPIO and HSMC headers) are not transcribed yet. They arrive with the peripherals that
-   use them. *)
-
 open! Base
 open Quartzite
 
-(** Three 50 MHz clock inputs. *)
 let clocks =
   [ Pin.scalar ~port:"clock_50" ~io_standard:Lvttl_3v3 "PIN_Y2"
   ; Pin.scalar ~port:"clock2_50" ~io_standard:Lvttl_3v3 "PIN_AG14"
@@ -59,7 +40,6 @@ let keys =
     [ "PIN_M23"; "PIN_M21"; "PIN_N21"; "PIN_R24" ]
 ;;
 
-(** The red LEDs. *)
 let leds =
   Pin.bus
     ~port:"ledr"
@@ -101,10 +81,6 @@ let green_leds =
     ]
 ;;
 
-(** Eight digits of seven segments each. None of them has a decimal point.
-
-    The digits straddle two I/O banks. HEX0 to HEX2 and segments 0 and 1 of HEX3 are in a
-    2.5 V bank, and the rest are in a 3.3 V one, so HEX3 is written as two buses. *)
 let seven_segment =
   List.concat
     [ Pin.bus
@@ -172,7 +148,6 @@ let seven_segment =
     ]
 ;;
 
-(** Every group, in the order they appear in the generated [.qsf]. *)
 let groups =
   [ "clocks", clocks
   ; "switches", switches

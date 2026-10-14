@@ -1,16 +1,7 @@
-(* cli.ml *)
 open! Core
 open Quartzite
 
-let die error =
-  eprintf "%s\n%!" (Error.to_string_hum error);
-  Stdlib.exit 1
-;;
-
-let ok_or_die = function
-  | Ok value -> value
-  | Error error -> die error
-;;
+let ok_or_die or_error = Build_flow.ok_or_die or_error
 
 let quartus_root_flag =
   Command.Param.(
@@ -32,14 +23,44 @@ let project_flag =
       ~doc:"NAME the project, as its .qpf and .qsf name it")
 ;;
 
-let allow_flag =
-  Command.Param.(
+(* [-allow] lists codes allowed with no reason. [-policy] reads a [Message_policy.t] sexp,
+   the way to ignore or promote a code or move the severity floor. With both, [-allow] adds
+   to the file. With neither nothing is checked. *)
+let policy_flag =
+  let%map_open.Command allowed =
     flag
       "-allow"
       (optional (Arg_type.comma_separated int))
       ~doc:
         "CODES message codes a warning may carry, comma-separated. Any other warning is \
-         a failure")
+         a failure"
+  and policy_file =
+    flag
+      "-policy"
+      (optional Filename_unix.arg_type)
+      ~doc:"FILE a Message_policy.t as a sexp: rules per code, and the severity floor"
+  in
+  let from_file =
+    Option.map policy_file ~f:(fun file ->
+      ok_or_die
+        (Or_error.tag_s
+           (Or_error.try_with (fun () ->
+              Sexp.load_sexp_conv_exn file [%of_sexp: Message_policy.t]))
+           ~tag:
+             [%message
+               "Cannot read the message policy"
+                 ~file
+                 ~hint:
+                   "e.g., ((fail_at Critical_warning) (rules (((code 169177) (action \
+                    Allow) (because \"AN 447\")))))"]))
+  in
+  let from_allow =
+    Option.map allowed ~f:(fun codes ->
+      Message_policy.allow_codes codes ~because:"given on the command line with -allow")
+  in
+  match from_file, from_allow with
+  | None, None -> None
+  | file, allow -> Some (Message_policy.combine_all (List.filter_opt [ file; allow ]))
 ;;
 
 let board_flag =
@@ -47,7 +68,123 @@ let board_flag =
     flag "-board" (required string) ~doc:"BOARD the board, as [quartzite boards] names it")
 ;;
 
-let find_toolchain quartus_root = ok_or_die (Toolchain.find ?hint:quartus_root ())
+let find_toolchain quartus_root = Build_flow.find_toolchain ?hint:quartus_root ()
+
+type gates =
+  { meets_timing : bool
+  ; fully_constrained : bool
+  ; budget : Capacity.t
+  ; max_fraction : float option
+  ; pins_honoured : bool
+  ; board : string option
+  ; baseline : string option
+  ; save_baseline : string option
+  ; tolerance : float
+  }
+
+(* Each gate flag applies one assertion from [Report] or [Baseline], and only when given. *)
+let gate_flags =
+  let%map_open.Command meets_timing =
+    flag "-meets-timing" no_arg ~doc:" fail unless every clock closes setup and hold"
+  and fully_constrained =
+    flag
+      "-fully-constrained"
+      no_arg
+      ~doc:" fail if the timing analyser left any path unanalysed"
+  and logic_elements =
+    flag "-max-logic-elements" (optional int) ~doc:"N fail above N logic elements"
+  and registers = flag "-max-registers" (optional int) ~doc:"N fail above N registers"
+  and memory_bits =
+    flag "-max-memory-bits" (optional int) ~doc:"N fail above N memory bits"
+  and multipliers =
+    flag "-max-multipliers" (optional int) ~doc:"N fail above N 9-bit multipliers"
+  and pins = flag "-max-pins" (optional int) ~doc:"N fail above N pins"
+  and plls = flag "-max-plls" (optional int) ~doc:"N fail above N PLLs"
+  and max_fraction =
+    flag
+      "-max-fraction"
+      (optional float)
+      ~doc:
+        "F fail above fraction F of any resource the fit report gives a total for, e.g., \
+         0.9"
+  and pins_honoured =
+    flag
+      "-pins-honoured"
+      no_arg
+      ~doc:" fail unless Quartus placed every pin where -board asked (needs -board)"
+  and baseline =
+    flag
+      "-baseline"
+      (optional string)
+      ~doc:"FILE compare this build against the figures in FILE and fail on a regression"
+  and save_baseline =
+    flag "-save-baseline" (optional string) ~doc:"FILE write this build's figures to FILE"
+  and tolerance =
+    flag
+      "-tolerance"
+      (optional_with_default Baseline.default_tolerance float)
+      ~doc:
+        (sprintf
+           "F how far a figure may move from the baseline, as a fraction of it (default \
+            %.2f)"
+           Baseline.default_tolerance)
+  in
+  let value = Option.value ~default:0 in
+  { meets_timing
+  ; fully_constrained
+  ; budget =
+      { Capacity.logic_elements = value logic_elements
+      ; registers = value registers
+      ; memory_bits = value memory_bits
+      ; multipliers = value multipliers
+      ; pins = value pins
+      ; plls = value plls
+      }
+  ; max_fraction
+  ; pins_honoured
+  ; board = None
+  ; baseline
+  ; save_baseline
+  ; tolerance
+  }
+;;
+
+let apply_gates boards gates report =
+  let assert_ f = Build_flow.or_die_on_raise f in
+  if gates.meets_timing then assert_ (fun () -> Report.assert_meets_timing report);
+  if gates.fully_constrained
+  then assert_ (fun () -> Report.assert_fully_constrained report);
+  if not (Capacity.equal gates.budget Capacity.none)
+  then assert_ (fun () -> Report.assert_fits_within report gates.budget);
+  Option.iter gates.max_fraction ~f:(fun fraction ->
+    assert_ (fun () -> Report.assert_fits_within_fraction report ~fraction));
+  if gates.pins_honoured
+  then (
+    let entry =
+      ok_or_die
+        (match gates.board with
+         | Some board -> Board_entry.find boards board
+         | None ->
+           Or_error.error_s
+             [%message
+               "-pins-honoured compares the placement against a board's pin table"
+                 ~hint:"pass -board, as [quartzite boards] names it"])
+    in
+    let module B = (val entry.board) in
+    assert_ (fun () -> Report.assert_pins_honoured report B.Pins.all));
+  Option.iter gates.baseline ~f:(fun file ->
+    let old_ = ok_or_die (Baseline.load file) in
+    let comparison =
+      ok_or_die
+        (Baseline.diff ~old_ ~new_:(Baseline.of_report report) ~tolerance:gates.tolerance)
+    in
+    print_string (Baseline.to_string_hum comparison);
+    assert_ (fun () -> Baseline.assert_no_regression comparison));
+  (* Last, so a build that failed a gate does not become the baseline. *)
+  Option.iter gates.save_baseline ~f:(fun file ->
+    ok_or_die (Baseline.save (Baseline.of_report report) ~file);
+    printf "wrote the baseline to %s\n" file)
+;;
 
 let init boards =
   Command.basic
@@ -107,10 +244,6 @@ let init boards =
          project)
 ;;
 
-let at_least_warning (message : Quartus_message.t) =
-  Quartus_message.compare_severity message.severity Warning >= 0
-;;
-
 let check =
   Command.basic
     ~summary:"run analysis and synthesis alone: no fitter, no timing, no bitstream"
@@ -119,51 +252,113 @@ let check =
        compile takes. Use [compile] before programming.")
     (let%map_open.Command dir = dir_flag
      and project = project_flag
-     and allowed = allow_flag
+     and policy = policy_flag
      and quartus_root = quartus_root_flag in
      fun () ->
        let toolchain = find_toolchain quartus_root in
-       let messages = ok_or_die (Toolchain.synthesize toolchain ~dir ~project) in
-       let warnings = List.filter messages ~f:at_least_warning in
-       List.iter warnings ~f:(fun message ->
-         print_endline (Quartus_message.to_string_hum message));
-       printf "analysis and synthesis passed, %d warnings\n%!" (List.length warnings);
-       Option.iter allowed ~f:(fun allowed ->
-         match
-           List.filter warnings ~f:(fun message ->
-             not (List.mem allowed message.code ~equal:Int.equal))
-         with
-         | [] -> ()
-         | unexpected ->
-           die
-             (Error.create_s
-                [%message
-                  "Quartus reported warnings that are not allowed"
-                    ~codes:
-                      (List.map unexpected ~f:(fun message -> message.code)
-                       |> List.dedup_and_sort ~compare:Int.compare
-                       : int list)])))
+       let (_ : Quartus_message.t list) =
+         Build_flow.synthesize toolchain ~dir ~project ~policy
+       in
+       ())
 ;;
 
-let assert_allowed report allowed =
-  Option.iter allowed ~f:(fun allowed ->
-    match Report.assert_no_unexpected_messages report ~allowed with
-    | () -> ()
-    | exception exn -> die (Error.of_exn exn))
+let gated_board_flag =
+  Command.Param.(
+    flag
+      "-board"
+      (optional string)
+      ~doc:"BOARD the board the design is for, which -pins-honoured needs")
 ;;
 
-let compile =
+let compile boards =
   Command.basic
     ~summary:"run a full Quartus compile and print the report"
+    ~readme:(fun () ->
+      "The gate flags are the assertions in [Report], each failing the command with what \
+       the assertion says. They apply to the compile that has just run; [report] applies \
+       the same ones to a compile already in the directory.")
     (let%map_open.Command dir = dir_flag
      and project = project_flag
-     and allowed = allow_flag
+     and policy = policy_flag
+     and gates = gate_flags
+     and board = gated_board_flag
      and quartus_root = quartus_root_flag in
      fun () ->
        let toolchain = find_toolchain quartus_root in
-       let report = ok_or_die (Toolchain.compile toolchain ~dir ~project) in
-       printf "compiled\n%s%!" (Report.to_string_hum report);
-       assert_allowed report allowed)
+       let report = Build_flow.compile toolchain ~dir ~project ~policy in
+       apply_gates boards { gates with board } report)
+;;
+
+let fit =
+  Command.basic
+    ~summary:"run the fitter alone: place and route what analysis and synthesis left"
+    ~readme:(fun () ->
+      "Needs a netlist, so [check] or [compile] must have run since the RTL last \
+       changed. Follow it with [sta] for timing and [assemble] for the bitstream.")
+    (let%map_open.Command dir = dir_flag
+     and project = project_flag
+     and policy = policy_flag
+     and quartus_root = quartus_root_flag in
+     fun () ->
+       let toolchain = find_toolchain quartus_root in
+       let (_ : Quartus_message.t list) =
+         Build_flow.fit toolchain ~dir ~project ~policy
+       in
+       ())
+;;
+
+let sta =
+  Command.basic
+    ~summary:"re-run timing analysis against a fit that already exists, in seconds"
+    ~readme:(fun () ->
+      "The .sdc is the only input that can change without the fitter having to run \
+       again, so a constraint can be edited and re-analysed in seconds. Quartus does not \
+       check this: after an RTL change, the numbers are for the netlist that was placed, \
+       and nothing says so. Re-run [compile] instead.")
+    (let%map_open.Command dir = dir_flag
+     and project = project_flag
+     and policy = policy_flag
+     and quartus_root = quartus_root_flag in
+     fun () ->
+       let toolchain = find_toolchain quartus_root in
+       let (_ : Report.t) = Build_flow.sta toolchain ~dir ~project ~policy in
+       ())
+;;
+
+let assemble =
+  Command.basic
+    ~summary:"run the assembler alone: write the .sof from the fit already there"
+    (let%map_open.Command dir = dir_flag
+     and project = project_flag
+     and policy = policy_flag
+     and quartus_root = quartus_root_flag in
+     fun () ->
+       let toolchain = find_toolchain quartus_root in
+       let (_ : Quartus_message.t list) =
+         Build_flow.assemble toolchain ~dir ~project ~policy
+       in
+       ())
+;;
+
+let estimate =
+  Command.basic
+    ~summary:"estimate Fmax without running the fitter"
+    ~readme:(fun () ->
+      "quartus_map, then quartus_fit --early_place, then quartus_sta. Use it after an \
+       RTL change. It skips the full fit, so the time saved grows with the design. The \
+       numbers come from a quick placement and no bitstream comes out, so a design close \
+       to its target still needs a compile. Quartus 18.1 has no early_timing_estimate \
+       flow, so the three tools run separately.")
+    (let%map_open.Command dir = dir_flag
+     and project = project_flag
+     and policy = policy_flag
+     and quartus_root = quartus_root_flag in
+     fun () ->
+       let toolchain = find_toolchain quartus_root in
+       let (_ : Report.t) =
+         Build_flow.early_timing_estimate toolchain ~dir ~project ~policy
+       in
+       ())
 ;;
 
 let sof_flag =
@@ -175,7 +370,9 @@ let cable_flag =
     flag
       "-cable"
       (optional string)
-      ~doc:"CABLE the cable, by number or name as [quartzite cables] lists it (default 1)")
+      ~doc:
+        "CABLE the cable, by number or name as [quartzite cables] lists it (default: the \
+         one the board is on)")
 ;;
 
 let device_index_flag =
@@ -183,28 +380,25 @@ let device_index_flag =
     flag
       "-device-index"
       (optional int)
-      ~doc:"N the FPGA's position on the JTAG chain (default 1)")
+      ~doc:
+        "N the FPGA's position on the JTAG chain (default: where the board's IDCODE was \
+         found)")
 ;;
 
-let program =
-  Command.basic
-    ~summary:"configure the FPGA over JTAG, until the board loses power"
-    (let%map_open.Command sof = sof_flag
-     and cable = cable_flag
-     and device_index = device_index_flag
-     and quartus_root = quartus_root_flag in
-     fun () ->
-       let toolchain = find_toolchain quartus_root in
-       ok_or_die (Toolchain.program toolchain ~sof ?cable ?device_index ());
-       printf "programmed %s\n" sof)
+let programmed_board_flag =
+  Command.Param.(
+    flag
+      "-board"
+      (optional string)
+      ~doc:"BOARD the board (default: the one whose device the project's .qsf names)")
 ;;
 
 let words line =
   String.split (String.strip line) ~on:' ' |> List.filter ~f:(Fn.non String.is_empty)
 ;;
 
-(* A compile writes output_files/<project>.sof beside the project's .qsf, and the .qsf
-   names the device. *)
+(* A compile writes output_files/PROJECT.sof beside the project's .qsf, and the .qsf names
+   the device. [program] and [flash] use this when no -board is given. *)
 let board_of_bitstream boards ~sof =
   let open Or_error.Let_syntax in
   let project = Filename.chop_extension (Filename.basename sof) in
@@ -228,7 +422,7 @@ let board_of_bitstream boards ~sof =
      | [ entry ] -> Ok entry
      | [] ->
        Or_error.error_s
-         [%message "No board quartzite knows carries this device" device hint]
+         [%message "No board in quartzite's list carries this device" device hint]
      | entries ->
        Or_error.error_s
          [%message
@@ -238,20 +432,16 @@ let board_of_bitstream boards ~sof =
              hint])
 ;;
 
-let flash boards =
+let program boards =
   Command.basic
-    ~summary:"write a bitstream into configuration flash, so it survives a power cycle"
+    ~summary:"configure the FPGA over JTAG, until the board loses power"
     ~readme:(fun () ->
-      "Converts the .sof into the image the board's device loads at power-up, a .pof on \
-       MAX 10 or a .jic on a Cyclone with a serial configuration device, writes it next \
-       to the .sof, and programs it. The board comes from -board, or from the DEVICE \
-       line of the .qsf in the directory above the .sof's.")
+      "The board's JTAG IDCODE finds it on the chain, so a second cable or a device \
+       ahead of the FPGA needs no counting. The board comes from -board, or from the \
+       DEVICE line of the .qsf in the directory above the .sof's. -cable and \
+       -device-index override the search, for a chain the search cannot resolve.")
     (let%map_open.Command sof = sof_flag
-     and board =
-       flag
-         "-board"
-         (optional string)
-         ~doc:"BOARD the board (default: the one whose device the project's .qsf names)"
+     and board = programmed_board_flag
      and cable = cable_flag
      and device_index = device_index_flag
      and quartus_root = quartus_root_flag in
@@ -264,16 +454,46 @@ let flash boards =
        in
        let module B = (val entry.board) in
        let toolchain = find_toolchain quartus_root in
-       let image =
+       Build_flow.program
+         toolchain
+         ~sof
+         ?cable
+         ?device_index
+         ~jtag_idcode:B.Device.jtag_idcode
+         ())
+;;
+
+let flash boards =
+  Command.basic
+    ~summary:"write a bitstream into configuration flash, so it survives a power cycle"
+    ~readme:(fun () ->
+      "Converts the .sof into the image the board's device loads at power-up, a .pof on \
+       MAX 10 or a .jic on a Cyclone with a serial configuration device, writes it next \
+       to the .sof, and programs it. The board comes from -board, or from the DEVICE \
+       line of the .qsf in the directory above the .sof's.")
+    (let%map_open.Command sof = sof_flag
+     and board = programmed_board_flag
+     and cable = cable_flag
+     and device_index = device_index_flag
+     and quartus_root = quartus_root_flag in
+     fun () ->
+       let entry =
          ok_or_die
-           (Toolchain.to_configuration_image
-              toolchain
-              ~sof
-              ~configuration_image:B.Device.configuration_image
-              ~device:B.device)
+           (match board with
+            | Some board -> Board_entry.find boards board
+            | None -> board_of_bitstream boards ~sof)
        in
-       ok_or_die (Toolchain.program_flash toolchain ~image ?cable ?device_index ());
-       printf "flashed %s\n" image)
+       let module B = (val entry.board) in
+       let toolchain = find_toolchain quartus_root in
+       Build_flow.flash
+         toolchain
+         ~sof
+         ~configuration_image:B.Device.configuration_image
+         ~device:B.device
+         ?cable
+         ?device_index
+         ~jtag_idcode:B.Device.jtag_idcode
+         ())
 ;;
 
 let cables =
@@ -285,17 +505,21 @@ let cables =
        match ok_or_die (Toolchain.cables toolchain) with
        | [] -> print_endline "no cables attached"
        | cables ->
-         List.iter cables ~f:(fun (cable : Toolchain.Cable.t) ->
-           printf
-             "%d) %s: %s\n"
-             cable.index
-             cable.name
-             (Option.value cable.device ~default:"the chain did not read")))
+         List.iter cables ~f:(fun cable ->
+           print_endline (Toolchain.Cable.to_string_hum cable)))
 ;;
 
-let report =
+let report boards =
   Command.basic
     ~summary:"print what Quartus reported about a compile that has already run"
+    ~readme:(fun () ->
+      "With no gate flag this prints the report and exits 0. Each gate flag applies one \
+       assertion and exits 1 with what it says, so a build can be failed on timing, on \
+       area or on its pin placement without writing a program.\n\n\
+       -save-baseline writes the resource figures and the slack per clock to a file to \
+       commit beside the design. -baseline compares a later build against that file and \
+       fails on a figure that moved further than -tolerance allows, which catches an \
+       Fmax that fell while still passing every absolute gate.")
     (let%map_open.Command dir =
        flag "-dir" (required string) ~doc:"DIR the project's output_files directory"
      and project =
@@ -303,14 +527,20 @@ let report =
          "-project"
          (optional string)
          ~doc:"NAME whose reports to read, where DIR holds more than one project's"
-     and allowed = allow_flag in
+     and policy = policy_flag
+     and gates = gate_flags
+     and board = gated_board_flag in
      fun () ->
-       (* Messages are in the project's db/, which sits beside output_files/. *)
+       (* Messages are in the project's db/, beside output_files/. *)
        let db_dir = Filename.dirname (String.rstrip dir ~drop:(Char.equal '/')) ^/ "db" in
        let db_dir = Option.some_if (Stdlib.Sys.file_exists db_dir) db_dir in
        let report = ok_or_die (Report.of_output_dir ?db_dir ?project dir) in
-       print_string (Report.to_string_hum report);
-       assert_allowed report allowed)
+       print_string
+         (Report.to_string_hum
+            ~policy:(Option.value policy ~default:Message_policy.empty)
+            report);
+       Build_flow.assert_allowed report ~policy;
+       apply_gates boards { gates with board } report)
 ;;
 
 let sweep =
@@ -326,7 +556,7 @@ let sweep =
        flag
          "-seeds"
          (required (Arg_type.comma_separated int))
-         ~doc:"SEEDS the seeds, comma-separated, e.g. 1,2,3,4"
+         ~doc:"SEEDS the seeds, comma-separated, e.g., 1,2,3,4"
      and jobs =
        flag
          "-jobs"
@@ -372,6 +602,88 @@ let sweep =
          best)
 ;;
 
+let archive =
+  Command.basic
+    ~summary:"write a .qar of the project, the file you send to someone else"
+    ~readme:(fun () ->
+      "A quartzite project is generated from OCaml, which a Quartus user cannot open. \
+       The archive holds the project files and every source they name. Quartus restores \
+       it with Project > Restore Archived Project.")
+    (let%map_open.Command dir = dir_flag
+     and project = project_flag
+     and output =
+       flag
+         "-output"
+         (optional string)
+         ~doc:"FILE the archive, relative to DIR (default: PROJECT.qar)"
+     and include_output =
+       flag
+         "-include-output"
+         no_arg
+         ~doc:
+           " archive the compilation database and the output files too, to reproduce one \
+            compile and not only the design"
+     and quartus_root = quartus_root_flag in
+     fun () ->
+       let toolchain = find_toolchain quartus_root in
+       let qar =
+         ok_or_die (Toolchain.archive toolchain ~dir ~project ?output ~include_output ())
+       in
+       printf "wrote %s\n" qar)
+;;
+
+let simulate =
+  Command.basic
+    ~summary:"run a generated ModelSim testbench against the Verilog Quartus compiles"
+    ~readme:(fun () ->
+      "Cyclesim models no vendor primitive, so a design containing a PLL or an \
+       instantiated memory simulates there as something other than what the fitter \
+       places. ModelSim-Intel has Intel's own models of both. This runs vsim over the \
+       .do script and testbench a design's test emitted with Vendor_sim.emit.\n\n\
+       ModelSim is a separate component of the Quartus Prime Lite installer. It may be \
+       missing, and it can be installed apart from the Quartus found.")
+    (let%map_open.Command dir = dir_flag
+     and project = project_flag
+     and script =
+       flag
+         "-script"
+         (optional string)
+         ~doc:"FILE the .do script, relative to DIR (default: PROJECT.do)"
+     and quartus_root = quartus_root_flag in
+     fun () ->
+       let toolchain = find_toolchain quartus_root in
+       let script = Option.value script ~default:(project ^ ".do") in
+       ok_or_die (Toolchain.simulate toolchain ~dir ~script);
+       printf "%s finished\n" script)
+;;
+
+let clean =
+  Command.basic
+    ~summary:"delete what a build left in a project directory"
+    ~readme:(fun () ->
+      "Removes db/, incremental_db/, output_files/, qdb/, greybox_tmp/, simulation/ and \
+       seeds/, and leaves the generated project files so the next compile needs no \
+       re-emit. -all removes those as well.\n\n\
+       The manifest quartzite writes beside the generated files lists them, so a file \
+       edited since, and any file quartzite never wrote, is kept and reported. -force \
+       deletes an edited file too, and is the only way to use -all in a directory with \
+       no manifest. A directory with no .qpf in it is refused.")
+    (let%map_open.Command dir = dir_flag
+     and all =
+       flag
+         "-all"
+         no_arg
+         ~doc:
+           " delete the generated project files as well: .qsf, .sdc, .qpf, .v and \
+            anything the design contributed"
+     and force =
+       flag "-force" no_arg ~doc:" delete files that have changed since they were written"
+     in
+     fun () ->
+       let result = ok_or_die (Toolchain.clean ~dir ~all ~force) in
+       print_string (Toolchain.Clean.to_string_hum result))
+;;
+
 let boards_command boards =
   Command.basic
     ~summary:"list the boards quartzite supports"
@@ -382,9 +694,56 @@ let boards_command boards =
 let pins boards =
   Command.basic
     ~summary:"print a board's pin table, as the generated .qsf assigns it"
-    (let%map_open.Command board = board_flag in
+    ~readme:(fun () ->
+      "-check compares the table against the location and IO_STANDARD assignments in a \
+       .qsf, such as the board vendor's reference project, prints one line per pin that \
+       differs, and exits 1 if any does. A pin the .qsf assigns and the table leaves out \
+       is counted and not a failure, since a board declares only the pins its \
+       peripherals use.")
+    (let%map_open.Command board = board_flag
+     and reference =
+       flag
+         "-check"
+         (optional string)
+         ~doc:"FILE compare the table against the pin assignments in FILE, a .qsf"
+     in
      fun () ->
-       print_string (Board_info.pin_table (ok_or_die (Board_entry.find boards board))))
+       let entry = ok_or_die (Board_entry.find boards board) in
+       match reference with
+       | None -> print_string (Board_info.pin_table entry)
+       | Some file ->
+         let module B = (val entry.board) in
+         let qsf = ok_or_die (Qsf.load file) in
+         let missing, differences =
+           List.partition_tf (Qsf.diff qsf B.Pins.all) ~f:(function
+             | Missing_from_board _ -> true
+             | _ -> false)
+         in
+         List.iter differences ~f:(fun difference ->
+           print_s [%sexp (difference : Qsf.Difference.t)]);
+         eprintf "%s" (Import_qsf.summary ~source:file qsf);
+         printf
+           "%d differences in %s's %d pins. The .qsf assigns %d more.\n"
+           (List.length differences)
+           entry.id
+           (List.length B.Pins.all)
+           (List.length missing);
+         if not (List.is_empty differences) then Stdlib.exit 1)
+;;
+
+let import_qsf =
+  Command.basic
+    ~summary:"write a board's pins.ml from the pin assignments in a .qsf"
+    ~readme:(fun () ->
+      "Prints OCaml to standard output: one value per port, built with Pin.bus or \
+       Pin.scalar, with the I/O standard FILE gives it. Grouping the ports into \
+       switches, keys, LEDs and peripherals is left to you. A summary of what FILE held, \
+       and what was ignored, goes to standard error.")
+    (let%map_open.Command file = anon ("FILE" %: string) in
+     fun () ->
+       let qsf = ok_or_die (Qsf.load file) in
+       print_string (Import_qsf.to_ocaml ~source:file qsf);
+       eprintf "%s" (Import_qsf.summary ~source:file qsf))
 ;;
 
 let doctor boards =
@@ -404,14 +763,22 @@ let command boards =
     ~summary:"Build, program and inspect Intel FPGA boards for Hardcaml designs"
     [ "init", init boards
     ; "check", check
-    ; "compile", compile
-    ; "program", program
+    ; "compile", compile boards
+    ; "estimate", estimate
+    ; "fit", fit
+    ; "sta", sta
+    ; "assemble", assemble
+    ; "program", program boards
     ; "flash", flash boards
     ; "cables", cables
-    ; "report", report
+    ; "report", report boards
     ; "sweep", sweep
+    ; "simulate", simulate
+    ; "archive", archive
+    ; "clean", clean
     ; "boards", boards_command boards
     ; "pins", pins boards
+    ; "import-qsf", import_qsf
     ; "doctor", doctor boards
     ]
 ;;

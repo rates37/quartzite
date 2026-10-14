@@ -1,64 +1,99 @@
-(* constraints.mli *)
 open! Base
 
 (** Generates the three Quartus project files for a board.
 
-    Nothing in here knows the name of a board or of a peripheral; it all comes out of
-    [Board_intf.S]. That means a board added later gets its constraint files, and the
-    tests that check them, without any changes here. *)
+    Nothing here names a board or a peripheral. Everything comes from [Board_intf.S]. *)
 
-(* The result signature doesn't mention any type from the board, so the parameter doesn't
-   need a name. *)
 module Make (_ : Board_intf.S) : sig
   (** Pin and global assignments.
 
-      Every pin gets its own explicit IO_STANDARD line. A pin you leave alone does not
-      inherit the project-wide 3.3 V setting, it defaults to 2.5 V, and a 2.5 V pin
-      sharing an I/O bank with 3.3 V pins makes the design unfittable:
+      Every pin gets its own IO_STANDARD line. Quartus gives a pin with no assignment
+      2.5 V instead of the project-wide setting, and a 2.5 V pin in a bank of 3.3 V pins
+      cannot be fitted:
 
       {v
         Error (169026): Pin hex3[3] with I/O standard assignment 2.5 V is
         incompatible with I/O bank 7 ... which has a VCCIO requirement of 3.3V
       v}
 
-      We do also emit a global STRATIX_DEVICE_IO_STANDARD, but that's only a backstop for
-      pins the design never mentions. [Test_constraints] checks that the number of
-      IO_STANDARD lines matches the number of location assignments.
+      The file also sets a global STRATIX_DEVICE_IO_STANDARD, which covers pins the
+      design never mentions. [Test_constraints] checks that the number of IO_STANDARD
+      lines matches the number of location assignments.
 
-      The file also turns on TIMEQUEST_REPORT_WORST_CASE_TIMING_PATHS, so that the timing
-      analyser records the tightest paths per clock and corner instead of only their
-      slack. [Report.worst_paths] reads them, and without the assignment there is nothing
-      to read.
+      TIMEQUEST_REPORT_WORST_CASE_TIMING_PATHS is on, so the timing analyser records the
+      tightest paths per clock and corner instead of their slack alone.
+      [Report.worst_paths] reads them, and without the assignment there is nothing to
+      read.
 
-      [top] is the module [Rtl_generator] emits, and names both the VERILOG_FILE and by
-      default the TOP_LEVEL_ENTITY. A design that supplies its own wrapper overrides the
-      second through [build_inputs]. *)
+      NUM_PARALLEL_PROCESSORS is ALL. Left unset, Quartus compiles on one processor and
+      reports Warning (18236) on every design. [Toolchain.with_seed] replaces the line
+      with a per-job count, since a seed sweep runs several compiles at once.
+
+      [top] is the module [Rtl_generator] emits. It names the VERILOG_FILE and, by
+      default, the TOP_LEVEL_ENTITY. A design with its own wrapper overrides the second
+      through [build_inputs].
+
+      Global assignments come from: this module, the board's [global_assignments], and
+      the device and design through [build_inputs]. All three are names and values
+      rendered by [Build_inputs.qsf_line], so the check below compares the values it was
+      given and never parses text. Quartus keeps the last value it reads for an
+      assignment, so one name with two values would leave one of the three with a setting
+      that never reaches the fitter. This raises instead, and names the assignment and
+      both values. One value contributed twice emits one line.
+      [Build_inputs.assignment_is_repeatable] holds that list.
+
+      A board's [raw_qsf_lines] are emitted verbatim and are not checked.
+
+      A design's instance assignments come after all of that, in a block before the pin
+      table. They are checked on the pair of name and target, since one name can apply to
+      as many nodes as a design names. *)
   val qsf : ?build_inputs:Build_inputs.t -> project:string -> top:string -> unit -> string
 
-  (** Timing constraints, from the board's [clocks] and [sdc_constraints] plus whatever
-      its peripherals contribute, so they can't drift away from the board definition.
+  (** Timing constraints, from the board's [clocks] and [sdc_constraints] and what its
+      peripherals contribute. A design contributes through [build_inputs], which is where a
+      PLL's [Sdc.Derive_pll_clocks] comes from.
 
-      A design contributes through [build_inputs], which is where a PLL's
-      [derive_pll_clocks] comes from.
+      Every clock the board declares gets a create_clock, including one no design reads.
+      The port exists either way, since [Rtl_generator.Top.I] declares one per entry in
+      [clocks], and constraining it stops the timing analyser applying a default period.
 
-      Every clock the board declares gets a [create_clock] including one that no design 
-      reads. The port exists either way, because [Rtl_generator.Top.I] declares one per
-      entry in [clocks], and constraining it stops the timing analyser inventing a
-      default period for it. The cost is a Quartus warning if the fitter optimises the
-      port away.
+      The board's [related_clock_groups] becomes one set_clock_groups -asynchronous
+      covering every clock: one group per list, and a group of its own for every clock in
+      none. A design carrying a signal from one group to another must resynchronise it
+      with [Utilities.synchronizer]. Nothing analyses that crossing.
 
-      The list is sorted with [Sdc.sort] rather than emitted in the order it was
-      assembled, since a .sdc has to declare a clock before anything refers to it. One
-      blank line separates each group of constraints from the next. *)
+      PLL outputs are not covered here. [Sdc.Derive_pll_clocks] declares each output
+      against the reference it came from, which relates those two and leaves the generated
+      clock in no group. A clock in no group is related to every other clock, so a path
+      from a second oscillator into a PLL domain is still analysed. A design that crosses
+      such a boundary contributes the group itself, naming the generated clock alongside its
+      reference:
+
+      {[
+        Build_inputs.sdc
+          [ Sdc.Derive_pll_clocks
+          ; Sdc.Asynchronous_clock_groups
+              [ [ "clk50"; "pixel_pll|auto_generated|pll1|clk[0]" ]
+              ; [ "clk50_2" ]
+              ; [ "adc_clk" ]
+              ]
+          ]
+      ]}
+
+      set_clock_groups statements accumulate, so that one cuts the PLL domain from the
+      other two oscillators and leaves the board's own group in place.
+
+      The list is sorted with [Sdc.sort] instead of being emitted in assembly order, since a
+      .sdc must declare a clock before anything refers to it. *)
   val sdc : ?build_inputs:Build_inputs.t -> unit -> string
 
-  (** The project file. [quartus_version] is passed in rather than hardcoded.
-      [Toolchain.version] is where it normally comes from. *)
+  (** The project file. [quartus_version] is a parameter, and normally comes from
+      [Toolchain.version]. *)
   val qpf : project:string -> quartus_version:string -> string
 
   (** Writes project.qsf, project.sdc and project.qpf into [dir], which must exist. The
-      files a design generates are not written here. [Project.emit] does that, since it
-      is what knows the directory is for one build. *)
+      files a design generates are written by [Project.emit] which knows the directory
+      belongs to one build. *)
   val write_all
     :  ?build_inputs:Build_inputs.t
     -> dir:string

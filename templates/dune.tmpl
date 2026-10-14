@@ -1,8 +1,8 @@
-; The design is a library so that test/ can simulate it. main.exe writes the Verilog and
-; the Quartus project, and quartus/dune runs it to build a bitstream.
+; The design is a library so test/ can simulate it. main.exe writes the Verilog and the
+; Quartus project, and quartus/dune runs it to build a bitstream.
 
-; build/ is where `quartzite check` and a hand-run main.exe put a Quartus project. It
-; holds no OCaml.
+; `quartzite check` and a hand-run main.exe write a Quartus project into build/. It holds
+; no OCaml.
 
 (dirs :standard \ build)
 

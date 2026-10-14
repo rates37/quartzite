@@ -1,6 +1,7 @@
 (library
  (public_name quartzite)
  (name quartzite)
+ (private_modules directory_tree)
  (libraries
   base
   core

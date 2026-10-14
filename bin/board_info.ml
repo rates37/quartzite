@@ -1,4 +1,3 @@
-(* board_info.ml *)
 open! Core
 open Quartzite
 
@@ -44,13 +43,6 @@ let summary (entry : Board_entry.t) =
   ^ "\n"
 ;;
 
-(* A bank map is keyed as the .pin file writes a location, "P11", and a pin table as the
-   .qsf does, "PIN_P11". *)
-let bare_location location =
-  let location = String.uppercase location in
-  Option.value (String.chop_prefix location ~prefix:"PIN_") ~default:location
-;;
-
 let pin_table (entry : Board_entry.t) =
   let module B = (val entry.board) in
   let bank =
@@ -58,8 +50,8 @@ let pin_table (entry : Board_entry.t) =
     | None -> fun _ -> None
     | Some banks ->
       fun location ->
-        List.Assoc.find banks (bare_location location) ~equal:(fun a b ->
-          String.equal (bare_location a) b)
+        List.Assoc.find banks (Pin.normalise_location location) ~equal:(fun a b ->
+          String.equal (Pin.normalise_location a) b)
   in
   let header = [ "port"; "location"; "I/O standard"; "bank" ] in
   let rows (pins : Pin.t list) =

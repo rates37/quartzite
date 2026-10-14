@@ -1,25 +1,22 @@
-(* clock.mli *)
 open! Core
 
-(** A clock input to the FPGA.
+(** A clock input to the FPGA, usually an on-board board oscillator.
 
-    Boards list their oscillators as values of this type. [Constraints] turns them into
-    [create_clock] statements in the .sdc, and designs use them to work out how many
-    cycles a wall-clock delay comes to. *)
+    [Constraints] writes a create_clock line for each one into the .sdc. Designs use the
+    frequency to convert wall-clock times into cycle counts. *)
 
 type t =
-  { name : string (** SDC clock name, e.g. "clk50". *)
-  ; port : string (** Verilog port, e.g. "clock_50". *)
+  { name : string (** The clock name in the .sdc, e.g., ["clk50"]. *)
+  ; port : string (** The top-level Verilog port, e.g., ["clock_50"]. *)
   ; frequency_hz : int
   }
 [@@deriving sexp_of, equal]
 
 val period_ns : t -> float
 
-(** How many cycles of [t] fit in a wall-clock span, rounded to nearest.
-
-    Returns an error if the answer would be zero, i.e. the span is shorter than half a
-    clock period. *)
+(** Converts a span into a number of cycles of [t], rounded to the nearest integer cycle.
+    Returns an error when the frequency is not positive, and when the span is under half
+    a period, the count rounds to zero. *)
 val cycles_of_span : t -> Time_ns.Span.t -> int Or_error.t
 
 val cycles_of_span_exn : t -> Time_ns.Span.t -> int

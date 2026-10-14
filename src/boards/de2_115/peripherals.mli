@@ -1,10 +1,8 @@
-(* peripherals.mli *)
 open! Base
 open Hardcaml
 open Quartzite
 
-(** Everything on the DE2-115 beyond the switches, keys, red LEDs and displays that a
-    design can reach: so far, the green LEDs.
+(** The DE2-115's peripherals beyond the switches, keys, red LEDs and displays.
 
     A design drives them through [peripherals]:
 
@@ -12,11 +10,11 @@ open Quartzite
       { empty_output with peripherals = { green_leds = { leds = i.switches.:[8, 0] } } }
     ]}
 
-    Written out transparently. Sealing either record with [Interface.S] alone would hide
-    its fields, and no design could name them. *)
+    Both records are transparent. Sealing either with [Interface.S] alone would hide its
+    fields from a design. *)
 
-(** The nine green LEDs, LEDG0 to LEDG8 on the board and port [ledg] in the Verilog.
-    Active high. *)
+(** The nine green LEDs, LEDG0 to LEDG8 on the board and port [ledg] in the Verilog. Active
+    high. *)
 module Green_leds : sig
   val num_leds : int
 
@@ -28,7 +26,10 @@ module Green_leds : sig
     include Interface.S with type 'a t := 'a t
   end
 
+  (** The green LEDs' pins. *)
   val pin_groups : (string * Pin.t list) list
+
+  (** A false path to the green LEDs. *)
   val sdc_constraints : Sdc.t list
 end
 
@@ -40,8 +41,5 @@ module O : sig
   include Interface.S with type 'a t := 'a t
 end
 
-(** The green LEDs' pins. *)
 val pin_groups : (string * Pin.t list) list
-
-(** A false path to the green LEDs. *)
 val sdc_constraints : Sdc.t list

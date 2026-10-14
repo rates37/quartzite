@@ -1,7 +1,3 @@
-(* Quartus won't open a project whose FAMILY it doesn't recognise, and an unknown
-   IO_STANDARD fails the fitter, so pinning these strings here means a typo turns up as a
-   diff in review rather than as a tool error much later on. *)
-
 open! Core
 open Quartzite
 

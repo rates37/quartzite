@@ -1,14 +1,10 @@
-(* displays.mli *)
 open! Base
 open Hardcaml
 
-(** Placing glyphs on a board's displays without counting them out.
+(** Put characters on a board's seven-segment displays. *)
 
-    A board has a fixed number of 7-seg digits and a design may drive some of them. Writing
-    the whole list positionally means you need to pad with blanks and get the order right. *)
-
-(** Places each list of glyphs at the display index it is paired with, counting from HEX0,
-    and blanks every display no entry covers:
+(** Places each list of chars at the display index it is paired with, counting from HEX0,
+    and blanks every display that is not covered:
 
     {[
       Displays.of_alist
@@ -19,11 +15,10 @@ open Hardcaml
         ]
     ]}
 
-    puts the counter on HEX1:HEX0 and the switches on HEX5:HEX4, whatever the board's digit
-    count is. Later entries take precedence if two entries' ranges overlap.
+    This displays the counter value on HEX1:HEX0 and the switches value on HEX5:HEX4.
 
-    Raises if an entry runs off the end of the board, naming the index, the length and the
-    board's count. [count] is [num_seven_segment], in scope from [Design.Make]. *)
+    Raises if an entry runs past the last display. [count] is [num_seven_segment],
+    which [Design.Make] brings into scope. *)
 val of_alist
   :  (module Comb.S with type t = 'a)
   -> count:int

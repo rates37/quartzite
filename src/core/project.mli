@@ -1,25 +1,25 @@
-(* project.mli *)
 open! Base
 
-(** Writes out everything Quartus needs for a design: the Verilog top level and the three
-    project files, all from one executable.
-
-    This is a functor rather than a function taking [(module Board_intf.S)]. The design
-    function's type mentions the board's [I] and [O], so there's no way to write it down
-    without the board in scope; with the board packed into a first-class module,
-    [create_fn] would have nothing to refer to. *)
+(** Writing a design out as a Quartus project, and the command line every example's main.ml
+    uses. *)
 
 module Make (B : Board_intf.S) : sig
-  (** The name of the generated top-level module, and of the .v file it goes in.
-      [Constraints] gets given the same value for TOP_LEVEL_ENTITY, so the two can't end
-      up different. *)
+  (** The name of the generated top-level module and of its .v file. [Constraints] is given
+      the same value for TOP_LEVEL_ENTITY. *)
   val top_name : string
 
-  (** Writes four files into [dir], creating it if it doesn't exist: top_name.v, plus
-      project.qsf, project.sdc and project.qpf. A design contributing files of its own,
-      a .mif or a wrapper, gets those written there too.
+  (** Writes top_name.v, project.qsf, project.sdc and project.qpf into [dir], creating the
+      directory if needed. Files the design contributes are written there too, and a file it
+      contributed by path is copied in beside them. A manifest of all of them goes in last,
+      which is what [Toolchain.clean] reads.
 
-      Returns what the design contributed so a caller knows which files exist. *)
+      A path the design contributed is read now, relative to the working directory of this
+      program. An unreadable one raises. Failing here is quick, where the same missing
+      file costs the several minutes it can take the Quartus fitter to report the error
+       "Error (12006): Node instance instantiates undefined entity".
+
+      Returns what the design contributed, since a caller that goes on to compile needs the
+      same values. *)
   val emit
     :  Rtl_generator.Make(B).User_application.create_fn
     -> dir:string
@@ -27,50 +27,58 @@ module Make (B : Board_intf.S) : sig
     -> quartus_version:string
     -> Build_inputs.t
 
-  (** The names, relative to the project directory, of every file [emit] wrote for
-      [project]: the top level, the three project files, and each file the design
-      contributed. [main] prints this list after emitting, so a build rule naming the
-      files as targets can be checked against it. *)
+  (** The name of every file [emit] wrote relative to its [dir]: the top level, the three
+      project files, each file the design generated or had copied in, and the manifest.
+      [main] prints this list, so a build rule naming those files as targets can be checked
+      against it. *)
   val emitted_files : project:string -> Build_inputs.t -> string list
 
-  (** Standard [main] for an example design.
+  (** The command line for a design's main.ml.
 
-      With no arguments it writes Verilog to stdout, which has to work on a machine with
-      no Quartus installed. [-emit-project DIR] adds the three project files. [-compile]
-      runs Quartus over the result. [-program] compiles and then programs the board.
-      [-flash] compiles and writes the design into configuration flash instead, so the
-      board comes up running it after a power cycle. Which image that takes comes from
-      [B.Device.configuration_image]. Also accepts [-o FILE], [-project NAME],
-      [-quartus-version V] and [-quartus-root DIR].
+      With no arguments it writes the Verilog to stdout, which works with no Quartus
+      install. [-emit-project DIR] adds the three project files. [-compile] runs a full
+      compile over the result. [-program] compiles and programs the board. [-flash]
+      compiles and writes the design to configuration flash, so the board comes up running
+      it after a power cycle, using the image [B.Device.configuration_image] names. Also
+      [-o FILE], [-project NAME], [-quartus-version V] and [-quartus-root DIR].
 
-      [-quartus-root] is the escape hatch for an install somewhere [Toolchain.find]
-      doesn't look. Given it, nowhere else is searched.
+      [-fit], [-sta], [-assemble] and [-estimate] each run one stage against what an
+      earlier [-compile] left in the directory, re-emitting the project first. Several
+      together run in stage order. [-sta] is quick as an edited constraint reaches the
+      timing analyser in seconds, since the .sdc is the only input the fitter does not
+      have to see again. [Toolchain.sta] covers which stage invalidates which, and what a
+      stale fit reports.
 
-      [quartus_version] defaults to whatever toolchain is actually installed rather than
-      to a hardcoded string, since declaring a version you haven't got causes its own
-      problems.
+      [-quartus-root] takes an install [Toolchain.find] does not automatically locate.
+      Given it, nowhere else is searched, even if it doesn't contain a Quartus install.
 
-      [allowed_message_codes] turns a compile's warnings into build failures: any
-          message of warning severity or worse whose code is not listed exits non-zero,
-          naming what was not allowed. *)
+      [quartus_version] defaults to the version of the installed toolchain.
+
+      [message_policy] turns compile messages into build failures. A message at or above
+      the policy's severity floor, [Warning] unless the design raises it, whose code no
+      rule names, exits non-zero and prints the reason beside every message a rule matched.
+      [Message_policy.always_allowed] and the board's own policy are combined in here, with
+      the design's rules last so they can override either. State only what this design
+      causes. Omitting the argument skips the check. A design with nothing of its own
+      passes [Message_policy.empty]. *)
   val main
     :  ?quartus_version:string
-    -> ?allowed_message_codes:int list
+    -> ?message_policy:Message_policy.t
     -> Rtl_generator.Make(B).User_application.create_fn
     -> unit
 
   (** [main] for a design that takes no [Scope.t].
 
-      A [create_fn] takes a scope because [User_application.hierarchical] needs one: a
-      hierarchical module is registered in a scope so it comes out of synthesis as its own
-      entity rather than inlined, and the area report can then account for it separately.
-      A design that never calls [hierarchical] has no use for the parameter, and writing
-      [_scope] in every signature to ignore it is noise.
+      A [create_fn] takes a scope because [User_application.hierarchical] needs one. A
+      hierarchical module is registered in a scope so synthesis keeps it as its own entity
+      instead of inlining it, and the area report then accounts for it separately. A design
+      that never calls [hierarchical] has no use for the parameter, and writing [_scope] in
+      every signature to ignore it is annoying.
 
-      Use this one unless you build hierarchy; the scope is still there under [main]. *)
+      Use this unless the design builds hierarchy or instantiates a PLL. *)
   val main_simple
     :  ?quartus_version:string
-    -> ?allowed_message_codes:int list
+    -> ?message_policy:Message_policy.t
     -> (Hardcaml.Signal.t Rtl_generator.Make(B).User_application.I.t
         -> Hardcaml.Signal.t Rtl_generator.Make(B).User_application.O.t)
     -> unit

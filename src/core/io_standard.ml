@@ -1,4 +1,3 @@
-(* io_standard.ml *)
 open! Base
 
 type t =

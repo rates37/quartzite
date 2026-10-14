@@ -1,10 +1,7 @@
-(* cli.mli *)
 open! Core
 
-(** The quartzite command line: [init], [check], [compile], [program], [flash], [cables],
-    [report], [sweep], [boards], [pins] and [doctor]. Every command that reports a failure
-    prints the error and exits 1.
+(** The quartzite command line. Every command that fails prints the error and exits 1.
 
-    [boards] is every board the commands can name. The executable supplies it, so the list
-    is the one place a new board has to be added. *)
+    [boards] is the list of boards the commands can name. The executable supplies it, so a
+    new board is added in one place. *)
 val command : Board_entry.t list -> Command.t

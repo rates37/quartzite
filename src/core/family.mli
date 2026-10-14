@@ -1,19 +1,15 @@
-(* family.mli *)
 open! Base
 
-(** An Intel/Altera device family.
+(** An FPGA device family.
 
-    There is no [Other] case on purpose. Supporting a new family means writing a new
-    [Device_intf.S] under src/devices, so adding a constructor at the same time
-    costs nothing and keeps the family strings in one place.
+    There is no [Other] constructor. A new family needs a new [Device_intf.S] under
+    src/devices regardless, and adding the constructor in the same change keeps every
+    family string in this module.
 
-    FPGA families only.
-
-    TODO: only [Max_10] and [Cyclone_iv_e] have been through Quartus. The other strings
-    are written from the documentation and haven't been checked against a real project,
-    so treat them as unverified until a board using one exists.
-
-    Quartus refuses to open a project whose FAMILY it doesn't recognise. *)
+    TODO: only [Max_10] and [Cyclone_iv_e] have been tested with a Quartus compile. The
+    strings for the other three come from Intel's documentation, but are not actually
+    tested. Quartus cannot open a project with an unrecognised FAMILY, so a wrong string
+    will cause the build to fail. *)
 
 type t =
   | Max_10
@@ -23,10 +19,18 @@ type t =
   | Cyclone_v
 [@@deriving sexp_of, compare, equal, enumerate]
 
-(** The exact string Quartus' FAMILY assignment expects, e.g. "Cyclone IV E". Quartus
-    won't open a project whose FAMILY it doesn't recognise, so these are written out by
-    hand rather than derived from the constructor names. *)
+(** The value of the FAMILY assignment, e.g., ["Cyclone IV E"]. *)
 val to_string : t -> string
 
-(** For reading the FAMILY line out of an existing .qsf. Errors on anything unrecognised. *)
+(** The Verilog simulation library holding the family's device primitives, e.g.,
+    ["fiftyfivenm_ver"] for MAX 10. A design that instantiates altpll or altsyncram needs
+    this library passed to vsim with -L.
+
+    ModelSim-Intel 18.1 ships each library precompiled and maps it in its modelsim.ini.
+    An altpll has been simulated against the MAX 10 and Cyclone IV E libraries. The
+    other three names are mapped in modelsim.ini but have not been used yet. *)
+val simulation_library : t -> string
+
+(** Parses a FAMILY value read from an existing .qsf. Returns an error for anything
+    [to_string] does not produce. *)
 val of_string : string -> t Or_error.t

@@ -1,39 +1,36 @@
-(* ufm_intf.ml *)
 open! Base
 open Hardcaml
 
-(** User flash memory: on-die non-volatile storage that a design can read and rewrite
-    while it runs. MAX 10 has it, Cyclone IV E doesn't, which is why [Device_intf.S] holds
-    this as an option.
+(** User flash memory: on-die non-volatile storage a design can read and rewrite while
+    running. Not all devices have it so [Device_intf.S] holds it as an option.
 
-    As with [Adc_intf.S], [I] and [O] are concrete records so that a caller holding this
-    as a first-class module can actually build and read them.
+    [I] and [O] are concrete records for the same reason as in [Adc_intf.S].
 
-    TODO: interface only so far. [Max10.Ufm.create] raises, so nothing can use this yet.
-    The geometry is real; see [Part] for where it came from. *)
+    TODO: only the interface exists. [Max10.Ufm.create] raises. The geometry comes from
+    the Quartus IP definition, see [Max10.Part]. *)
 
 module type S = sig
-  (** The megafunction to instantiate in the generated RTL. *)
+  (** The megafunction instantiated in the generated RTL. *)
   val primitive : string
 
-  (** Total user flash, in bits. *)
+  (** The total user flash in bits. *)
   val total_bits : int
 
-  (** Size of each erase sector in bits, in address order. You can only erase a whole
-      sector at a time. *)
+  (** The size in bits of each erase sector in address order. Erasing works on whole
+      sectors only. *)
   val sector_bits : int list
 
-  (** Width of a read or write data word. *)
+  (** The width of a data word. *)
   val data_bits : int
 
-  (** Width of a word address. *)
+  (** The width of a word address. *)
   val address_bits : int
 
   module I : sig
     type 'a t =
       { clock : 'a
       ; clear : 'a
-      ; address : 'a (** [address_bits] wide, in words. *)
+      ; address : 'a (** A word address [address_bits] wide. *)
       ; read : 'a
       ; write : 'a
       ; writedata : 'a (** [data_bits] wide. *)
@@ -48,9 +45,10 @@ module type S = sig
     type 'a t =
       { readdata : 'a
       ; readdata_valid : 'a
-      ; waitrequest : 'a (** While this is high, hold the request steady. *)
-      ; busy : 'a (** An erase or write is in progress, so reads won't complete. *)
-      ; illegal_write : 'a (** Tried to write a sector the project settings lock. *)
+      ; waitrequest : 'a (** Hold the request steady while this is high. *)
+      ; busy : 'a (** High during an erase or write. *)
+      ; illegal_write : 'a
+        (** A write targeted a sector locked by the project settings. *)
       ; illegal_erase : 'a
       }
 

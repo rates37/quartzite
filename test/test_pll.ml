@@ -1,4 +1,3 @@
-(* test_pll.ml *)
 open! Core
 open Hardcaml
 open Hardcaml.Signal
@@ -73,8 +72,6 @@ let%expect_test "the ranges the search works inside" =
 let%expect_test "a derived clock is a Clock.t, so timing can be taken from it" =
   let config = single 25_175_000 in
   print_s [%sexp (Pll.Config.output_clocks config : Clock.t list)];
-  (* What a design on the derived domain passes to the helpers that need a
-     frequency. *)
   print_s
     [%sexp
       (Clock.cycles_of_span_exn
@@ -99,8 +96,6 @@ let%expect_test "what a config refuses" =
   show (List.init 6 ~f:(fun index -> at (10_000_000 + index)));
   show [ at 1 ];
   show [ Pll.Output.create ~frequency_hz:25_000_000 ~duty_cycle_percent:0 () ];
-  (* Two outputs off one VCO, and no VCO frequency divides to both. Asking for them
-     separately would give two configs that each look fine and cannot both be built. *)
   show [ at 25_175_000; at 75_000_000 ];
   (match
      Pll.Config.create
@@ -138,7 +133,7 @@ let%expect_test "what a config refuses" =
     |}]
 ;;
 
-let%expect_test "the tolerance is what turns a miss into an error" =
+let%expect_test "a miss beyond the tolerance is an error" =
   let show tolerance_ppm =
     match
       Pll.Config.create
@@ -211,9 +206,6 @@ let%expect_test "the parameters the megafunction is given" =
     |}]
 ;;
 
-(* The instantiation with everything a design does not connect left alone. Hardcaml
-   names the ports and the parameters, so this is the place to read what Quartus is
-   actually handed. *)
 let%expect_test "the instantiation in the generated Verilog" =
   let scope = Scope.create ~flatten_design:false () in
   let pll =
@@ -290,23 +282,19 @@ let%expect_test "the instantiation in the generated Verilog" =
     |}]
 ;;
 
-(* The design used below and, unchanged, on a real board: a counter on the pixel clock,
-   held in reset until the PLL locks. *)
 let pixel_counter scope (i : Signal.t Board.I.t) =
   let pll = Pll.create scope (single 25_175_000) ~clock:i.clock ~areset:i.clear in
-  let pixel_clock = List.hd_exn pll.clocks in
-  let pixel_clear =
-    Reset.synchronize (module Attribute) ~clock:pixel_clock ~locked:pll.locked
-  in
-  let spec = Reg_spec.create () ~clock:pixel_clock ~clear:pixel_clear in
+  let pixel = List.hd_exn pll.domains in
   { Board.empty_output with
-    leds = reg_fb spec ~enable:vdd ~width:De10_lite.num_leds ~f:(fun count -> count +:. 1)
+    leds =
+      reg_fb
+        (Domain.reg_spec pixel)
+        ~enable:vdd
+        ~width:De10_lite.num_leds
+        ~f:(fun count -> count +:. 1)
   }
 ;;
 
-(* The failure this prevents is a design that meets timing on a domain nobody analysed.
-   Asserting on the [Sdc.t] rather than on the text is the point: a design cannot
-   instantiate a PLL without the constraint arriving. *)
 let%expect_test "a PLL declares itself to the timing analyser" =
   let _circuit, _scope, build_inputs = Board.Rtl_generator.circuit pixel_counter in
   print_s [%sexp (Build_inputs.sdc_constraints build_inputs : Sdc.t list)];
@@ -339,20 +327,15 @@ let%expect_test "and it reaches the .sdc in the right order" =
     derive_pll_clocks
     derive_clock_uncertainty
 
+    set_clock_groups -asynchronous -group {clk50} -group {clk50_2} -group {adc_clk}
+
     set_false_path -from [get_ports {sw[*] key[*]}] -to [all_registers]
     set_false_path -from * -to [get_ports {ledr[*] hex0[*] hex1[*] hex2[*] hex3[*] hex4[*] hex5[*]}]
     |}]
 ;;
 
-(* Cyclesim has no model for a vendor primitive, so without one of our own a design with a
-   PLL in it could not be simulated at all. What the model reproduces is [locked] arriving
-   late; the derived clock is the reference clock, since a simulation has one clock. *)
 let%expect_test "a design with a PLL still simulates" =
   let sim = Board.Sim.create pixel_counter in
-  (* [release_reset] clocks through the power-on counter, which is also the PLL's areset,
-     so the lock delay starts from here. The counter stays at zero until [locked] is high
-     and the two synchroniser stages have released it, which is the behaviour
-     [Reset.synchronize] exists for and the reason it is not a counter. *)
   Board.Sim.release_reset sim;
   printf "cycles after reset  leds\n";
   List.iter (List.range 0 14) ~f:(fun cycle ->

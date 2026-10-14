@@ -1,23 +1,10 @@
-(* test_de2_115.ml *)
-
-(* What is specific to the DE2-115.
-
-   The conformance suite that every board has to pass is in [Board_tests], which runs it
-   for this board. Anything that prints board-specific output belongs here instead,
-   because a suite shared between boards can only agree on printing nothing. *)
-
 open! Core
 open Hardcaml
 open Quartzite
 module De2_115 = Quartzite_de2_115.De2_115
 module Board = Design.Make (De2_115)
-
-(* The board's .mli already ascribes [Board_intf.S], so this is a second opinion. *)
 module _ : Board_intf.S = De2_115
 
-(* Compile-time checks that nothing has been sealed. If any of these stops compiling, the
-   board's .mli has started hiding things, and you won't be able to drive the green LEDs
-   or pass a PLL to anything in [Quartzite_cyclone4]. *)
 let _pll_identity (t : De2_115.Device.Pll.t) : Quartzite_cyclone4.Pll.t = t
 
 let _peripheral_identity (o : Signal.t De2_115.Peripherals.O.t)
@@ -133,9 +120,6 @@ let%expect_test "Cyclone IV E has neither an ADC nor user flash, and loads from 
     |}]
 ;;
 
-(* The same request as the DE10-Lite's, which solves to the same counters: the two
-   families share the altpll limits. What differs is the family the megafunction is told
-   it is generated for. *)
 let%expect_test "a pixel clock off the board's oscillator" =
   let module Pll = Quartzite_cyclone4.Pll in
   let config =
@@ -229,9 +213,6 @@ let%expect_test "the decimal point a design drives reaches no pin" =
     |}]
 ;;
 
-(* Negative control for the decimal point. Declaring one the pin table does not have
-   makes every display port a bit wider than its pins, and the conformance check that
-   compares ports against pin assignments has to say so. *)
 module With_imaginary_decimal_points = Quartzite.Board.Make (struct
     include De2_115
 

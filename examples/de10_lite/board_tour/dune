@@ -1,0 +1,14 @@
+; The design is a library so test/ can simulate it, with a separate executable for the
+; command line. Copy this layout for a new example.
+
+(library
+ (name board_tour)
+ (modules board_tour)
+ (libraries base hardcaml quartzite quartzite_de10_lite)
+ (preprocess
+  (pps ppx_hardcaml ppx_jane)))
+
+(executable
+ (name main)
+ (modules main)
+ (libraries board_tour))

@@ -1,25 +1,40 @@
-(* build_inputs.mli *)
 open! Base
 
-(** What a design adds to the Quartus project beyond what the board supplies: extra
-    source files, timing constraints, global assignments, and files that have to be
-    written out next to the project.
+(** What a design adds to the Quartus project beyond what the board supplies: source files,
+    timing constraints, global and instance assignments, and files to write next to the
+    project.
 
-    A monoid. A driver states its own requirements without knowing what else
-    is in the design, and the requirements combine. Two instances of the same IP
-    contributing the same .qip give one line in the .qsf, not two.
+    These values combine, so a driver states what it needs without knowing what else is in
+    the design. Two instances of one IP contributing the same .qip give one line in the
+    .qsf.
 
-    A design does not thread these values through itself. A driver calls [contribute]
+    A design does not thread the values through explicitly. A driver calls [contribute]
     while it elaborates, [Rtl_generator] wraps elaboration in [collect], and
-    [Constraints] and [Project.emit] consume the result. *)
+    [Constraints] and [Project.emit] read the result. *)
+
+(** One .qsf assignment scoped to a node: a port, a pin, an instance, or a pattern matching
+    several. *)
+module Instance_assignment : sig
+  type t =
+    { name : string
+    ; value : string
+    ; to_ : string
+    }
+  [@@deriving sexp_of, equal]
+
+  (** One set_instance_assignment line *)
+  val to_qsf_line : t -> string
+end
 
 type t [@@deriving sexp_of, equal]
 
 val empty : t
 
-(** Later assignments and files are appended after earlier ones, and duplicates are
-    dropped. Raises if the two disagree about the top-level entity, or name the same
-    generated file with different contents. *)
+(** Appends the later assignments and files after the earlier ones, drops duplicates.
+
+    Raises when the two disagree: two top-level entities, different contents under one file
+    name, one global assignment with two values (see [assignment_is_repeatable]), or one
+    instance assignment on one target with two values. *)
 val combine : t -> t -> t
 
 val concat : t list -> t
@@ -27,69 +42,127 @@ val concat : t list -> t
 (** {1 What a design can contribute} *)
 
 (** An extra Verilog source, as a VERILOG_FILE assignment. The design's own top level is
-    already in the project and does not need this. *)
+    already in the project. *)
 val verilog_file : string -> t
 
 (** Generated IP, as a QIP_FILE assignment. *)
 val qip_file : string -> t
 
-(** Memory initialisation contents, as a MIF_FILE assignment. The file itself normally
-    comes from [generated_file]. *)
+(** An extra source under the assignment its extension represents: VERILOG_FILE for .v,
+    SYSTEMVERILOG_FILE for .sv, VHDL_FILE for .vhd and .vhdl, QIP_FILE for .qip, QSYS_FILE
+    for .qsys, and MIF_FILE, HEX_FILE and SDC_FILE for .mif, .hex and .sdc. Raises on any
+    other extension, naming the ones it knows.
+
+    The path is relative to the project directory, so it names a file [Project.emit] writes
+    or copies there, or one reachable through a [search_path]. *)
+val source_file : string -> t
+
+(** A directory Quartus searches for a file it cannot find at the path it was given, as a
+    SEARCH_PATH assignment. Quartus resolves it, so the directory has to be readable by the
+    Quartus process. Under WSL with a Windows install, a path below /mnt/. Copying the files
+    in with [file_to_copy] keeps the project directory self-contained instead. *)
+val search_path : string -> t
+
+(** A file on disk to copy into the project directory, so the project holds everything
+    Quartus reads. [Project.emit] copies it and reports it like a file it wrote.
+
+    The path is resolved while the emitting program runs, so give an absolute path or one
+    relative to that program's working directory. [name] is where the copy ends up
+    relative to the project directory, and defaults to the basename. It may include a
+    directory, e.g., [~name:"ip/uart.v"].
+
+    The copy makes a Windows Quartus driven from WSL work. The fitter cannot read a path
+    on the Linux side, and a path that resolves for [dune build] is not one the fitter
+    resolves.
+
+    This adds no assignment. Name the file as a source with [source_file], or let a .qip
+    that lists it bring it in. *)
+val file_to_copy : ?name:string -> string -> t
+
+(** Memory contents, as a MIF_FILE assignment. *)
 val mif_file : string -> t
 
 (** The fitter's placement seed, as a SEED assignment. Placement is randomised from it.
-    Record the seed here, with a comment saying how it was chosen, for a build to be
-    reproducible. [Toolchain.sweep_seeds] is how to choose one. *)
+    Record the seed here, with a comment saying how it was chosen, to make a build
+    more reproducible. [Toolchain.sweep_seeds] picks one. *)
 val seed : int -> t
 
 val sdc : Sdc.t list -> t
 
-(** Any other .qsf line, e.g. [~name:"IP_SEARCH_PATHS" ~value:"\"ip/\""]. Quotes are the
-    caller's, since Quartus wants them on some values and not others. *)
+(** Any other global assignment, e.g., [~name:"IP_SEARCH_PATHS" ~value:"\"ip/\""]. *)
 val global_assignment : name:string -> value:string -> t
 
-(** Replaces TOP_LEVEL_ENTITY. Exactly one contributor may set this, and two is an error
-    naming both, because it means two things each believe they own the top level.
+(** An assignment about one node instead of the project, e.g.,
+    [~name:"FAST_OUTPUT_REGISTER" ~value:"ON" ~to_:"vga_r[*]"]. [to_] is a node name as
+    Quartus spells it, so a bus is [data[31..0]] or [data[*]], and a hierarchical path uses
+    [|] separators.
 
-    This does not rename the module [Rtl_generator] emits. A design that sets this is
-    saying some other entity wraps that module, and it has to supply that entity itself,
-    as a [generated_file] and a [verilog_file]. *)
+    One name applies to as many targets as a design names, so the same name on two targets
+    is two lines. The same name and target with two values raises. *)
+val instance_assignment : name:string -> value:string -> to_:string -> t
+
+(** [instance_assignment ~name:"VIRTUAL_PIN" ~value:"ON" ~to_]. The fitter places a virtual
+    pin on a LAB input instead of a device pin, which is how a block with more ports than
+    the board has pins compiles on its own for an area and Fmax number. *)
+val virtual_pin : string -> t
+
+(** Replaces TOP_LEVEL_ENTITY. Only one contributor should set it (raises otherwise).
+
+    This does not rename the module [Rtl_generator] emits. A design that sets this is saying
+    another entity wraps that module, and it has to supply that entity itself as a
+    [generated_file] and a [verilog_file]. *)
 val top_level_entity : string -> t
 
-(** A file the design generated that has to be written next to the project: a .mif, a
-    probe manifest, a wrapper .v. Carried as contents rather than as a path, so
-    [Project.emit] writes it into whatever directory it was given.
+(** A file the design generated to be written next to the project: a .mif, a probe
+    manifest, a wrapper .v, etc.. It carries contents instead of a path, so
+    [Project.emit] writes it into the directory it was given.
 
-    The name may carry a directory, e.g. ["ip/uart.qip"], which [Project.emit] creates.
+    [name] may include a directory, e.g., ["ip/uart.qip"] which [Project.emit] creates.
 
-    Contributing the same name twice with the same contents is fine. With different
-    contents it raises, as one would silently overwrite the other. *)
+    The same name twice with the same contents is fine. With different contents it raises,
+    since one would overwrite the other and there's no intelligent way to tie-break
+    priority. *)
 val generated_file : name:string -> contents:string -> t
 
 (** {1 What the project generator reads back} *)
 
-(** The .qsf lines, in contribution order. *)
-val qsf_assignments : t -> string list
+(** The name and value of each global assignment in contribution order. *)
+val assignments : t -> (string * string) list
+
+(** One set_global_assignment line. [Constraints.qsf] renders its own assignments, the
+    board's and these through this function. So every line in a .qsf has the same shape and
+    the collision check works on names and values throughout. *)
+val qsf_line : name:string -> value:string -> string
+
+(** Each instance assignment in contribution order. *)
+val instance_assignments : t -> Instance_assignment.t list
 
 val sdc_constraints : t -> Sdc.t list
 
-(** Name and contents of each file to write into the project directory. *)
+(** The name and contents of each file to write into the project directory. *)
 val files_to_write : t -> (string * string) list
+
+(** The name in the project directory and the path on disk of each file to copy into it. *)
+val files_to_copy : t -> (string * string) list
 
 val top_level_entity_override : t -> string option
 
+(** Whether a .qsf can carry more than one line for this assignment name. True for the names
+    that list files or search paths, where each line adds an entry. False for everything
+    else.
+
+    [Constraints.qsf] uses this to reject a name that the board, the device, and the design
+    set between them. *)
+val assignment_is_repeatable : string -> bool
+
 (** {1 Collecting during elaboration}
 
-    A driver calls [contribute] as it builds signals. The alternative, returning
-    [Signal.t * Build_inputs.t] from every driver, puts the plumbing on the design
-    instead of on the library: a design instantiating a PLL would have to combine values
-    by hand, and forgetting to would silently drop the constraints that make the PLL's
-    clock domain analysed at all. *)
+    A driver calls [contribute] as it builds signals. *)
 
-(** Adds to the collection in progress. Outside a [collect] the contribution is dropped,
-    which is what simulating a design does: a simulation has no project files. *)
+(** Adds to the collection in progress. Outside a [collect], the contribution is dropped,
+    which is what simulating a design does. A simulation has no project files. *)
 val contribute : t -> unit
 
-(** Runs [f] with a fresh collection and returns what it contributed alongside its
-    result. Nests, so an inner [collect] does not leak into an outer one. *)
+(** Runs [f] with a fresh collection and returns its result with what it contributed.
+    Nests, so an inner [collect] does not leak into an outer one. *)
 val collect : (unit -> 'a) -> 'a * t

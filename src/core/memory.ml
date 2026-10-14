@@ -1,4 +1,3 @@
-(* memory.ml *)
 open! Base
 open Hardcaml
 
@@ -20,9 +19,6 @@ module Make (D : Device_intf.S) = struct
             ~hint:"there is no zero-width signal and no empty memory"]
   ;;
 
-  (* Picking the configuration that costs least covers both directions at once. A memory
-     narrower than the block goes deep in one block, and one wider than the block is built
-     from blocks side by side. *)
   let blocks_used ~width ~depth =
     check_shape ~width ~depth;
     List.map configurations ~f:(fun (block_width, block_depth) ->
@@ -88,7 +84,15 @@ module Make (D : Device_intf.S) = struct
         ~depth
         ()
     =
-    let width = Signal.width (Array.get write_ports 0).Write_port.write_data in
+    if Array.is_empty write_ports
+    then
+      raise_s
+        [%message
+          "A memory needs at least one write port"
+            ~hint:
+              "the data width comes from the first write port, so a memory nothing \
+               writes has no width; a read-only memory is a [rom]"];
+    let width = Signal.width write_ports.(0).Write_port.write_data in
     check_style style ~width ~depth;
     Ram.create
       ~attributes:[ ram_style style ]
@@ -181,8 +185,6 @@ module Make (D : Device_intf.S) = struct
     width
   ;;
 
-  (* Quartus reads the contents as binary because a .mif states its own radix.
-     Hex would need the word padded up to a whole nibble. *)
   let mif_of_contents contents =
     let width = contents_width contents in
     let buffer = Buffer.create (Array.length contents * (width + 16)) in
@@ -232,8 +234,8 @@ module Make (D : Device_intf.S) = struct
             ; parameter "width_a" (Int width)
             ; parameter "widthad_a" (Int (Signal.width address))
             ; parameter "numwords_a" (Int depth)
-              (* The block registers the address itself so an unregistered output is one
-                 cycle of latency, the same as the memories above. *)
+              (* The block registers the address so an unregistered output gives one
+                 cycle of read latency. *)
             ; parameter "outdata_reg_a" (String "UNREGISTERED")
             ; parameter "clock_enable_input_a" (String "BYPASS")
             ; parameter "clock_enable_output_a" (String "BYPASS")

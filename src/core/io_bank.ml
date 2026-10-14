@@ -1,4 +1,3 @@
-(* io_bank.ml *)
 open! Base
 
 let vccio_volts : Io_standard.t -> float option = function
@@ -8,8 +7,6 @@ let vccio_volts : Io_standard.t -> float option = function
   | Volts_1v8 | Sstl_18_class_i -> Some 1.8
   | Volts_1v5 -> Some 1.5
   | Volts_1v2 -> Some 1.2
-  (* The supply an LVDS pin needs depends on the family and on whether it drives or
-     receives, so there is no one voltage to compare it at. *)
   | Lvds -> None
   | Other _ -> None
 ;;
@@ -18,23 +15,16 @@ let unknown_vccio pins =
   List.filter pins ~f:(fun (pin : Pin.t) -> Option.is_none (vccio_volts pin.io_standard))
 ;;
 
-(* A .pin file writes "A8" and a .qsf writes "PIN_A8". *)
-let normalise_location location =
-  let location = String.uppercase (String.strip location) in
-  Option.value (String.chop_prefix location ~prefix:"PIN_") ~default:location
-;;
-
 let volts_to_string volts = Printf.sprintf "%.1f V" volts
 let describe (pin : Pin.t) = Printf.sprintf "%s (%s)" (Pin.name pin) pin.location
 
-(* The bank a pin is in, or [None] where the package has no such pin. *)
 let banks_of_pins ~pin_banks pins =
   let by_location =
-    List.map pin_banks ~f:(fun (location, bank) -> normalise_location location, bank)
+    List.map pin_banks ~f:(fun (location, bank) -> Pin.normalise_location location, bank)
     |> Map.of_alist_reduce (module String) ~f:(fun _ last -> last)
   in
   List.map pins ~f:(fun (pin : Pin.t) ->
-    pin, Map.find by_location (normalise_location pin.location))
+    pin, Map.find by_location (Pin.normalise_location pin.location))
 ;;
 
 let missing_pin_lines pins =
@@ -44,8 +34,6 @@ let missing_pin_lines pins =
       (describe pin))
 ;;
 
-(* [groups] holds one entry per voltage present in the bank, largest group first, so the
-   line naming the pin that is on its own comes last. *)
 let conflict_lines ~bank groups =
   let line (volts, pins) =
     let head = describe (List.hd_exn pins) in
@@ -59,8 +47,6 @@ let conflict_lines ~bank groups =
   :: List.map groups ~f:line
 ;;
 
-(* Stable sorts, so every list stays in the order the board declared its pins and the
-   pin named on a line is the first one written at that voltage. *)
 let group_by ~compare ~key entries =
   List.stable_sort entries ~compare:(fun a b -> compare (key a) (key b))
   |> List.group ~break:(fun a b -> compare (key a) (key b) <> 0)
@@ -85,6 +71,7 @@ let check ~pin_banks pins =
         |> List.map ~f:(fun group ->
           let _, volts, _ = List.hd_exn group in
           volts, List.map group ~f:(fun (_, _, pin) -> pin))
+        (* Largest group first so the odd pins come last. *)
         |> List.sort ~compare:(fun (volts_a, pins_a) (volts_b, pins_b) ->
           match Int.compare (List.length pins_b) (List.length pins_a) with
           | 0 -> Float.compare volts_b volts_a
@@ -96,8 +83,6 @@ let check ~pin_banks pins =
     missing_pin_lines missing :: conflicts |> List.filter ~f:(Fn.non List.is_empty)
   with
   | [] -> Ok ()
-  (* One block per problem, separated by a blank line. [Error.of_list] would sexp-quote
-     each block and make the whole thing one line of escapes. *)
   | blocks ->
     Error
       (Error.of_string

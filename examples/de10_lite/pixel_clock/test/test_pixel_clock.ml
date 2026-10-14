@@ -1,14 +1,3 @@
-(* test_pixel_clock.ml *)
-
-(* Tests for the pixel clock example, run against a simulation of the whole board.
-
-   A PLL is the one thing in a design that a cycle simulator cannot reproduce, so read the
-   note above the last test before taking anything here as evidence about a clock
-   frequency. What is worth testing in simulation is everything around the PLL: that the
-   derived domain is held in reset until the PLL locks, and that the design elaborates and
-   runs at all. The frequency itself is settled by the solver's own numbers, below, and by
-   the timing report of a real compile. *)
-
 open! Core
 open Hardcaml
 open Quartzite
@@ -16,8 +5,6 @@ open Pixel_clock
 open Board
 module Pll = Device.Pll
 
-(* What the library solved for. These are the numbers the megafunction is given, and the
-   ones Quartus reads back in the timing report of a compiled design. *)
 let%expect_test "the counters the PLL is configured with" =
   printf "requested  %d Hz\n" pixel_clock_hz;
   printf
@@ -41,8 +28,6 @@ let%expect_test "the counters the PLL is configured with" =
     |}]
 ;;
 
-(* [Pll.create] contributes this while the design elaborates, so a design cannot
-   instantiate a PLL and leave the derived domain out of the timing analysis. *)
 let%expect_test "the design declares its derived clock to the timing analyser" =
   let _circuit, _scope, build_inputs = Rtl_generator.circuit (create ~hz:1.0) in
   print_s [%sexp (Build_inputs.sdc_constraints build_inputs : Sdc.t list)];
@@ -61,14 +46,6 @@ let%expect_test "and it comes out in the .sdc" =
     |}]
 ;;
 
-(* Cyclesim has one clock. The PLL's simulation model passes the reference clock through
-   for every output, so a design built for a 25.17 MHz domain and simulated at 50 MHz runs
-   that domain at twice the rate it would on the board. That is why the pixel blinker
-   below toggles first, and it is the reason a simulation cannot tell you whether a PLL is
-   configured correctly.
-
-   Blinking at 1 MHz rather than 1 Hz is what makes this simulatable at all: at the
-   board's rate one toggle is 50 million cycles. *)
 let blink_hz = 1_000_000.
 
 let start () =
@@ -77,10 +54,6 @@ let start () =
   sim
 ;;
 
-(* Cycle 0 is the end of the power-on reset, which is also the PLL's areset, so the lock
-   delay starts there. The pixel blinker cannot toggle before the PLL reports lock and the
-   two synchroniser stages have released the domain. Take [Reset.synchronize] out of the
-   design and it toggles from cycle zero. *)
 let%expect_test "the derived domain is held in reset until the PLL locks" =
   let sim = start () in
   let at = ref 0 in
@@ -109,5 +82,35 @@ let%expect_test "the derived domain is held in reset until the PLL locks" =
         30       1      0       0
         40       1      1       0
         55       1      1       1
+    |}]
+;;
+
+let%expect_test "each blinker counts in cycles of the clock it runs on" =
+  let sim = start () in
+  let bit index = (Bits.to_int (Sim.Physical.leds sim) lsr index) land 1 in
+  let pixel_bit = 1
+  and system_bit = 0 in
+  let previous = ref (bit pixel_bit, bit system_bit) in
+  let last = ref (0, 0) in
+  let gaps = ref ([], []) in
+  for cycle = 1 to 200 do
+    Sim.cycles sim 1;
+    let now = bit pixel_bit, bit system_bit in
+    if fst now <> fst !previous
+    then (
+      gaps := (cycle - fst !last) :: fst !gaps, snd !gaps;
+      last := cycle, snd !last);
+    if snd now <> snd !previous
+    then (
+      gaps := fst !gaps, (cycle - snd !last) :: snd !gaps;
+      last := fst !last, cycle);
+    previous := now
+  done;
+  print_s [%message "pixel" ~toggles_every:(List.rev (fst !gaps) : int list)];
+  print_s [%message "system" ~toggles_every:(List.rev (snd !gaps) : int list)];
+  [%expect
+    {|
+    (pixel (toggles_every (34 25 25 25 25 25 25)))
+    (system (toggles_every (49 50 50 50)))
     |}]
 ;;

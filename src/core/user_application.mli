@@ -1,40 +1,41 @@
-(* user_application.mli *)
 open! Base
 open Hardcaml
 
-(** The interface you write a design against.
+(** The interface a design is written against.
 
-    It's a functor over [Board_intf.S], so every width comes from the board instead of
-    being written into the design. The same source moves between boards, and if it doesn't
-    fit you get a compile error rather than a bitstream that's wrong.
+    Every width is from the board, since this is a functor over [Board_intf.S]. The same
+    design source moves to another board, and a design that does not fit fails to compile
+    instead of producing a wrong bitstream.
 
     {2 Polarity}
 
-    Everything here is positive logic. Boards disagree about polarity (see
-    [keys_active_low] and [seven_segment_active_low]) and none of that shows up in a
-    design: [buttons] reads 1 when a button is pressed, and resetting a segment bit lights
-    that segment. [Rtl_generator] does the inverting at the pins.
+    Everything here is positive/active-high logic. [buttons] reads 1 for a pressed
+    button, and a set segment bit lights that segment, regardless of what
+    [keys_active_low] and [seven_segment_active_low] are. [Rtl_generator] inverts
+    at the pins.
 
-    {2 Which things are plain fields and which are peripherals}
+    {2 Fields and peripherals}
 
-    Plain fields are only for what every board we target has. Anything a board might not
-    have goes through [Peripheral.S]. See [Board_intf.S.Extra]. *)
+    The named fields are the four fixed peripherals: switches, buttons, LEDs and displays.
+    A board without switches, buttons or LEDs declares that module as [Interface.Empty] and
+    the field contributes no port. Anything else a board lacks goes through
+    [Peripheral.S]. *)
 
 module Make (B : Board_intf.S) : sig
   module I : sig
     type 'a t =
       { clock : 'a
-        (** The board's primary oscillator. [clear] should be synchronous to this one. *)
+        (** The board's primary oscillator. [clear] is synchronous to this clock. *)
       ; clear : 'a
       ; other_clocks : 'a B.Clocks.t
-        (** The board's remaining oscillators, by name: [i.other_clocks.adc] on a board
-            that has an ADC clock. A design needing only one clock ignores this field.
+        (** The board's remaining oscillators by name, e.g., [i.other_clocks.adc]. A
+            design using one clock ignores this field.
 
-            Nothing resets these domains. [clear] belongs to [clock], so a register
-            clocked by another oscillator that reads it is crossing a clock domain.
-            Synchronise first. *)
-      ; switches : 'a
-      ; buttons : 'a (** 1 means pressed, whatever the board's wiring does. *)
+            These domains have no reset. [clear] belongs to [clock], so a register on
+            another oscillator that reads it crosses a clock domain and needs a
+            synchroniser. *)
+      ; switches : 'a B.Switches.t (** See [Board_intf.Port]. *)
+      ; buttons : 'a B.Keys.t (** 1 means pressed. *)
       ; peripherals : 'a B.Peripherals.I.t
       }
     [@@deriving sexp_of]
@@ -44,7 +45,7 @@ module Make (B : Board_intf.S) : sig
 
   module O : sig
     type 'a t =
-      { leds : 'a (** The board's LED bank (LEDR on the DE boards). *)
+      { leds : 'a B.Leds.t
       ; seven_segment : 'a Seven_segment.t list
       ; peripherals : 'a B.Peripherals.O.t
       }
@@ -53,16 +54,15 @@ module Make (B : Board_intf.S) : sig
     include Interface.S with type 'a t := 'a t
   end
 
-  (** Every output tied to zero: displays dark, LEDs off, peripherals driven low.
+  (** Every output at zero: displays dark, LEDs off, peripheral outputs low.
 
-      Use it as the base of a record update so a design only names what it actually
-      drives: [{ empty_output with leds = i.switches }] rather than listing every
-      peripheral it doesn't touch. *)
+      Use it as the base of a record update, so a design names only the outputs it drives:
+      [{ empty_output with leds = i.switches }]. *)
   val empty_output : Signal.t O.t
 
   type create_fn = Scope.t -> Signal.t I.t -> Signal.t O.t
 
-  (** Wraps a design so it comes out as its own module in the generated RTL. Makes the
+  (** Wraps a design so it becomes its own module in the generated RTL, which keeps the
       hierarchy readable in Quartus and in a waveform viewer. *)
   val hierarchical : ?name:string -> create_fn -> create_fn
 end

@@ -1,16 +1,16 @@
-(* ufm.ml *)
 open! Base
 open Hardcaml
 
-(* MAX 10 user flash memory, via the altera_onchip_flash megafunction.
+(* MAX 10 user flash memory, through the altera_onchip_flash megafunction.
 
-   Sector geometry differs between parts, so this is a functor over [Part.t] rather than
-   one fixed module. [Part] says where the numbers come from. *)
+   TODO: [create] is not implemented.
 
+   Sector geometry differs between parts, so this is a functor over [Part.t]. [Part] gives
+   the sources of the figures. *)
 let primitive = "altera_onchip_flash"
 let data_bits = 32
 
-(* Quartus' IP counts UFM in pages, and a page is 32 words. *)
+(* Quartus' IP counts UFM in pages of 32 words. *)
 let words_per_page = 32
 
 module Make (P : sig
@@ -54,7 +54,6 @@ struct
     [@@deriving hardcaml]
   end
 
-  (* Not implemented yet. *)
   let create _scope (_ : Signal.t I.t) : Signal.t O.t =
     raise_s
       [%message "[Max10.Ufm.create] is not implemented yet" ~part:(P.part.name : string)]

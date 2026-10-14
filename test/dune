@@ -2,7 +2,9 @@
  (name test_quartzite)
  (modules :standard \ gen_golden)
  (inline_tests
+  ; The gate flags are tested through the command line and its exit code.
   (deps
+   ../bin/main.exe
    (glob_files reference/*.qsf)
    (glob_files reference/*.rpt)
    (glob_files reference/*.pin)
@@ -22,14 +24,13 @@
  (preprocess
   (pps ppx_hardcaml ppx_jane ppx_expect)))
 
-; The generated constraint files are compared against committed goldens, so a change to
-; the generator shows up as a reviewable diff rather than only as a passing test.
-; [dune promote] updates them.
+; The generated constraint files and top level are compared against committed goldens, so a generator
+; change shows up as a diff to review. use `dune promote` to update them
 
 (executable
  (name gen_golden)
  (modules gen_golden)
- (libraries core quartzite quartzite_de10_lite quartzite_de2_115)
+ (libraries core hardcaml quartzite quartzite_de10_lite quartzite_de2_115)
  (preprocess
   (pps ppx_jane)))
 
@@ -92,3 +93,23 @@
  (alias runtest)
  (action
   (diff golden/de2_115.qpf de2_115.qpf.actual)))
+
+(rule
+ (with-stdout-to
+  de10_lite.v.actual
+  (run ./gen_golden.exe de10_lite v)))
+
+(rule
+ (alias runtest)
+ (action
+  (diff golden/de10_lite.v de10_lite.v.actual)))
+
+(rule
+ (with-stdout-to
+  de2_115.v.actual
+  (run ./gen_golden.exe de2_115 v)))
+
+(rule
+ (alias runtest)
+ (action
+  (diff golden/de2_115.v de2_115.v.actual)))

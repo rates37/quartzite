@@ -1,10 +1,6 @@
-(* test_displays.ml *)
 open! Core
 open Hardcaml
 open Quartzite
-
-(* [display_hex] and [Displays.of_alist] build [Signal]s, so seeing what they show means
-   running them. *)
 
 module I = struct
   type 'a t = { value : 'a [@bits 16] } [@@deriving hardcaml]
@@ -24,7 +20,6 @@ let read create value =
   let outputs = Cyclesim.outputs sim in
   inputs.value := Bits.of_int ~width:16 value;
   Cyclesim.cycle sim;
-  (* Highest display leftmost, so HEX0 is the last character. *)
   List.rev_map outputs.displays ~f:(fun (glyph : Bits.t ref Seven_segment.t) ->
     match
       Seven_segment.to_char
@@ -34,13 +29,10 @@ let read create value =
     | Some character -> character
     | None -> '?')
   |> String.of_char_list
-  (* Bracketed because ppx_expect trims leading whitespace, and a blank display is
-     what these tests check. *)
   |> Printf.sprintf "[%s]"
 ;;
 
 let%expect_test "[display_hex] puts the least significant digit first" =
-  (* Placed at 0, so the string below reads with HEX0 on the right. *)
   let show value =
     printf
       "%04X -> %s\n"
@@ -89,7 +81,6 @@ let%expect_test "a leading zero is a zero" =
 ;;
 
 let%expect_test "digits past the top of the value read zero" =
-  (* Four digits of an 8-bit value: the top two can only ever be zero. *)
   printf
     "%s\n"
     (read
@@ -99,7 +90,6 @@ let%expect_test "digits past the top of the value read zero" =
             ~count:digits
             [ 0, Seven_segment.display_hex ~digits:4 (Signal.select v 7 0) ])
        0xFF42);
-  (* Asking for two digits instead is how the other two displays go dark. *)
   printf
     "%s\n"
     (read

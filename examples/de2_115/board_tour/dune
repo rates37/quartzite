@@ -1,0 +1,11 @@
+(library
+ (name board_tour_de2_115)
+ (modules board_tour)
+ (libraries base hardcaml quartzite quartzite_de2_115)
+ (preprocess
+  (pps ppx_hardcaml ppx_jane)))
+
+(executable
+ (name main)
+ (modules main)
+ (libraries board_tour_de2_115))

@@ -1,40 +1,37 @@
-(* board_intf.ml *)
 open! Core
 
-(** What a board has to provide.
+(** The signatures a board implements.
 
-    A board author writes [Basic] and passes it through [Board.Make], which fills in the
-    pin lists and checks a few invariants the type system can't express. [S] is what comes
-    out the other side.
+    The board author writes [Basic] and passes it to [Board.Make], which derives the full
+    pin lists and checks all invariants the type system can't express. The result is an
+    [S].
 
-    Don't seal a board with [module De10_lite : Board_intf.S =...].
-    That hides the record fields of every peripheral's [I] and [O], so nobody can
-    write a design against them. [Board.Make] keeps them visible. If you want the
-    conformance stated somewhere, do it separately:
+    Do not seal a board with [module De10_lite : Board_intf.S = ...], because Sealing
+    hides the record fields of every [I] and [O], and designs can no longer be written
+    against them. State conformance separately:
 
     {[
       module _ : Board_intf.S = De10_lite
     ]} *)
 
-(** The board's oscillators other than the primary one, named.
+(** The board's oscillators other than the primary clock as named fields.
 
-    A design reaches these through [User_application.I.other_clocks], so the field names
-    here are what a design types: [i.other_clocks.adc] rather than an index into
-    [clocks]. [clocks] below pairs each field with the [Clock.t] it carries, which is how
-    [Rtl_generator] works out which top-level port to route where. A board with only one
-    oscillator uses [No_other_clocks].
+    A design reads these through [User_application.I.other_clocks], so the design code
+    uses the field names, e.g., [i.other_clocks.adc]. A board with one oscillator uses
+    [No_other_clocks].
 
-    The primary clock is deliberately not in here. It's what [clear] is synchronised to
-    and what [Board_sim.elapse] counts so it stays a field of its own.
+    The primary clock is kept out of this interface. [clear] is synchronised to it and
+    [Board_sim.elapse] counts its cycles, so it has its own field.
 
-    PLL outputs are not clocks in this sense. They're signals the design can produce, not
-    ports the board drives. *)
+    PLL outputs do not belong here. A design produces them interally and no board pin
+    drives them. *)
 module type Clocks = sig
   include Hardcaml.Interface.S
 
-  (** Which oscillator each field carries. Every clock here must be one of the board's
-      [clocks] and must not be the primary. [Board.Make] checks that, and checks that
-      between them, the primary and these cover every clock the board declares. *)
+  (** The oscillator behind each field. [Rtl_generator] uses it to route each top-level
+      clock port to its field. [Board.Make] checks that every clock here is one of the
+      board's [clocks] and is not the primary, and that the primary and these together
+      cover all of [clocks]. *)
   val clocks : Clock.t t
 end
 
@@ -46,95 +43,139 @@ module No_other_clocks : Clocks = struct
   let clocks = None
 end
 
-(** The parts of a board that are the same whether or not the pin lists have been filled
-    in. Don't write this directly. See [Basic] and [S] below. *)
+(** A fixed peripheral as one top-level port named [name], that is [width] bits wide.
+    ['a t] is ['a], so on a concrete board [i.switches] is a signal.
+
+    A board without the peripheral uses [Hardcaml.Interface.Empty], which contributes no
+    port. A design written as a functor over [S] cannot assume either type, and uses the
+    interface's [map] and [to_list] to reach the signal. *)
+module Port (P : sig
+    val name : string
+    val width : int
+  end) : Hardcaml.Interface.S with type 'a t = 'a = struct
+  module Pre = struct
+    type 'a t = 'a [@@deriving sexp_of]
+
+    let port_names_and_widths = P.name, P.width
+    let iter t ~f = f t
+    let iter2 a b ~f = f a b
+    let map t ~f = f t
+    let map2 a b ~f = f a b
+    let to_list t = [ t ]
+  end
+
+  include Pre
+  include Hardcaml.Interface.Make (Pre)
+end
+
+(** The part of a board shared by [Basic] and [S]. Board authors write [Basic]. *)
 module type Without_pins = sig
   (** {1 Identity} *)
 
-  (** e.g. "DE10-Lite". *)
+  (** e.g., ["DE10-Lite"]. *)
   val name : string
 
-  (** Full ordering code, e.g. "10M50DAF484C7G". *)
+  (** The full ordering code, e.g., ["10M50DAF484C7G"]. *)
   val device : string
 
   module Device : Device_intf.S
 
   (** {1 Clocks} *)
 
-  (** Every oscillator wired to the FPGA. Must be non-empty and must include
-      [primary_clock]; [Board.Make] checks both. *)
+  (** Every oscillator wired to the FPGA. Each becomes a top-level port with a pin
+      assignment and a create_clock in the .sdc, whether or not a design ends up using
+      it. [Board.Make] checks that the list isn't empty and contains [primary_clock]. *)
   val clocks : Clock.t list
-
-  (** Every one of [clocks] becomes a top-level port with a pin assignment and a
-      [create_clock] in the .sdc, whether or not a design reads it. *)
 
   val primary_clock : Clock.t
 
-  (** The rest of [clocks], under names a design can type. [No_other_clocks] for a board
-      that has none. *)
+  (** The rest of [clocks], as named fields. Use [No_other_clocks] for a board with
+      no other clock source. *)
   module Clocks : Clocks
 
-  (** {1 Counts}
+  (** Groups of oscillators that share a time base. A clock in no group is a group of its
+      own. [Constraints] writes the groups into the .sdc files as set_clock_groups
+      -asynchronous, and paths between groups are not analysed.
 
-      [Board.Make] checks each of these. *)
+      Separate crystals are separate groups even at the same nominal frequency, since
+      they drift apart. Every board supported so far has only separate crystals, so its
+      list is [\[\]]. Group two clocks only when they come from one source, e.g., if one
+      oscillator is wired to two FPGA pins.
 
-  (** At least 1. A count of zero can't be expressed: the port is a vector, and Hardcaml
-      has no zero-width signal, so [\[@bits 0\]] is rejected by the ppx. *)
-  val num_switches : int
+      A design must pass every signal that crosses between groups through
+      [Utilities.synchronizer], or a FIFO built on it. Timing analysis does not cover
+      that crossing and reports nothing if it fails.
 
-  (** At least 1, for the same reason as [num_switches]. *)
-  val num_keys : int
+      PLL outputs cannot go here. A design that crosses between a PLL domain and an
+      oscillator other than the PLL's reference adds its own group through
+      [Build_inputs.sdc]. See [Constraints.sdc].
 
-  (** The main LED bank (LEDR on the DE boards). At least 1 due to the same reason as
-      [num_switches]. *)
-  val num_leds : int
+      [Board.Make] checks that every clock named is in [clocks] and appears once. *)
+  val related_clock_groups : Clock.t list list
 
-  (** Seven-segment digits. The one count where zero is meaningful: the displays are a
-      list carrying [\[@length\]], and a zero-length list contributes no ports rather than
-      a zero-width one. A board with no displays writes 0 here. *)
+  (** {1 Fixed peripherals}
+
+      Each of these is a [Port] on a board if it  has the peripheral, and
+      [Hardcaml.Interface.Empty] if it does not. Hardcaml has no zero-width signal,
+      so an absent peripheral cannot be a zero-width port. Take the port name from the
+      pin table:
+
+      {[
+        module Switches = Port (struct
+            let name = (List.hd_exn Pin_table.switches).port
+            let width = 10
+          end)
+      ]}
+
+      [Board.Make] checks each is one of the two, and that the port is in [Pins.core]. *)
+
+  module Switches : Hardcaml.Interface.S
+  module Keys : Hardcaml.Interface.S
+
+  (** The main LED bank, commonly LEDR on the DE series boards. *)
+  module Leds : Hardcaml.Interface.S
+
+  (** The number of seven-segment digits. Zero is allowed. The displays are a list with
+      [\[@length\]]. A list of length zero means no seven segment displays. *)
   val num_seven_segment : int
 
-  (** Whether each digit's decimal point is wired to the FPGA. With it, a display port is
-      eight bits with the decimal point on top. Without it, the port is the seven
-      segments alone, and the [dp] a design drives on a [Seven_segment.t] reaches no 
-      pin. *)
+  (** Whether each digit's decimal point is wired to the FPGA. If so, a display port is 8
+      bits with the decimal point as the top bit. If not, the port is the 7 segments
+      alone, and the [dp] a design sets on a [Seven_segment.t] goes nowhere. Many boards
+      don't wire the DP, to save on pins. *)
   val seven_segment_decimal_point : bool
 
-  (** {1 Polarity. Varies by board, and users should never see it.} *)
+  (** {1 Polarity}
+
+      [Rtl_generator] inverts active-low keys and displays, so designs and tests use
+      active-high/positive logic only. *)
 
   val keys_active_low : bool
   val seven_segment_active_low : bool
 
-  (** {1 RTL port names}
+  (** {1 Port names} *)
 
-      What the generated top level calls its fixed ports. These have to match the [port]
-      values in the pin table, because [Constraints] assigns pins by name and Quartus
-      ignores an assignment to a port that doesn't exist. [Board.Make] checks each name
-      against [Pins.core], and [Test_project] compares the two sets after a circuit is
-      built. Derive them from the pin table rather than writing the strings twice.
+  (** The prefix for the display ports. Digit [n] is [seven_segment_port ^ n], e.g.,
+      ["hex0"]. The result must match a [port] in the pin table, since [Constraints]
+      assigns pins by name and Quartus ignores assignments to missing ports. [Board.Make]
+      checks every digit against [Pins.core].
 
-      Clock port names are in [Clock.port]. *)
-
-  val switches_port : string
-  val keys_port : string
-  val leds_port : string
-
-  (** Digits are [seven_segment_port ^ index]: "hex0", "hex1", and so on. *)
+      The other fixed ports take their names from [Switches], [Keys] and [Leds], and the
+      clocks from [Clock.port]. *)
   val seven_segment_port : string
 
   (** {1 Timing} *)
 
-  (** The board's own timing constraints. [Constraints] emits these together with the
-      clocks above, whatever a peripheral or a design adds, and sorts the result.
+  (** The board's own timing constraints. [Constraints] merges them with the clocks, the
+      peripherals' constraints and the design's, then sorts the result.
 
-      In practice these are the false paths: pins there is no point analysing, being
-      mechanical inputs and things a human looks at. Without them the timing report fills
-      up with meaningless I/O failures on switches and LEDs.
+      In practice these are false paths on pins not worth analysing: mechanical inputs
+      and outputs a person looks at. Without them the timing report fills with failures
+      on switch and LED paths.
 
-      Deliberately not "all inputs" and "all outputs". VGA and SDRAM pins are outputs,
-      but false-pathing those would discard important anaylsis results. Build the lists out of
-      the board's own pin groups rather than naming ports by hand, so a board with eight
-      displays covers all eight without any modification needed:
+      Do not false-path every input and output. VGA and SDRAM pins are outputs too, and
+      their timing matters. Build the lists from the board's pin groups, not by naming
+      ports, so the constraint covers every display the board has:
 
       {[
         let sdc_constraints =
@@ -147,36 +188,43 @@ module type Without_pins = sig
 
   (** {1 Peripherals}
 
-      Everything the board has beyond the switches, keys, LEDs and displays listed above.
-      E.g., One board may have VGA and SDRAM, while another has HDMI and Ethernet, a third
-      might have none. A board with none says [Peripheral.None].
+      Everything on the board aside from the switches, keys, LEDs and displays, e.g.,
+      VGA and SDRAM on one board, HDMI and Ethernet on another. Use  [Peripheral.None]
+      if the board doesn't have any.
 
-      Deliberately a single slot, not a field per peripheral. Named fields would mean
-      this signature deciding the board's behalf which peripherals exist. E.g., VGA is on
-      the DE10-Lite and the DE2-115 but not on most newer boards. A slot for it would
-      force every board without one to write [module Vga = Peripheral.None] just to
-      compile. It would also mean nothing in core could be added or removed without
-      editing [Board.Make], [Constraints], [Rtl_generator] and [User_application] together.
-
-      With one slot, a board composes whatever it has into a single interface, and adding
-      a peripheral to a board touches only that board. Nothing in core knows the name of
-      any peripheral. *)
+      This is one slot, not a field per peripheral. A field for VGA would force every
+      board without VGA to write [module Vga = Peripheral.None], and adding a peripheral
+      would mean editing [Board.Make], [Constraints], [Rtl_generator] and
+      [User_application]. *)
   module Peripherals : Peripheral.S
 
-  (** {1 Quartus global assignments specific to this board or device} *)
+  (** {1 Quartus assignments} *)
 
-  val extra_global_assignments : string list
+  (** The name and value of each set_global_assignment the board needs, e.g.,
+      [("ENABLE_BOOT_SEL_PIN", "OFF")]. Include quotes in the value where Quartus requires
+      them: [("INTERNAL_FLASH_UPDATE_MODE", {|"SINGLE IMAGE WITH ERAM"|})].
 
-  (** {1 Verification} *)
+      [Constraints.qsf] writes these alongside its own assignments and the design's from
+      [Build_inputs]. It raises if two of those sources set one name to different
+      values. *)
+  val global_assignments : (string * string) list
 
-  (** Where Intel's reference project for this board lives, relative to the University
-      Program tree.
+  (** .qsf lines other than set_global_assignment, written verbatim after the global
+      assignments. TODO: No board has used this yet.
 
-      TODO: nothing reads this yet. [Test_pins] does compare the DE10-Lite's pin table
-      against that reference, but the path is written into the test rather than taken from
-      here. Wiring the test to this field is what would make the check generic over
-      boards. *)
-  val reference_qsf : string option
+      These lines are not checked. A global assignment written here skips the collision
+      check, so put anything that fits in [global_assignments]. *)
+  val raw_qsf_lines : string list
+
+  (** {1 Messages} *)
+
+  (** Rules for messages that every design on this board produces because of how the
+      board is wired. Use [Message_policy.allow] with the reason each message is harmless
+      on this board. The severity floor is set by the design, not the board.
+
+      [Project.main] combines this with [Message_policy.always_allowed] and the design's
+      own policy, so a design only lists the messages it caused itself. *)
+  val message_policy : Message_policy.t
 end
 
 (** What a board author writes. *)
@@ -184,63 +232,76 @@ module type Basic = sig
   include Without_pins
 
   module Pins : sig
-    (** Clocks, switches, keys, LEDs and seven-segment: what every design gets.
-
-        Peripheral pins are not listed here. They come from the peripherals
-        themselves, so turning a peripheral on can't leave its pins out of the .qsf. *)
+    (** The clock, switch, key, LED and seven-segment pins that every design gets.
+        Peripheral pins come from [Peripherals], so enabling a peripheral always brings
+        its pins into the .qsf. *)
     val core : Pin.t list
   end
 end
 
-(** A board once [Board.Make] has finished with it. *)
+(** A board after [Board.Make]. *)
 module type S = sig
   include Without_pins
+
+  (** [name] in lowercase with every character other than a letter or digit replaced by
+      an underscore, e.g., ["de10_lite"] for ["DE10-Lite"]. The generated top level is
+      named this plus ["_top"], and it is the default Quartus project name. A board's
+      reference .qsf is test/reference/<sanitised_name>.qsf. *)
+  val sanitised_name : string
+
+  (** {1 Widths}
+
+      The widths of [Switches], [Keys] and [Leds], or 0 when the board lacks one. Write
+      [zero num_leds] in a design, not [zero 10]. *)
+
+  val num_switches : int
+  val num_keys : int
+  val num_leds : int
 
   module Pins : sig
     val core : Pin.t list
 
-    (** [core] plus the pins of every peripheral. *)
+    (** [core] and the pins of every peripheral. *)
     val all : Pin.t list
 
-    (** [all] split up by peripheral, so the generated .qsf is readable. Empty groups are
-        dropped. *)
+    (** [all] split by peripheral, for a readable .qsf. Empty groups are dropped. *)
     val groups : (string * Pin.t list) list
   end
 end
 
-(** What you can do to a board while it runs.
+(** Operations on a running board.
 
-    Shared so that a test written against a simulation can later be pointed at real
-    hardware without changing: [Board_sim] runs cycles, and a hardware backend would sleep
-    and talk to the board over JTAG.
+    A test written against [Board_sim] can later run against hardware without changes.
+    [Board_sim] runs clock cycles. A hardware backend would sleep and talk to the board
+    over JTAG.
 
-    Everything here is in the same positive logic a design sees. [press] means the button
-    is down, whatever the board does with the pin, and [displays] gives you the character
-    on the display rather than a bit pattern. *)
+    Everything here uses positive logic. [press] means the button is down, whatever level
+    the pin is at, and [displays] returns characters, not segment patterns. *)
 module type Runtime = sig
   type t
 
+  (** Raises on a board without switches. [press] and [release] raise the same way on a
+      board without keys. *)
   val set_switch : t -> int -> bool -> unit
 
-  (** Sets every switch at once from a bit pattern, switch 0 being the low bit. *)
+  (** Sets every switch from a bit pattern. Switch 0 is the low bit. *)
   val set_switches : t -> int -> unit
 
-  (** Presses key [index]. With [bounce], the pin chatters for that long before settling,
-      like a mechanical contact does and [Utilities.debounce] absorbs. The chatter is
-      applied by the next call that lets time pass, not by [press] itself.
-
-      A backend driving real hardware ignores [bounce]: the contact bounces on its own. *)
+  (** Presses key [index]. With [bounce], the pin chatters for that long before it
+      settles, like a mechanical bouncing contact. [Utilities.debounce] exists to filter
+      this. The chatter happens during the next call that advances time, not inside
+      [press]. *)
   val press : ?bounce:Time_ns.Span.t -> t -> int -> unit
 
   val release : ?bounce:Time_ns.Span.t -> t -> int -> unit
 
-  (** Lets time pass. A simulation runs the equivalent number of clock cycles. Hardware
-      would actually wait. *)
+  (** Advances time. A simulation runs the equivalent number of clock cycles. Hardware
+      would wait. *)
   val elapse : t -> Time_ns.Span.t -> unit
 
   val leds : t -> bool array
 
-  (** What each display is showing, decoded back to a character. [None] means the segments
-      spell nothing recognisable, and [Some ' '] means the display is blank. *)
+  (** The character on each display. [None] when the segments form no recognisable
+      character, [Some ' '] when the display is blank. *)
   val displays : t -> char option array
 end

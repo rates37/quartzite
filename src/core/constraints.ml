@@ -1,4 +1,3 @@
-(* constraints.ml *)
 open! Base
 open Stdio
 
@@ -10,8 +9,41 @@ module Make (B : Board_intf.S) = struct
     ]
   ;;
 
-  let global name value = Printf.sprintf "set_global_assignment -name %s %s" name value
   let quoted = Printf.sprintf "%S"
+
+  type item =
+    | Line of string
+    | Assignment of string * string
+
+  let global name value = Assignment (name, value)
+
+  let to_line = function
+    | Line line -> line
+    | Assignment (name, value) -> Build_inputs.qsf_line ~name ~value
+  ;;
+
+  let one_value_per_assignment items =
+    let seen = Hashtbl.create (module String) in
+    List.filter items ~f:(function
+      | Line _ -> true
+      | Assignment (name, _) when Build_inputs.assignment_is_repeatable name -> true
+      | Assignment (name, value) ->
+        (match Hashtbl.find seen name with
+         | None ->
+           Hashtbl.set seen ~key:name ~data:value;
+           true
+         | Some first when String.equal first value -> false
+         | Some first ->
+           raise_s
+             [%message
+               "Two contributors set one global assignment to different values"
+                 ~assignment:(name : string)
+                 (first : string)
+                 ~second:(value : string)
+                 ~hint:
+                   "Quartus keeps the last value it reads, so one of these would not \
+                    reach the fitter; set it in one place"]))
+  ;;
 
   let qsf ?(build_inputs = Build_inputs.empty) ~project ~top () =
     let top_level_entity =
@@ -20,58 +52,65 @@ module Make (B : Board_intf.S) = struct
     let pin_lines =
       List.concat_map B.Pins.groups ~f:(fun (group, pins) ->
         (Printf.sprintf "# %s" group :: List.concat_map pins ~f:Pin.to_qsf_lines) @ [ "" ])
+      |> List.map ~f:(fun line -> Line line)
+    in
+    let section assignments =
+      match assignments with
+      | [] -> []
+      | assignments ->
+        List.map assignments ~f:(fun (name, value) -> global name value) @ [ Line "" ]
     in
     List.concat
-      [ header "Pin and global assignments"
+      [ List.map (header "Pin and global assignments") ~f:(fun line -> Line line)
       ; [ global "FAMILY" (quoted (Family.to_string B.Device.family))
         ; global "DEVICE" B.device
         ; global "TOP_LEVEL_ENTITY" top_level_entity
         ; global "PROJECT_OUTPUT_DIRECTORY" "output_files"
-        ; ""
-          (* A backstop for pins this file doesn't assign. Every pin we do assign gets
-             its own IO_STANDARD line below. Relying on this global instead is what makes
-             I/O banks collide; see the note on [qsf] in the .mli. *)
+        ; global "NUM_PARALLEL_PROCESSORS" "ALL"
+        ; Line ""
         ; global "STRATIX_DEVICE_IO_STANDARD" (quoted "3.3-V LVTTL")
         ; global "RESERVE_ALL_UNUSED_PINS_WEAK_PULLUP" (quoted "AS INPUT TRI-STATED")
-        ; ""
-          (* Without these the .sta.rpt has one slack number per clock but nothing about
-             where it came from. With them the timing analyser writes a panel per clock
-             and corner listing the tightest paths, which is what [Report.worst_paths]
-             reads. *)
+        ; Line ""
         ; global "TIMEQUEST_REPORT_WORST_CASE_TIMING_PATHS" "ON"
         ; global "TIMEQUEST_REPORT_NUM_WORST_CASE_TIMING_PATHS" "20"
-        ; ""
+        ; Line ""
         ; global "VERILOG_FILE" (top ^ ".v")
         ; global "SDC_FILE" (project ^ ".sdc")
-        ; ""
+        ; Line ""
         ]
-        (* After the board's own file list so a design's extra sources read as additions
-           to it and not part of it. *)
-      ; (match Build_inputs.qsf_assignments build_inputs with
+      ; section (Build_inputs.assignments build_inputs)
+      ; section B.global_assignments
+      ; (match B.raw_qsf_lines with
          | [] -> []
-         | assignments -> assignments @ [ "" ])
-      ; (match B.extra_global_assignments with
+         | lines -> List.map lines ~f:(fun line -> Line line) @ [ Line "" ])
+      ; (match Build_inputs.instance_assignments build_inputs with
          | [] -> []
-         | assignments -> assignments @ [ "" ])
+         | assignments ->
+           List.map assignments ~f:(fun assignment ->
+             Line (Build_inputs.Instance_assignment.to_qsf_line assignment))
+           @ [ Line "" ])
       ; pin_lines
       ]
+    |> one_value_per_assignment
+    |> List.map ~f:to_line
     |> String.concat_lines
   ;;
 
-  (* A blank line between one group of constraints and the next, and none inside a
-     group. Nothing is emitted for a group whose constraints all produce no lines, which
-     is what a false path over an empty pin list does. *)
   let sdc ?(build_inputs = Build_inputs.empty) () =
     let constraints =
       List.concat
         [ List.map B.clocks ~f:(fun clock -> Sdc.Create_clock clock)
-        ; [ Sdc.Derive_clock_uncertainty ]
+        ; [ Sdc.Derive_clock_uncertainty
+          ; Sdc.asynchronous_clock_groups ~clocks:B.clocks ~related:B.related_clock_groups
+          ]
         ; B.sdc_constraints
         ; B.Peripherals.sdc_constraints
         ; Build_inputs.sdc_constraints build_inputs
         ]
       |> Sdc.sort
     in
+    (* Groups are separated by one blank line. A group with no lines (e.g. a false path
+       over an empty pin list) is dropped. *)
     let groups =
       List.group constraints ~break:(fun left right -> Sdc.group left <> Sdc.group right)
       |> List.map ~f:(List.concat_map ~f:Sdc.to_lines)
@@ -82,11 +121,11 @@ module Make (B : Board_intf.S) = struct
   ;;
 
   let qpf ~project ~quartus_version =
-    (* Quartus writes a DATE line here, but we don't, as a timestamp would make the output
-       different on every run and break the golden-file test. *)
     List.concat
       [ header "Project file"
-      ; [ Printf.sprintf "QUARTUS_VERSION = %S" quartus_version
+      ; (* Note: Quartus also writes a DATE line, but a timestamp would change the file on
+           every run and break the golden-file test. *)
+        [ Printf.sprintf "QUARTUS_VERSION = %S" quartus_version
         ; ""
         ; "# Revisions"
         ; ""

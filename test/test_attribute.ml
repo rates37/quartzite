@@ -1,4 +1,3 @@
-(* test_attribute.ml *)
 open! Core
 open Hardcaml
 open Hardcaml.Signal
@@ -63,9 +62,6 @@ let%expect_test "the names and values Quartus is given" =
 ;;
 
 let%expect_test "the block RAM name comes from the device family" =
-  (* Both families use the M9K, so the two agree for now. Routing the attributes
-     through the device so that a family whose block RAM is not the M9K gets
-     the right name without call site changing. *)
   show Quartzite_max10.Attribute.Ram_style.block;
   show Quartzite_cyclone4.Attribute.Ram_style.block;
   [%expect
@@ -86,15 +82,13 @@ let%expect_test "apply attaches to a signal, and accumulates" =
     |}]
 ;;
 
-(* A two-stage synchroniser. Both registers hold the same value one cycle apart, so
-   synthesis is free to merge them into one and defeat the chain. [preserve] and
-   [dont_merge] stop it. *)
-let synchronizer (module A : Attribute_intf.S) ~clock ~stages signal =
-  let spec = Reg_spec.create ~clock () in
-  let attributes = A.[ preserve true; dont_merge true ] in
-  List.init stages ~f:Fn.id
-  |> List.fold ~init:signal ~f:(fun signal stage ->
-    A.apply attributes (reg spec signal -- [%string "sync_%{stage#Int}"]))
+let synchronizer attribute ~clock ~stages signal =
+  Utilities.register_chain
+    attribute
+    ~spec:(Reg_spec.create ~clock ())
+    ~name:"sync"
+    ~stages
+    signal
 ;;
 
 let%expect_test "the attributes reach the generated Verilog" =

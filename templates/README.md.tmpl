@@ -25,8 +25,8 @@ cycle.
 `quartzite doctor` prints the Quartus install that was found, whether it can build in the
 current directory, and what is on the JTAG chain. Paste its output into a bug report.
 
-A Windows Quartus run from WSL can only build in a directory Windows can see, so keep this
-project under `/mnt/c/...`. On the Linux side of WSL the compile stops before Quartus
+A Windows Quartus run from WSL builds only under `/mnt/`, so keep this project under
+`/mnt/c/...`. On the Linux side of WSL the compile stops before Quartus
 starts, with a message saying so.
 
 ## Iterating

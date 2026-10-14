@@ -1,15 +1,20 @@
-(* report.ml *)
 open! Core
 
-type resources =
-  { logic_elements : int
-  ; registers : int
-  ; memory_bits : int
-  ; multipliers : int
-  ; pins : int
-  ; plls : int
+type usage =
+  { used : int
+  ; available : int option
   }
-[@@deriving sexp_of, equal]
+[@@deriving sexp, equal]
+
+type resources =
+  { logic_elements : usage
+  ; registers : usage
+  ; memory_bits : usage
+  ; multipliers : usage
+  ; pins : usage
+  ; plls : usage
+  }
+[@@deriving sexp, equal]
 
 type timing =
   { clock : string
@@ -18,7 +23,7 @@ type timing =
   ; setup_slack_ns : float option
   ; hold_slack_ns : float option
   }
-[@@deriving sexp_of, equal]
+[@@deriving sexp, equal]
 
 type path =
   { clock : string
@@ -55,39 +60,42 @@ type t =
   ; usage_by_entity : entity_usage list
   ; pin_assignments : pin_assignment list
   ; unconstrained_paths : string list
-  ; critical_warnings : string list
-  ; (* Kept so [to_string_hum] can show which corner a slack came from. The [timing]
-       records above only carry the worst. *)
-    slacks_by_corner : (string * (string * float option * float option) list) list
+  ; scraped_critical_warnings : Quartus_message.t list
+    (* From the report text. Used only if no db/ was read. *)
+  ; slacks_by_corner : (string * (string * float option * float option) list) list
+    (* Per corner, for [to_string_hum]. [timing] stores the worst. *)
   ; messages : Quartus_message.t list
-  ; (* Where the report came from, so an assertion about something the report does not
-       contain can say which files were checked. *)
-    sources : string list
+  ; sources : string list
   }
 
-(* A large design has thousands of paths in the report and it's unlikely to read
-   past the first few. *)
 let default_path_count = 5
 let resources t = t.resources
 let timing t = t.timing
 let usage_by_entity t = t.usage_by_entity
 let pin_assignments t = t.pin_assignments
 let unconstrained_paths t = t.unconstrained_paths
-let critical_warnings t = t.critical_warnings
-let messages t = t.messages
 
-let worst_paths ?(count = default_path_count) t =
-  List.sort t.paths ~compare:(fun a b -> Float.compare a.slack_ns b.slack_ns)
+let tightest ?(count = default_path_count) paths =
+  List.sort paths ~compare:(fun a b -> Float.compare a.slack_ns b.slack_ns)
   |> fun paths -> List.take paths count
 ;;
 
+let worst_paths ?count t = tightest ?count t.paths
+
+(* Two sources are never combined so a critical warning appears in both -> merge would
+   report it twice. *)
+let messages t =
+  if List.is_empty t.messages then t.scraped_critical_warnings else t.messages
+;;
+
 let messages_at_least t severity =
-  List.filter t.messages ~f:(fun message ->
+  List.filter (messages t) ~f:(fun (message : Quartus_message.t) ->
     Quartus_message.compare_severity message.severity severity >= 0)
 ;;
 
-(* Every Quartus report is made of tables that look like
+(* Every Quartus report is a series of tables like:
 
+   {v
      +-------+-------+
      ; Title         ;
      +-------+-------+
@@ -95,9 +103,10 @@ let messages_at_least t severity =
      +-------+-------+
      ; clk50 ; 15.418;
      +-------+-------+
+   v}
 
-   A title row is a single cell; anything with more is a header or data. Rather than
-   regex each field out of the file, parse the tables once and look rows up. *)
+   A row with one cell is a title, then a row of several is the table header, then the
+   data rows. The tables are looked up by title. *)
 module Table = struct
   type t =
     { title : string
@@ -134,9 +143,7 @@ module Table = struct
       then ()
       else (
         match cells line with
-        | None ->
-          (* Prose between tables ends whatever we were in. *)
-          flush ()
+        | None -> flush ()
         | Some cells ->
           (match !current, cells with
            | None, [ title ] -> current := Some { title; headers = []; rows = [] }
@@ -158,7 +165,6 @@ module Table = struct
   ;;
 end
 
-(* "113 / 49,760 ( < 1 % )" and "47" -> 113 and 47 respectively. *)
 let leading_int text =
   let digits =
     String.strip text
@@ -168,7 +174,6 @@ let leading_int text =
   if String.is_empty digits then None else Int.of_string_opt digits
 ;;
 
-(* "218.25 MHz" -> 218.25 *)
 let leading_float text =
   let text = String.strip text in
   let number =
@@ -181,18 +186,31 @@ let leading_float text =
 let two_column_lookup table ~keys =
   List.find_map keys ~f:(fun key ->
     List.find_map table.Table.rows ~f:(function
-      | name :: value :: _ when String.equal (String.strip name) key -> leading_int value
+      | name :: value :: _ when String.equal (String.strip name) key -> Some value
       | _ -> None))
 ;;
+
+let usage_of_cell cell =
+  match String.lsplit2 cell ~on:'/' with
+  | None -> Option.map (leading_int cell) ~f:(fun used -> { used; available = None })
+  | Some (used, available) ->
+    Option.map (leading_int used) ~f:(fun used ->
+      { used; available = leading_int available })
+;;
+
+let no_usage = { used = 0; available = None }
 
 let parse_resources tables =
   match Table.find tables ~title:"Fitter Summary" with
   | None -> Or_error.error_string "No Fitter Summary table in the fitter report"
   | Some summary ->
-    let get keys = Option.value (two_column_lookup summary ~keys) ~default:0 in
+    let get keys =
+      two_column_lookup summary ~keys
+      |> Option.bind ~f:usage_of_cell
+      |> Option.value ~default:no_usage
+    in
     Ok
-      { (* Families disagree on what to call the basic logic unit. *)
-        logic_elements =
+      { logic_elements =
           get
             [ "Total logic elements"
             ; "Logic utilization (in ALMs)"
@@ -211,7 +229,6 @@ let parse_resources tables =
       }
 ;;
 
-(* Table titles are "<corner> Model Fmax Summary" and so on. *)
 let corner_of title ~suffix =
   String.chop_suffix (String.strip title) ~suffix
   |> Option.map ~f:(fun corner -> String.strip corner)
@@ -268,8 +285,6 @@ let parse_timing tables =
   in
   let timing =
     List.map clocks ~f:(fun clock ->
-      (* Fmax is quoted at the slow, hot corner by convention. Fall back to whatever the
-         report has if that model is missing. *)
       let for_clock = List.filter fmax ~f:(fun (_, c, _, _) -> String.equal c clock) in
       let chosen =
         List.find for_clock ~f:(fun (corner, _, _, _) ->
@@ -299,10 +314,6 @@ let parse_timing tables =
   timing, corners
 ;;
 
-(* Path detail is reported one table per corner, per clock, per kind, titled
-   "Slow 1200mV 85C Model Setup: 'clk50'". Quartus writes these only when
-   TIMEQUEST_REPORT_WORST_CASE_TIMING_PATHS is on, which the generated .qsf
-   must set. *)
 let path_table_title title =
   let title = String.strip title in
   List.find_map
@@ -354,26 +365,22 @@ let parse_usage_by_entity tables =
         | Some name when not (String.is_empty (String.strip name)) ->
           Some (String.strip name)
         | _ ->
-          (* The node column is indented to show depth and ends in a bar. A family whose
-             report has no full-hierarchy column leaves this as the only name. *)
           column table.headers row ~name:"Compilation Hierarchy Node"
           |> Option.map ~f:(fun node ->
             String.strip node |> String.strip ~drop:(Char.equal '|'))
       in
       Option.map entity ~f:(fun entity ->
         { entity
-        ; (* Families disagree on what to call the basic logic unit, as they do in the
-             fitter summary. *)
-          logic_elements =
+        ; logic_elements =
             get [ "Combinational ALUTs"; "Logic Cells"; "Combinational Functions" ]
         ; registers = get [ "Dedicated Logic Registers"; "LC Registers"; "Registers" ]
         ; memory_bits = get [ "Memory Bits"; "M9K Bits" ]
         }))
 ;;
 
-(* The .pin file is fixed columns separated by colons under a single header line, so
-   it gets its own parser. *)
-let parse_pin_file text =
+(* The .pin file is fixed columns separated by colons under one header line. Not in table
+   format. *)
+let pin_assignments_of_string text =
   let lines = String.split_lines text in
   let fields line = String.split line ~on:':' |> List.map ~f:String.strip in
   match
@@ -410,8 +417,6 @@ let parse_pin_file text =
           }))
 ;;
 
-let pin_assignments_of_string = parse_pin_file
-
 let parse_unconstrained tables =
   match Table.find tables ~title:"Unconstrained Paths Summary" with
   | None -> []
@@ -431,12 +436,40 @@ let parse_critical_warnings text =
   |> List.filter ~f:(fun line -> String.is_prefix line ~prefix:"Critical Warning")
   |> List.map ~f:String.strip
   |> List.dedup_and_sort ~compare:String.compare
+  |> List.map ~f:(fun line ->
+    let code, text =
+      match String.lsplit2 line ~on:':' with
+      | None -> 0, line
+      | Some (prefix, text) ->
+        (match
+           String.chop_prefix prefix ~prefix:"Critical Warning ("
+           |> Option.bind ~f:(String.chop_suffix ~suffix:")")
+           |> Option.bind ~f:Int.of_string_opt
+         with
+         | Some code -> code, String.strip text
+         | None -> 0, line)
+    in
+    { Quartus_message.severity = Critical_warning; code; symbol = ""; tool = ""; text })
 ;;
 
-let of_strings ?map ?pin ~timing:timing_text ~fitter () =
+let no_resources =
+  { logic_elements = no_usage
+  ; registers = no_usage
+  ; memory_bits = no_usage
+  ; multipliers = no_usage
+  ; pins = no_usage
+  ; plls = no_usage
+  }
+;;
+
+let of_strings ?map ?pin ?fitter ~timing:timing_text () =
   let open Or_error.Let_syntax in
   let timing_tables = Table.parse timing_text in
-  let%map resources = parse_resources (Table.parse fitter) in
+  let%map resources =
+    match fitter with
+    | None -> Ok no_resources
+    | Some fitter -> parse_resources (Table.parse fitter)
+  in
   let timing, slacks_by_corner = parse_timing timing_tables in
   { resources
   ; timing
@@ -444,14 +477,14 @@ let of_strings ?map ?pin ~timing:timing_text ~fitter () =
   ; usage_by_entity =
       Option.value_map map ~default:[] ~f:(fun map ->
         parse_usage_by_entity (Table.parse map))
-  ; pin_assignments = Option.value_map pin ~default:[] ~f:parse_pin_file
+  ; pin_assignments = Option.value_map pin ~default:[] ~f:pin_assignments_of_string
   ; unconstrained_paths = parse_unconstrained timing_tables
-  ; critical_warnings =
-      parse_critical_warnings timing_text @ parse_critical_warnings fitter
-      |> List.dedup_and_sort ~compare:String.compare
+  ; scraped_critical_warnings =
+      parse_critical_warnings timing_text
+      @ Option.value_map fitter ~default:[] ~f:parse_critical_warnings
+      |> List.dedup_and_sort ~compare:Quartus_message.compare
   ; slacks_by_corner
-  ; (* Messages come from the .qmsg files, which [of_strings] has not been given. *)
-    messages = []
+  ; messages = []
   ; sources = [ "the strings passed to [of_strings]" ]
   }
 ;;
@@ -496,13 +529,9 @@ let find_report ?project dir ~suffix =
                 ~hint:"pass [~project] to say which one to read"]))
 ;;
 
-let of_output_dir ?db_dir ?project dir =
+let read_output_dir ?db_dir ?project dir ~timing ~fitter =
   let open Or_error.Let_syntax in
   let find_report = find_report ?project in
-  let%bind timing = find_report dir ~suffix:".sta.rpt" in
-  let%bind fitter = find_report dir ~suffix:".fit.rpt" in
-  (* The synthesis report and the pin-out file are not required. A directory holding only
-     what the timing analyser and the fitter wrote still parses. *)
   let optional suffix =
     find_report dir ~suffix |> Or_error.ok |> Option.map ~f:In_channel.read_all
   in
@@ -510,11 +539,11 @@ let of_output_dir ?db_dir ?project dir =
     of_strings
       ?map:(optional ".map.rpt")
       ?pin:(optional ".pin")
+      ?fitter:(Option.map fitter ~f:In_channel.read_all)
       ~timing:(In_channel.read_all timing)
-      ~fitter:(In_channel.read_all fitter)
       ()
   in
-  let t = { t with sources = [ timing; fitter ] } in
+  let t = { t with sources = timing :: Option.to_list fitter } in
   match db_dir with
   | None -> return t
   | Some db_dir ->
@@ -522,8 +551,20 @@ let of_output_dir ?db_dir ?project dir =
     { t with messages }
 ;;
 
-(* An analysis that produced nothing passes every check made of its results, which is the
-   failure this module exists to catch. *)
+let of_output_dir ?db_dir ?project dir =
+  let open Or_error.Let_syntax in
+  let%bind timing = find_report ?project dir ~suffix:".sta.rpt" in
+  let%bind fitter = find_report ?project dir ~suffix:".fit.rpt" in
+  read_output_dir ?db_dir ?project dir ~timing ~fitter:(Some fitter)
+;;
+
+let timing_of_output_dir ?db_dir ?project dir =
+  let open Or_error.Let_syntax in
+  let%bind timing = find_report ?project dir ~suffix:".sta.rpt" in
+  let fitter = find_report ?project dir ~suffix:".fit.rpt" |> Or_error.ok in
+  read_output_dir ?db_dir ?project dir ~timing ~fitter
+;;
+
 let assert_meets_timing t =
   if List.is_empty t.timing
   then
@@ -532,8 +573,8 @@ let assert_meets_timing t =
         "The timing report has no clocks in it, so nothing was analysed"
           ~read:(t.sources : string list)
           ~hint:
-            "check that the .sdc constrains a clock the design actually has, and that \
-             the timing analyser ran to completion"];
+            "check that the .sdc constrains a clock the design has, and that the timing \
+             analyser ran to completion"];
   let slacks timing = [ "setup", timing.setup_slack_ns; "hold", timing.hold_slack_ns ] in
   let missing =
     List.concat_map t.timing ~f:(fun timing ->
@@ -564,17 +605,13 @@ let assert_meets_timing t =
   then (
     let field name sexp = Sexp.List [ Sexp.Atom name; sexp ] in
     let violating =
-      List.filter t.paths ~f:(fun path -> Float.is_negative path.slack_ns)
-      |> List.sort ~compare:(fun a b -> Float.compare a.slack_ns b.slack_ns)
-      |> fun paths -> List.take paths default_path_count
+      tightest (List.filter t.paths ~f:(fun path -> Float.is_negative path.slack_ns))
     in
     raise_s
       (Sexp.List
          ([ Sexp.Atom "Design does not meet timing"
           ; [%sexp (failures : (string * string * float) list)]
           ]
-          (* The paths are only there if the report carried the per-path panels, so the
-             field is left out rather than shown empty. *)
           @ (match violating with
              | [] -> []
              | paths -> [ field "worst_paths" [%sexp (paths : path list)] ])
@@ -596,43 +633,89 @@ let assert_fully_constrained t =
           ~read:(t.sources : string list)
           ~hint:
             "an unconstrained path is not analysed at all, so timing closure says \
-             nothing about it; constrain it in the .sdc or false-path it deliberately"]
+             nothing about it; constrain it in the .sdc or declare it a false path"]
 ;;
 
-let assert_no_unexpected_messages t ~allowed =
-  let allowed = Int.Set.of_list allowed in
+type violation =
+  { message : Quartus_message.t
+  ; promoted_because : string option [@sexp.option]
+  }
+[@@deriving sexp_of]
+
+let assert_messages_allowed messages ~policy =
   let unexpected =
-    messages_at_least t Warning
-    |> List.filter ~f:(fun (message : Quartus_message.t) ->
-      not (Set.mem allowed message.code))
+    Message_policy.violations policy messages
+    |> List.map ~f:(fun (message, promoted_because) -> { message; promoted_because })
   in
   if not (List.is_empty unexpected)
   then
     raise_s
       [%message
-        "Quartus produced warnings that are not in the allowlist"
-          ~_:(unexpected : Quartus_message.t list)
+        "Quartus produced messages the policy fails on"
+          ~_:(unexpected : violation list)
           ~codes:
-            (List.map unexpected ~f:(fun message -> message.code)
+            (List.map unexpected ~f:(fun { message; _ } -> message.code)
              |> List.dedup_and_sort ~compare:Int.compare
              : int list)
           ~hint:
             "look each code up in Intel's message list, then either fix the design or \
-             add the code to [~allowed] with a comment saying why it is acceptable"]
+             add a [Message_policy.allow] rule for it saying why it is acceptable"]
 ;;
 
-let assert_fits_within t (budget : resources) =
+let assert_no_unexpected_messages t ~policy = assert_messages_allowed (messages t) ~policy
+
+let with_thousands_separators n =
+  let digits = Int.to_string n in
+  let length = String.length digits in
+  String.foldi digits ~init:"" ~f:(fun index text c ->
+    let separate =
+      index > 0 && (length - index) % 3 = 0 && Char.is_digit digits.[index - 1]
+    in
+    text ^ (if separate then "," else "") ^ String.of_char c)
+;;
+
+(* Rounds to whole per cent and prints "< 1%" below one. *)
+let percentage ~used ~available =
+  let fraction = Float.of_int used /. Float.of_int available in
+  if used > 0 && Float.(fraction < 0.01)
+  then "< 1%"
+  else Printf.sprintf "%.0f%%" (fraction *. 100.)
+;;
+
+let usage_to_string { used; available } =
+  match available with
+  | Some available when available > 0 ->
+    Printf.sprintf
+      "%s / %s (%s)"
+      (with_thousands_separators used)
+      (with_thousands_separators available)
+      (percentage ~used ~available)
+  | _ -> with_thousands_separators used
+;;
+
+(* List pairing each resource with its name, report figure and capacity fields. *)
+let fields =
+  [ ( "logic elements"
+    , (fun (r : resources) -> r.logic_elements)
+    , fun (c : Capacity.t) -> c.logic_elements )
+  ; ("registers", (fun r -> r.registers), fun c -> c.registers)
+  ; ("memory bits", (fun r -> r.memory_bits), fun c -> c.memory_bits)
+  ; ("multipliers", (fun r -> r.multipliers), fun c -> c.multipliers)
+  ; ("pins", (fun r -> r.pins), fun c -> c.pins)
+  ; ("plls", (fun r -> r.plls), fun c -> c.plls)
+  ]
+;;
+
+let resource_fields =
+  List.map fields ~f:(fun (name, of_resources, _) -> name, of_resources)
+;;
+
+let assert_fits_within t (budget : Capacity.t) =
   let over =
-    [ "logic elements", t.resources.logic_elements, budget.logic_elements
-    ; "registers", t.resources.registers, budget.registers
-    ; "memory bits", t.resources.memory_bits, budget.memory_bits
-    ; "multipliers", t.resources.multipliers, budget.multipliers
-    ; "pins", t.resources.pins, budget.pins
-    ; "PLLs", t.resources.plls, budget.plls
-    ]
-    (* Zero means "no budget given" rather than "must use none of it", so that a caller can
-       specify only the resources that matter to it. *)
-    |> List.filter ~f:(fun (_, used, allowed) -> allowed > 0 && used > allowed)
+    List.filter_map fields ~f:(fun (name, of_resources, of_capacity) ->
+      let used = (of_resources t.resources).used in
+      let allowed = of_capacity budget in
+      Option.some_if (allowed > 0 && used > allowed) (name, used, allowed))
   in
   if not (List.is_empty over)
   then
@@ -640,10 +723,83 @@ let assert_fits_within t (budget : resources) =
       [%message "Design does not fit within budget" ~_:(over : (string * int * int) list)]
 ;;
 
-(* The .qsf spells a location like "PIN_A8" and the .pin file spells the same pin as "A8". *)
-let normalise_location location =
-  let location = String.strip location |> String.uppercase in
-  Option.value (String.chop_prefix location ~prefix:"PIN_") ~default:location
+let assert_fits_within_fraction t ~fraction =
+  if Float.(fraction <= 0. || fraction > 1.)
+  then
+    raise_s
+      [%message
+        "A fraction of the part is between 0 and 1"
+          ~given:(fraction : float)
+          ~hint:"0.9 means 90 per cent of each resource the fit report gives a total for"];
+  let checked =
+    List.filter_map fields ~f:(fun (name, of_resources, _) ->
+      let { used; available } = of_resources t.resources in
+      Option.bind available ~f:(fun available ->
+        Option.some_if (available > 0) (name, used, available)))
+  in
+  if List.is_empty checked
+  then
+    raise_s
+      [%message
+        "The fitter report gives no capacity for any resource, so nothing was checked"
+          ~read:(t.sources : string list)
+          ~hint:
+            "the Fitter Summary writes each figure as \"used / available\"; check that \
+             the report is a fitter report and that it parsed"];
+  let over =
+    List.filter_map checked ~f:(fun (name, used, available) ->
+      Option.some_if
+        Float.(of_int used > of_int available * fraction)
+        (name, used, available))
+  in
+  if not (List.is_empty over)
+  then
+    raise_s
+      [%message
+        "Design uses more of the part than allowed"
+          ~allowed:(Printf.sprintf "%.1f%% of each resource" (fraction *. 100.) : string)
+          ~_:(over : (string * int * int) list)]
+;;
+
+type disagreement =
+  { resource : string
+  ; declared : int
+  ; fitter_reported : int
+  }
+[@@deriving sexp_of]
+
+let assert_capacity_matches t (capacity : Capacity.t) =
+  let compared =
+    List.filter_map fields ~f:(fun (name, of_resources, of_capacity) ->
+      let declared = of_capacity capacity in
+      Option.bind (of_resources t.resources).available ~f:(fun reported ->
+        Option.some_if
+          (declared > 0 && reported > 0)
+          { resource = name; declared; fitter_reported = reported }))
+  in
+  if List.is_empty compared
+  then
+    raise_s
+      [%message
+        "Nothing in the fitter report and the declared capacity could be compared"
+          ~read:(t.sources : string list)
+          ~hint:
+            "either the report carries no totals or the device declares none, so this \
+             check confirmed nothing"];
+  let differing =
+    List.filter compared ~f:(fun { declared; fitter_reported; _ } ->
+      declared <> fitter_reported)
+  in
+  if not (List.is_empty differing)
+  then
+    raise_s
+      [%message
+        "The device declares a different capacity from the one the fitter reported"
+          ~_:(differing : disagreement list)
+          ~read:(t.sources : string list)
+          ~hint:
+            "the fitter report describes the part it fitted; correct the device module, \
+             since a design is checked against its figures before a compile"]
 ;;
 
 type pin_problem =
@@ -681,8 +837,8 @@ let assert_pins_honoured t pins =
         match Map.find placed (String.lowercase name) with
         | None -> Some Not_assigned
         | Some assignment ->
-          let asked = normalise_location pin.location in
-          let placed = normalise_location assignment.location in
+          let asked = Pin.normalise_location pin.location in
+          let placed = Pin.normalise_location assignment.location in
           if not (String.equal asked placed)
           then Some (Placed_elsewhere { asked; placed })
           else if
@@ -711,16 +867,12 @@ let assert_pins_honoured t pins =
              differs"]
 ;;
 
-let to_string_hum t =
+let to_string_hum ?policy t =
   let buffer = Buffer.create 512 in
   let line format = Printf.ksprintf (Buffer.add_string buffer) format in
   line "resources\n";
-  line "  logic elements %d\n" t.resources.logic_elements;
-  line "  registers      %d\n" t.resources.registers;
-  line "  memory bits    %d\n" t.resources.memory_bits;
-  line "  multipliers    %d\n" t.resources.multipliers;
-  line "  pins           %d\n" t.resources.pins;
-  line "  plls           %d\n" t.resources.plls;
+  List.iter fields ~f:(fun (name, of_resources, _) ->
+    line "  %-14s %s\n" name (usage_to_string (of_resources t.resources)));
   let show ~decimals =
     Option.value_map ~default:"-" ~f:(Printf.sprintf "%.*f" decimals)
   in
@@ -769,15 +921,14 @@ let to_string_hum t =
   then (
     line "unconstrained\n";
     List.iter t.unconstrained_paths ~f:(fun path -> line "  %s\n" path));
-  if not (List.is_empty t.critical_warnings)
-  then (
-    line "critical warnings\n";
-    List.iter t.critical_warnings ~f:(fun warning -> line "  %s\n" warning));
-  let warnings = messages_at_least t Warning in
-  if not (List.is_empty warnings)
+  let described =
+    Message_policy.describe_all
+      (Option.value policy ~default:Message_policy.empty)
+      (messages t)
+  in
+  if not (List.is_empty described)
   then (
     line "messages\n";
-    List.iter warnings ~f:(fun message ->
-      line "  %s\n" (Quartus_message.to_string_hum message)));
+    List.iter described ~f:(fun message -> line "  %s\n" message));
   Buffer.contents buffer
 ;;

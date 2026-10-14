@@ -1,7 +1,8 @@
-(* board_sim.ml *)
 open! Core
 open Hardcaml
 module Waveform = Hardcaml_waveterm_cyclesim.Waveform
+module Wave = Hardcaml_waveterm_cyclesim.Wave
+module Wave_data = Hardcaml_waveterm_cyclesim.Data
 
 module Make (B : Board_intf.S) = struct
   module Generator = Rtl_generator.Make (B)
@@ -12,21 +13,87 @@ module Make (B : Board_intf.S) = struct
     ; inputs : Bits.t ref Generator.Top.I.t
     ; outputs : Bits.t ref Generator.Top.O.t
     ; waveform : Waveform.t option
-    ; (* What [elapse] converts a span against. The board's primary clock unless a test
-         asked for another one. *)
-      clock : Clock.t
-    ; (* One queue per key, holding the levels a bouncing press still has to apply, one
-         per cycle. [press] fills it and [cycles] drains it. *)
-      bounce : bool Queue.t array
+    ; clock : Clock.t
+    ; bounce : bool Queue.t array
+      (* Per key, the levels a bouncing press applies on the coming cycles, one per cycle.
+         [set_key] fills the queue and [cycles] empties it. *)
+    ; driven : (string * Bits.t ref) list
+    ; initial : (string * Bits.t) list
+    ; previous : Bits.t array
+    ; mutable cycle : int
+    ; mutable recorded : Vendor_sim.Stimulus.change list (* Newest first. *)
     }
 
-  (* A mechanical contact makes and breaks several times before it settles. Eight segments
-   of equal length is enough chatter to break an undebounced design, and it is a fixed
-   pattern rather than a random one so an expect test can reproduce exactly. *)
+  (* A bounce alternates between the two levels in 8 segments of equal length. The pattern
+     is deterministic, so an expect test output is reproducible. *)
   let bounce_segments = 8
   let waveform t = t.waveform
 
-  (* Ports are a [Bits.t ref]. Changing one switch means rebuilding the whole word. *)
+  let save_vcd t ~file =
+    let waveform =
+      match t.waveform with
+      | Some waveform -> waveform
+      | None ->
+        raise_s
+          [%message
+            "This simulation recorded no waveform, so there is nothing to write"
+              ~hint:"pass [~waves:true] to [create]"]
+    in
+    let traced =
+      Array.to_list (Waveform.waves waveform)
+      |> List.filter_map ~f:(fun wave ->
+        match (wave : Wave.t) with
+        | Empty _ | Clock _ -> None
+        | Binary (name, data) | Data (name, data, _, _) ->
+          Option.some_if
+            (not
+               (List.exists B.clocks ~f:(fun (clock : Clock.t) ->
+                  String.equal clock.port name)))
+            (name, data))
+    in
+    let generator = Vcd.Var.Generator.create () in
+    let variable ~name ~width =
+      Vcd.Var.create ~name ~id:(Vcd.Var.Generator.next generator) ~width ()
+    in
+    let clock = variable ~name:t.clock.port ~width:1 in
+    let signals =
+      List.map traced ~f:(fun (name, data) ->
+        variable ~name ~width:(Wave_data.width data), data, ref "")
+    in
+    let period_ps = Float.iround_nearest_exn (Clock.period_ns t.clock *. 1000.) in
+    let recorded =
+      List.fold traced ~init:0 ~f:(fun longest (_, data) ->
+        Int.max longest (Wave_data.length data))
+    in
+    Out_channel.with_file file ~f:(fun channel ->
+      Vcd.write_header
+        channel
+        ~config:{ Vcd.Config.default with timescale = Ps 1 }
+        ~scopes:
+          [ Vcd.Scope.create
+              ~name:B.sanitised_name
+              ~vars:(clock :: List.map signals ~f:(fun (variable, _, _) -> variable))
+              ()
+          ];
+      for cycle = 0 to recorded - 1 do
+        Vcd.write_time channel (cycle * period_ps);
+        Vcd.Var.write_string channel clock "1";
+        List.iter signals ~f:(fun (variable, data, previous) ->
+          if cycle < Wave_data.length data
+          then (
+            let value = Bits.to_bstr (Wave_data.get data cycle) in
+            if not (String.equal value !previous)
+            then (
+              Vcd.Var.write_string channel variable value;
+              previous := value)));
+        Vcd.write_time channel ((cycle * period_ps) + (period_ps / 2));
+        Vcd.Var.write_string channel clock "0"
+      done)
+  ;;
+
+  (* The port value passes through an OCaml [int], which limits a port to 62 bits.
+     Currently the widest used input on a supported board is the 18 switches of
+     the DE2-115. *)
   let set_bit port ~index ~high =
     let width = Bits.width !port in
     if index < 0 || index >= width
@@ -42,9 +109,40 @@ module Make (B : Board_intf.S) = struct
 
   let get_bit port ~index = Bits.to_int (Bits.select !port index index) = 1
 
-  (* A key reads low when pressed on a board wired that way, so "released" is not
-     necessarily zero and the inputs cannot just be left at their initial value. *)
+  let fixed_port ~peripheral ports =
+    match ports with
+    | [ port ] -> port
+    | _ ->
+      raise_s
+        [%message
+          "This board has no such peripheral"
+            ~board:(B.name : string)
+            ~(peripheral : string)]
+  ;;
+
+  let switches_port inputs =
+    fixed_port ~peripheral:"switches" (B.Switches.to_list inputs.Generator.Top.I.switches)
+  ;;
+
+  let keys_port inputs =
+    fixed_port ~peripheral:"keys" (B.Keys.to_list inputs.Generator.Top.I.keys)
+  ;;
+
+  let leds_port outputs =
+    fixed_port ~peripheral:"leds" (B.Leds.to_list outputs.Generator.Top.O.leds)
+  ;;
+
   let key_level ~pressed = if B.keys_active_low then not pressed else pressed
+
+  (* Clock ports are excluded. A generated testbench drives them from the board's
+     frequencies *)
+  let driven_ports inputs =
+    let clock_ports = List.map B.clocks ~f:(fun (clock : Clock.t) -> clock.port) in
+    Generator.Top.I.(
+      to_list (map2 port_names_and_widths inputs ~f:(fun (name, _) port -> name, port)))
+    |> List.filter ~f:(fun (name, _) ->
+      not (List.mem clock_ports name ~equal:String.equal))
+  ;;
 
   let create ?(waves = false) ?(clock = B.primary_clock) design =
     let scope = Scope.create ~flatten_design:true () in
@@ -56,23 +154,38 @@ module Make (B : Board_intf.S) = struct
         Some waveform, sim)
       else None, sim
     in
-    let t =
-      { sim
-      ; inputs = Cyclesim.inputs sim
-      ; outputs = Cyclesim.outputs sim
-      ; waveform
-      ; clock
-      ; bounce = Array.init B.num_keys ~f:(fun _ -> Queue.create ())
-      }
-    in
+    let inputs = Cyclesim.inputs sim in
     for index = 0 to B.num_keys - 1 do
-      set_bit t.inputs.keys ~index ~high:(key_level ~pressed:false)
+      set_bit (keys_port inputs) ~index ~high:(key_level ~pressed:false)
     done;
-    t
+    let driven = driven_ports inputs in
+    { sim
+    ; inputs
+    ; outputs = Cyclesim.outputs sim
+    ; waveform
+    ; clock
+    ; bounce = Array.init B.num_keys ~f:(fun _ -> Queue.create ())
+    ; driven
+    ; initial = List.map driven ~f:(fun (name, port) -> name, !port)
+    ; previous = Array.of_list_map driven ~f:(fun (_, port) -> !port)
+    ; cycle = 0
+    ; recorded = []
+    }
   ;;
 
   let create_simple ?waves ?clock design =
     create ?waves ?clock (fun _scope input -> design input)
+  ;;
+
+  (* Runs before each [Cyclesim.cycle], so each change holds the value that edge samples. *)
+  let record t =
+    List.iteri t.driven ~f:(fun index (port, value) ->
+      if not (Bits.equal t.previous.(index) !value)
+      then (
+        t.previous.(index) <- !value;
+        t.recorded
+        <- { Vendor_sim.Stimulus.cycle = t.cycle; port; value = !value } :: t.recorded));
+    t.cycle <- t.cycle + 1
   ;;
 
   let cycles t n =
@@ -80,25 +193,24 @@ module Make (B : Board_intf.S) = struct
       Array.iteri t.bounce ~f:(fun index queue ->
         match Queue.dequeue queue with
         | None -> ()
-        | Some pressed -> set_bit t.inputs.keys ~index ~high:(key_level ~pressed));
+        | Some pressed -> set_bit (keys_port t.inputs) ~index ~high:(key_level ~pressed));
+      record t;
       Cyclesim.cycle t.sim
     done
   ;;
 
-  let release_reset t = cycles t Generator.power_on_reset_cycles
-
-  let elapse t span =
-    (* At 50MHz one second is 50 million cycles. Cyclesim is needlessly slow at that scale,
-       so for runs that long, compile the design with hardcaml_verilator instead. A design
-       written to take its clock as a parameter can be built and simulated at a lower
-       frequency, which is what [~clock] is for. *)
-    cycles t (Clock.cycles_of_span_exn t.clock span)
+  let stimulus t =
+    { Vendor_sim.Stimulus.initial = t.initial
+    ; changes = List.rev t.recorded
+    ; cycles = t.cycle
+    }
   ;;
 
-  let set_switch t index high = set_bit t.inputs.switches ~index ~high
+  let release_reset t = cycles t Generator.power_on_reset_cycles
+  let elapse t span = cycles t (Clock.cycles_of_span_exn t.clock span)
+  let set_switch t index high = set_bit (switches_port t.inputs) ~index ~high
 
   let set_switches t value =
-    (* note: [Bits.of_int] truncates. *)
     if value < 0 || value >= 1 lsl B.num_switches
     then
       raise_s
@@ -107,10 +219,11 @@ module Make (B : Board_intf.S) = struct
             ~(value : int)
             ~switches:(B.num_switches : int)
             ~largest:((1 lsl B.num_switches) - 1 : int)];
-    t.inputs.switches := Bits.of_int ~width:B.num_switches value
+    switches_port t.inputs := Bits.of_int ~width:B.num_switches value
   ;;
 
   let set_key ?bounce t index ~pressed =
+    let port = keys_port t.inputs in
     if index < 0 || index >= B.num_keys
     then
       raise_s
@@ -119,7 +232,7 @@ module Make (B : Board_intf.S) = struct
     let queue = t.bounce.(index) in
     Queue.clear queue;
     match bounce with
-    | None -> set_bit t.inputs.keys ~index ~high:(key_level ~pressed)
+    | None -> set_bit port ~index ~high:(key_level ~pressed)
     | Some span ->
       let segment = Int.max 1 (Clock.cycles_of_span_exn t.clock span / bounce_segments) in
       for index = 0 to bounce_segments - 1 do
@@ -128,8 +241,6 @@ module Make (B : Board_intf.S) = struct
           Queue.enqueue queue level
         done
       done;
-      (* The chatter ends on the opposite level, so the last entry is the one the contact
-         settles at. *)
       Queue.enqueue queue pressed
   ;;
 
@@ -137,9 +248,9 @@ module Make (B : Board_intf.S) = struct
   let release ?bounce t index = set_key ?bounce t index ~pressed:false
 
   module Physical = struct
-    let switches t = !(t.inputs.switches)
-    let keys t = !(t.inputs.keys)
-    let leds t = !(t.outputs.leds)
+    let switches t = !(switches_port t.inputs)
+    let keys t = !(keys_port t.inputs)
+    let leds t = !(leds_port t.outputs)
 
     let display t index =
       match List.nth t.outputs.seven_segment index with
@@ -156,7 +267,9 @@ module Make (B : Board_intf.S) = struct
     let peripheral_outputs t = t.outputs.peripherals
   end
 
-  let leds t = Array.init B.num_leds ~f:(fun index -> get_bit t.outputs.leds ~index)
+  let leds t =
+    Array.init B.num_leds ~f:(fun index -> get_bit (leds_port t.outputs) ~index)
+  ;;
 
   let displays t =
     Array.init B.num_seven_segment ~f:(fun index ->
@@ -165,16 +278,14 @@ module Make (B : Board_intf.S) = struct
         (Physical.display t index))
   ;;
 
-  let switch_is_up t index = get_bit t.inputs.switches ~index
+  let switch_is_up t index = get_bit (switches_port t.inputs) ~index
 
   let key_is_pressed t index =
-    let high = get_bit t.inputs.keys ~index in
+    let high = get_bit (keys_port t.inputs) ~index in
     if B.keys_active_low then not high else high
   ;;
 
   let to_ascii t =
-    (* Padding is worked out from character counts rather than string lengths, because the
-       glyphs below are multi-byte and [String.length] would count bytes. *)
     let reversed n ~f = List.rev (List.init n ~f) in
     let switches =
       String.concat
@@ -198,6 +309,7 @@ module Make (B : Board_intf.S) = struct
               | Some character -> Printf.sprintf "[%c]" character
               | None -> "[?]")))
     in
+    (* The glyphs are multi-byte, so widths come from counts. [String.length] returns bytes. *)
     let switches_width = B.num_switches in
     let keys_width = Int.max 0 ((4 * B.num_keys) - 1) in
     let left = Int.max switches_width keys_width in

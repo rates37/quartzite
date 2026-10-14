@@ -1,33 +1,29 @@
-(* design.ml *)
 open! Core
 open! Hardcaml
 
-(** Everything a design needs for one board, from one functor application.
+(** One functor application for everything a design needs on a board
 
     {[
       module Board = Design.Make (Quartzite_de10_lite.De10_lite)
       open Board
 
       let create (i : Signal.t I.t) = { empty_output with leds = i.switches }
-
       let () = main_simple create
     ]}
 
-    There's no .mli here. Everything below is an alias to a functor application, and
-    writing those out again in a signature would seal them, which is the same trap
-    that hides peripheral record fields (see [Board_intf]). *)
-
+    This file has no .mli. Every item is an alias to a functor application, and a
+    signature would seal them. A sealed alias hides peripheral record fields, the same
+    problem [Board_intf] describes. *)
 module Make (B : Board_intf.S) = struct
-  (** The board itself: [num_leds], [num_switches], [primary_clock], the polarity flags
-      and the pin lists. A design that says [zero num_leds] rather than [zero 10] takes
-      its widths from the board, which is the point of the library. *)
+  (** The board: [num_leds], [num_switches], [primary_clock], the polarity flags and the pin
+      lists. *)
   include B
 
-  (** The interface designs are written against: positive logic, widths from the
+  (** The interface a design is written against, in positive logic with widths from the
       board. *)
   module User_application = User_application.Make (B)
 
-  (** Maps that interface onto physical pins, and adds the power-on reset. *)
+  (** Maps that interface onto physical pins and adds the power-on reset. *)
   module Rtl_generator = Rtl_generator.Make (B)
 
   (** The .qsf, .sdc and .qpf. *)
@@ -35,33 +31,59 @@ module Make (B : Board_intf.S) = struct
 
   module Project = Project.Make (B)
 
-  (** What a design adds to the Quartus project: an extra source file, a timing
-      constraint, a .mif. [Build_inputs.contribute] is how a design or a driver says so
-      while it elaborates. *)
+  (** Additions to the Quartus project, e.g., a source file, a timing constraint or .mif.
+      A design or driver adds them with [Build_inputs.contribute] during elaboration. *)
   module Build_inputs = Build_inputs
 
-  (** Memories that reach the block RAM of the device this board carries, and the capacity
-      check for that part. *)
+  (** Verilog, VHDL or vendor IP from outside the design. One declaration gives the
+      instantiation and the .qsf assignments that add the file to the project. *)
+  module External_rtl = External_rtl
+
+  (** Optimisation mode, fitter effort and physical synthesis. *)
+  module Compile_settings = Compile_settings
+
+  (** Memories mapped to the BRAM of this board's device, and the capacity check for
+      that part. *)
   module Memory = Memory.Make (Device)
 
-  (** Simulates the whole board, pins and everything, etc. *)
+  (** Simulation of the whole board. *)
   module Sim = Board_sim.Make (B)
 
-  (** Helpers that take the clock they run against as [clock_spec]. Pass
-      [primary_clock], or whatever clock a design was built for. *)
+  (** A ModelSim testbench and .do script for the generated Verilog, driven by the stimulus
+      from a [Sim] run. Use it for a PLL output frequency or an instantiated memory, which
+      a cycle simulation can not model. *)
+  module Vendor_sim = Vendor_sim.Make (B)
+
+  (** Helpers that take the clock they run in. [Utilities.With_domain] takes it as a
+      [Domain.t] from either [primary_domain] or [Pll.create]. *)
   module Utilities = Utilities
 
-  (** [User_application.I] and [O] under the names a design types. The full names stay
-      available for anything that wants to be explicit. *)
+  (** A clock + clear and frequency. *)
+  module Domain = Domain
+
+  (** The rules for a compile's messages: allowed codes, codes not printed, codes that
+      always fail the build, and the severity at which any other message fails. [main]
+      combines the board's policy, the toolchain's policy and the design's policy. *)
+  module Message_policy = Message_policy
+
+  (** [User_application.I] and [O] with shorter names *)
   module I = User_application.I
 
   module O = User_application.O
 
-  (** Every output at its correct width, to override with [{ empty_output with ... }].
-      Only the fields a design drives have to be named. *)
+  (** The board's primary clock domain from [i.clock], [i.clear] and [primary_clock].
+
+      [spec] overrides the frequency. A test uses it to build design against a slower
+      clock and passes the same clock to [Sim.create]. *)
+  let primary_domain ?(spec = B.primary_clock) (i : Signal.t I.t) =
+    Domain.create ~clock:i.clock ~clear:i.clear ~spec
+  ;;
+
+  (** Every output, driven to zero. Override the fields a design drives with
+      [{ empty_output with ... }]. *)
   let empty_output = User_application.empty_output
 
-  (** The usual entry point for an example; see [Project.main_simple] and [Project.main]. *)
+  (** The entry points for an executable. See [Project.main_simple] and [Project.main]. *)
   let main_simple = Project.main_simple
 
   let main = Project.main

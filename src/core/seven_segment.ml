@@ -1,4 +1,3 @@
-(* seven_segment.ml *)
 open! Base
 open Hardcaml
 
@@ -24,8 +23,7 @@ let bits_of_pattern pattern =
     acc lor (1 lsl segment_index segment))
 ;;
 
-(* The glyph table, written as the segments each character lights rather than as a
-   hexadecimal constant, so it can be read against the diagram in the .mli. *)
+(* Each symbol is the list of segments it lights. *)
 let glyphs =
   [ '0', "abcdef"
   ; '1', "bc"
@@ -83,7 +81,6 @@ let display_hex ~digits value =
     of_hex_nibble (Signal.select padded ((index * 4) + 3) (index * 4)))
 ;;
 
-(* Both decoders take the physical port, so they share the width check and the inversion. *)
 let lit_segments ?(active_low = true) port =
   if Bits.width port <> 7 && Bits.width port <> 8
   then
@@ -106,8 +103,7 @@ let decimal_point_is_lit ?active_low port =
 
 let to_char ?active_low port =
   let lit = lit_segments ?active_low port in
-  (* Bit 7, where there is one, is the decimal point, which says nothing about which
-     character is shown. *)
+  (* Bit 7 (if present) is the decimal point and doesn't affect the character. *)
   let segments = Bits.to_int (Bits.select lit 6 0) in
   if segments = 0
   then Some ' '

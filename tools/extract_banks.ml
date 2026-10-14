@@ -1,25 +1,25 @@
-(* extract_banks.ml *)
+open! Core
 
-(* Turns a Quartus .pin file into the OCaml bank map a device module exposes as
-   [pin_banks].
+(* Turns a Quartus .pin file into the bank map a device module exposes as [pin_banks]:
 
      dune exec tools/extract_banks.exe -- <file>.pin Banks_10m50daf484 \
        > src/devices/max10/banks_10m50daf484.ml
 
-   Any compile of any design produces a .pin file listing every pin of the package,
-   including the ones the design does not use, so one compile is enough for a package.
-   Power, ground and the dedicated configuration and JTAG pins are left out: a board pin
-   assigned to one of those is an error, and [Io_bank.check] reports it as a location the
-   package has no signal pin at. *)
+   A compile of any design writes a .pin file listing every pin of the package, so one
+   compile covers a package. Power, ground and dedicated configuration and JTAG pins are
+   left out. [Io_bank.check] then reports a board pin assigned to one of those as a
+   location with no signal pin. *)
 
-open! Core
+(* Pins that never carry a design's signal, even with a bank in the .pin file. Cyclone IV E
+   lists its dedicated configuration and JTAG pins with their bank. MAX 10 lists its
+   configuration pins with no bank, and its JTAG pins as dual-purpose, e.g., "~ALTERA_TDO~",
+   which a design can use. Quartus writes a dual-purpose name inside tildes, so matching
+   the bare name only drops the dedicated pins. The names come from the .pin files of an
+   EP4CE115F29C7 and a 10M50DAF484C7G.
 
-(* Pins that can never carry a design's signal, even where the .pin file gives them a bank.
-   Cyclone IV E lists its dedicated configuration and JTAG pins with the bank they sit in.
-   MAX 10 lists its configuration pins with no bank, and its JTAG pins as dual-purpose,
-   e.g. "~ALTERA_TDO~", which a design can take over. Quartus writes a dual-purpose pin's
-   name inside tildes, so matching the bare name drops only the dedicated ones. The names
-   are the ones in the .pin files of an EP4CE115F29C7 and a 10M50DAF484C7G. *)
+   NOTE: other families may name dedicated pins differently, or give a bank to one this
+   list lacks, e.g., DCLK or nCEO. Check each new package's count against the fit report's
+   pin total. *)
 let is_dedicated name =
   List.mem
     [ "TCK"; "TDI"; "TDO"; "TMS"; "nCONFIG"; "nSTATUS"; "nCE"; "CONF_DONE" ]
@@ -61,11 +61,10 @@ let () =
   let banks =
     Quartzite.Report.pin_assignments_of_string text
     |> List.filter_map ~f:(fun (assignment : Quartzite.Report.pin_assignment) ->
-      (* A bank's own VCCIO pins are in that bank and carry no signal, so they are in the
-         file with a bank column and must not be in the map. Dropping them and the
-         dedicated pins makes the count come out at the number of user I/O the fit report
-         reports pins out of: 360 on a 10M50DAF484, 529 on an EP4CE115F29. *)
       match assignment.io_bank, String.lowercase assignment.direction with
+      (* A bank's VCCIO pins carry a bank column and no signal. Dropping them and the
+         dedicated pins gives the user I/O count a fit report uses: 360 on a 10M50DAF484,
+         529 on an EP4CE115F29. *)
       | None, _ | _, "power" | _, "gnd" -> None
       | Some _, _ when is_dedicated assignment.name -> None
       | Some bank, _ -> Some (assignment.location, bank))

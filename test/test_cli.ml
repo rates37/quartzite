@@ -1,9 +1,3 @@
-(* test_cli.ml *)
-
-(* The parts of the command line that need no Quartus and no board: what [boards] and
-   [pins] print, what [init] writes, the host [doctor] describes, and the .qsf a seed
-   sweep compiles. *)
-
 open! Core
 open Quartzite
 open Quartzite_cli
@@ -55,13 +49,9 @@ let%expect_test "boards on the JTAG chain, found by IDCODE" =
     |> List.map ~f:(fun (entry : Board_entry.t) -> entry.id)
     |> printf !"0x%08X  %{sexp: string list}\n" idcode
   in
-  (* What jtagconfig reported on a real DE10-Lite and a real DE2-115. The second is named
-     "10CL120(Y|Z)/EP3C120/..", which is why the name is not what gets matched. *)
   show 0x031050DD;
   show 0x020F70DD;
-  (* The same 10M50 part, a later silicon revision. *)
   show 0x131050DD;
-  (* A 10CL025, which no board here carries. *)
   show 0x020F30DD;
   [%expect
     {|
@@ -183,7 +173,6 @@ let%expect_test "project names" =
 let%expect_test "init writes these files, and every placeholder is filled" =
   let files = Skeleton.files de10_lite ~project:"traffic_light" in
   List.iter files ~f:(fun (path, _) -> print_endline path);
-  (* The rule a user reads first, filled in. *)
   List.Assoc.find_exn files "quartus/dune" ~equal:String.equal
   |> String.split_lines
   |> List.filter ~f:(fun line -> String.is_substring line ~substring:"traffic_light")
@@ -266,7 +255,9 @@ let%expect_test "the .qsf a seed compiles" =
 ;;
 
 let%expect_test "a seed recorded in the design" =
-  Build_inputs.seed 3 |> Build_inputs.qsf_assignments |> List.iter ~f:print_endline;
+  List.iter
+    (Build_inputs.assignments (Build_inputs.seed 3))
+    ~f:(fun (name, value) -> print_endline (Build_inputs.qsf_line ~name ~value));
   [%expect {| set_global_assignment -name SEED 3 |}]
 ;;
 
@@ -300,6 +291,195 @@ let%expect_test "a sweep refuses no seeds and a repeated seed before compiling a
   [%expect {| |}]
 ;;
 
+let%expect_test "a disallowed warning reads the same from a report and from messages" =
+  let unexpected : Quartus_message.t =
+    { severity = Critical_warning
+    ; code = 169026
+    ; symbol = "WFIOMGR_FITTER_CANNOT_PLACE_PERIPHERY"
+    ; tool = "Fitter"
+    ; text = "The Fitter cannot place 2 periphery component(s)"
+    }
+  in
+  let complaint f =
+    match f () with
+    | () -> "allowed"
+    | exception exn -> Exn.to_string exn
+  in
+  let from_messages policy =
+    complaint (fun () -> Report.assert_messages_allowed [ unexpected ] ~policy)
+  in
+  let from_report policy =
+    let dir = Core_unix.mkdtemp "allow" in
+    let db = dir ^/ "db" in
+    Core_unix.mkdir db;
+    List.iter [ ".sta.rpt"; ".fit.rpt" ] ~f:(fun extension ->
+      Out_channel.write_all
+        (dir ^/ "p" ^ extension)
+        ~data:(In_channel.read_all ("reference/blinker" ^ extension)));
+    Out_channel.write_all
+      (db ^/ "p.fit.qmsg")
+      ~data:
+        (sprintf
+           {|{ "Critical Warning" "%s" "" "%s" { } { } 0 %d "" 0 0 "%s" 0 -1 1 ""}|}
+           unexpected.symbol
+           unexpected.text
+           unexpected.code
+           unexpected.tool);
+    let report = Report.of_output_dir ~db_dir:db ~project:"p" dir |> ok_exn in
+    let complaint =
+      complaint (fun () -> Report.assert_no_unexpected_messages report ~policy)
+    in
+    ignore (Stdlib.Sys.command ("rm -rf " ^ Filename.quote dir) : int);
+    complaint
+  in
+  List.iter
+    [ Message_policy.empty
+    ; Message_policy.allow_codes [ 169026 ] ~because:"the case being tested"
+    ]
+    ~f:(fun policy ->
+      let from_report = from_report policy
+      and from_messages = from_messages policy in
+      printf
+        !"allowed %{sexp: int list}: "
+        (List.map policy.rules ~f:(fun rule -> rule.code));
+      if String.equal from_report from_messages
+      then print_endline from_report
+      else print_s [%message "Two wordings" from_report from_messages]);
+  [%expect
+    {|
+    allowed (): ("Quartus produced messages the policy fails on"
+      (((message
+          ((severity Critical_warning) (code 169026)
+            (symbol WFIOMGR_FITTER_CANNOT_PLACE_PERIPHERY) (tool Fitter)
+            (text "The Fitter cannot place 2 periphery component(s)")))))
+      (codes (169026))
+      (hint
+        "look each code up in Intel's message list, then either fix the design or add a [Message_policy.allow] rule for it saying why it is acceptable"))
+    allowed (169026): allowed
+    |}]
+;;
+
+let quartzite args =
+  let stderr_file = Filename_unix.temp_file "quartzite" ".err" in
+  let status =
+    Stdlib.Sys.command
+      (String.concat
+         ~sep:" "
+         (("../bin/main.exe" :: List.map args ~f:Filename.quote)
+          @ [ ">"; "/dev/null"; "2>"; stderr_file ]))
+  in
+  let complaint = In_channel.read_all stderr_file in
+  Stdlib.Sys.remove stderr_file;
+  status, complaint
+;;
+
+let run_gate ?(lines = 100) args =
+  let status, complaint =
+    quartzite ([ "report"; "-dir"; "reference"; "-project"; "blinker" ] @ args)
+  in
+  printf "exit %d  %s\n" status (String.concat ~sep:" " args);
+  let complaint = String.split_lines complaint in
+  List.take complaint lines |> List.iter ~f:(fun line -> print_endline ("  " ^ line));
+  if List.length complaint > lines
+  then printf "  ... and %d more lines\n" (List.length complaint - lines)
+;;
+
+let%expect_test "each gate flag passes or fails the command on its own assertion" =
+  run_gate
+    [ "-meets-timing"; "-fully-constrained"; "-pins-honoured"; "-board"; "de10_lite" ];
+  run_gate [ "-max-logic-elements"; "200"; "-max-fraction"; "0.9" ];
+  run_gate [ "-max-logic-elements"; "100" ];
+  run_gate [ "-max-fraction"; "0.001" ];
+  run_gate ~lines:3 [ "-pins-honoured"; "-board"; "de2_115" ];
+  run_gate [ "-pins-honoured" ];
+  [%expect
+    {|
+    exit 0  -meets-timing -fully-constrained -pins-honoured -board de10_lite
+    exit 0  -max-logic-elements 200 -max-fraction 0.9
+    exit 1  -max-logic-elements 100
+      ("Design does not fit within budget" (("logic elements" 113 100)))
+    exit 1  -max-fraction 0.001
+      ("Design uses more of the part than allowed"
+       (allowed "0.1% of each resource")
+       (("logic elements" 113 49760) (pins 73 360)))
+    exit 1  -pins-honoured -board de2_115
+      ("Quartus did not honour every pin assignment"
+       ((clock_50 (Placed_elsewhere (asked Y2) (placed P11)))
+        (clock2_50 (Placed_elsewhere (asked AG14) (placed N14)))
+      ... and 80 more lines
+    exit 1  -pins-honoured
+      ("-pins-honoured compares the placement against a board's pin table"
+       (hint "pass -board, as [quartzite boards] names it"))
+    |}]
+;;
+
+let%expect_test "pins -check" =
+  List.iter [ "de2_115"; "de10_lite" ] ~f:(fun board ->
+    let status, _ =
+      quartzite [ "pins"; "-board"; board; "-check"; "reference/de2_115.qsf" ]
+    in
+    printf "exit %d  %s\n" status board);
+  [%expect
+    {|
+    exit 0  de2_115
+    exit 1  de10_lite
+    |}]
+;;
+
+let%expect_test "the timing gates on a compile with nothing analysed" =
+  let dir = Core_unix.mkdtemp "gate" in
+  let copy name ~to_ =
+    Out_channel.write_all (dir ^/ to_) ~data:(In_channel.read_all ("reference" ^/ name))
+  in
+  copy "unanalysed.sta.rpt" ~to_:"p.sta.rpt";
+  copy "blinker.fit.rpt" ~to_:"p.fit.rpt";
+  List.iter [ [ "-meets-timing" ]; [ "-fully-constrained" ] ] ~f:(fun args ->
+    let status, complaint =
+      quartzite ([ "report"; "-dir"; dir; "-project"; "p" ] @ args)
+    in
+    printf "exit %d  %s\n" status (String.concat ~sep:" " args);
+    List.take (String.split_lines complaint) 1
+    |> List.iter ~f:(fun line -> print_endline ("  " ^ line)));
+  List.iter [ "p.sta.rpt"; "p.fit.rpt" ] ~f:(fun file -> Stdlib.Sys.remove (dir ^/ file));
+  Core_unix.rmdir dir;
+  [%expect
+    {|
+    exit 1  -meets-timing
+      ("The timing report has no clocks in it, so nothing was analysed"
+    exit 1  -fully-constrained
+      ("The timing analyser left part of the design unconstrained"
+    |}]
+;;
+
+let%expect_test "a baseline written by the command line, and compared against" =
+  let dir = Core_unix.mkdtemp "baseline" in
+  let file = dir ^/ "blinker.baseline" in
+  let report args =
+    quartzite ([ "report"; "-dir"; "reference"; "-project"; "blinker" ] @ args)
+  in
+  let status, _ = report [ "-save-baseline"; file ] in
+  printf "wrote: exit %d\n" status;
+  let status, _ = report [ "-baseline"; file ] in
+  printf "against itself: exit %d\n" status;
+  let lowered =
+    In_channel.read_all file
+    |> String.substr_replace_all ~pattern:"used 113" ~with_:"used 90"
+  in
+  Out_channel.write_all file ~data:lowered;
+  let status, complaint = report [ "-baseline"; file ] in
+  printf "after the design grew: exit %d\n" status;
+  print_endline (List.hd_exn (String.split_lines complaint));
+  Stdlib.Sys.remove file;
+  Core_unix.rmdir dir;
+  [%expect
+    {|
+    wrote: exit 0
+    against itself: exit 0
+    after the design grew: exit 1
+    ("The build moved further from the baseline than the tolerance allows"
+    |}]
+;;
+
 let%expect_test "emit lists every file it wrote, contributed files included" =
   let module Project = Project.Make (De10_lite) in
   let module Generator = Rtl_generator.Make (De10_lite) in
@@ -327,5 +507,6 @@ let%expect_test "emit lists every file it wrote, contributed files included" =
     p.sdc
     p.qpf
     ip/rom.mif
+    quartzite-manifest.txt
     |}]
 ;;

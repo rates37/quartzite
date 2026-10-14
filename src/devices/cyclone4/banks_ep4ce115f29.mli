@@ -1,15 +1,13 @@
-(* banks_ep4ce115f29.mli *)
 open! Base
 
-(** Which I/O bank each signal pin of the EP4CE115 in the F29 (780-pin FineLine BGA)
-    package is in.
+(** The I/O bank of each signal pin of the EP4CE115 in the F29 package (780-pin FineLine
+    BGA).
 
-    Generated from a Quartus .pin file by tools/extract_banks.ml, which the .ml repeats
-    along with the file and the Quartus version it came from. Do not edit the .ml.
+    tools/extract_banks.ml generates the .ml from a Quartus .pin file and records the file
+    and Quartus version in its header. Do not edit the .ml.
 
-    [Device_ep4ce115] passes this to [Board.Make] as [pin_banks], where [Io_bank.check]
-    reads it. *)
+    [Device_ep4ce115] passes this to [Board.Make] as [pin_banks] for [Io_bank.check]. *)
 
-(** Location as the .pin file spells it ("Y2", no "PIN_" prefix), and bank ("1" to
+(** The location as the .pin file writes it ("Y2", no "PIN_" prefix) and the bank ("1" to
     "8"). *)
 val pin_banks : (string * string) list

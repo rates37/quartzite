@@ -1,0 +1,6 @@
+(library
+ (name board_tour_test)
+ (inline_tests)
+ (libraries core hardcaml quartzite board_tour)
+ (preprocess
+  (pps ppx_jane ppx_expect)))

@@ -1,10 +1,7 @@
 open! Core
 open Quartzite
 
-(* Period is a whole number of nanoseconds, so conversions are exact *)
 let clk50 = { Clock.name = "clk50"; port = "max10_clk1_50"; frequency_hz = 50_000_000 }
-
-(* Period is not a whole number of nanoseconds, so will round during conversions *)
 let clk27 = { Clock.name = "clk27"; port = "clk27"; frequency_hz = 27_000_000 }
 
 let show clock span =
@@ -39,9 +36,7 @@ let%expect_test "spans that are a integer number of cycles" =
 ;;
 
 let%expect_test "rounds to nearest, tie breaks away from zero" =
-  (* 27MHz: one cycle is 37.037ns, so these straddle the 1- and 2-cycle boundaries. *)
   List.iter ~f:(show clk27) Time_ns.Span.[ of_ns 37.; of_ns 38.; of_ns 55.; of_ns 56. ];
-  (* 50MHz: 30ns exactly 1.5 cycles*)
   List.iter ~f:(show clk50) Time_ns.Span.[ of_ns 29.; of_ns 30.; of_ns 31. ];
   [%expect
     {|
@@ -56,17 +51,11 @@ let%expect_test "rounds to nearest, tie breaks away from zero" =
 ;;
 
 let%expect_test "spans shorter than half a cycle are an error" =
-  (* Half of a 50MHz cycle is 10ns; half of a 27MHz cycle is 18.5ns. *)
   show clk50 (Time_ns.Span.of_ns 10.);
-  (* fine *)
   show clk50 (Time_ns.Span.of_ns 9.);
-  (* error *)
   show clk50 Time_ns.Span.zero;
-  (* error *)
   show clk27 (Time_ns.Span.of_ns 19.);
-  (* fine *)
   show clk27 (Time_ns.Span.of_ns 18.);
-  (* error *)
   [%expect
     {|
     10ns -> 1 cycles
@@ -83,7 +72,7 @@ let%expect_test "spans shorter than half a cycle are an error" =
     |}]
 ;;
 
-let%expect_test "[cycles_of_span_exn] raises rather than returning zero" =
+let%expect_test "[cycles_of_span_exn] raises on a span of zero cycles" =
   (match Clock.cycles_of_span_exn clk50 (Time_ns.Span.of_ns 5.) with
    | cycles -> printf "unexpectedly returned %d\n" cycles
    | exception exn -> print_s [%sexp (exn : exn)]);

@@ -1,8 +1,6 @@
-(* family.ml *)
 open! Base
 
-(* TODO: only Max_10 and Cyclone_iv_e are used and verified so far. See the note in the
-   .mli. *)
+(* TODO: only [Max_10] and [Cyclone_iv_e] have been compiled for. *)
 
 type t =
   | Max_10
@@ -18,6 +16,14 @@ let to_string = function
   | Cyclone_iv_gx -> "Cyclone IV GX"
   | Cyclone_10_lp -> "Cyclone 10 LP"
   | Cyclone_v -> "Cyclone V"
+;;
+
+let simulation_library = function
+  | Max_10 -> "fiftyfivenm_ver"
+  | Cyclone_iv_e -> "cycloneive_ver"
+  | Cyclone_iv_gx -> "cycloneiv_ver"
+  | Cyclone_10_lp -> "cyclone10lp_ver"
+  | Cyclone_v -> "cyclonev_ver"
 ;;
 
 let of_string string =

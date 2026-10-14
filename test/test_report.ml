@@ -1,7 +1,7 @@
-(* test_report.ml *)
+(* The report parser. Using real Quartus 18.1 output snippets/reports.
 
-(* The report parser, run against trimmed copies of real Quartus 18.1 output so it can be
-   tested without a compile. *)
+   The fixtures are named blinker, the project name Quartus compiled, which appears inside
+   the files. They came from examples/de10_lite/board_tour. *)
 
 open! Core
 open Quartzite
@@ -21,8 +21,11 @@ let%expect_test "resources" =
   print_s [%sexp (Report.resources (force blinker) : Report.resources)];
   [%expect
     {|
-    ((logic_elements 113) (registers 47) (memory_bits 0) (multipliers 0)
-     (pins 73) (plls 0))
+    ((logic_elements ((used 113) (available (49760))))
+     (registers ((used 47) (available ())))
+     (memory_bits ((used 0) (available (1677312))))
+     (multipliers ((used 0) (available (288))))
+     (pins ((used 73) (available (360)))) (plls ((used 0) (available (4)))))
     |}]
 ;;
 
@@ -42,12 +45,12 @@ let%expect_test "the whole thing, readably" =
   [%expect
     {|
     resources
-      logic elements 113
+      logic elements 113 / 49,760 (< 1%)
       registers      47
-      memory bits    0
-      multipliers    0
-      pins           73
-      plls           0
+      memory bits    0 / 1,677,312 (0%)
+      multipliers    0 / 288 (0%)
+      pins           73 / 360 (20%)
+      plls           0 / 4 (0%)
     timing
       clk50      fmax 218.25 MHz (restricted 218.25), worst setup 15.418 ns, worst hold 0.152 ns
         Fast 1200mV 0C         clk50    setup 18.080   hold 0.152
@@ -67,7 +70,9 @@ let%expect_test "the whole thing, readably" =
 
 let%expect_test "unconstrained paths and warnings" =
   print_s [%sexp (Report.unconstrained_paths (force blinker) : string list)];
-  print_s [%sexp (Report.critical_warnings (force blinker) : string list)];
+  print_s
+    [%sexp
+      (Report.messages_at_least (force blinker) Critical_warning : Quartus_message.t list)];
   [%expect
     {|
     ()
@@ -82,10 +87,6 @@ let%expect_test "[assert_meets_timing] on a design that does" =
 ;;
 
 let%expect_test "[assert_meets_timing] raises on negative slack" =
-  (* Negative control. Flip the sign of one slack in the sample and check the assertion
-     notices. The same slack appears in the fast corner's hold summary and in its path
-     panel, so one replacement flips both and the error carries the paths as well as
-     the number. *)
   let timing =
     In_channel.read_all "reference/blinker.sta.rpt"
     |> String.substr_replace_all ~pattern:"; 0.152 ;" ~with_:"; -0.152 ;"
@@ -119,10 +120,8 @@ let%expect_test "[assert_meets_timing] raises on negative slack" =
     |}]
 ;;
 
-(* A compile where the analyser produced nothing: the fitter ran and placed the design, and
-   the .sta.rpt has no Fmax, setup or hold summary in it at all. Every assertion made of
-   an empty result passes, which is why this is a committed fixture rather than a string
-   built in the test. *)
+(* A compile where the fitter placed the design and the .sta.rpt has no Fmax, setup or hold
+   summary. *)
 let unanalysed =
   lazy
     (Report.of_strings
@@ -138,8 +137,11 @@ let%expect_test "a report with no timing tables still parses, and reports no tim
   print_s [%sexp (Report.timing report : Report.timing list)];
   [%expect
     {|
-    ((logic_elements 113) (registers 47) (memory_bits 0) (multipliers 0)
-     (pins 73) (plls 0))
+    ((logic_elements ((used 113) (available (49760))))
+     (registers ((used 47) (available ())))
+     (memory_bits ((used 0) (available (1677312))))
+     (multipliers ((used 0) (available (288))))
+     (pins ((used 73) (available (360)))) (plls ((used 0) (available (4)))))
     ()
     |}]
 ;;
@@ -153,13 +155,11 @@ let%expect_test "[assert_meets_timing] raises on a report with no timing at all"
     ("The timing report has no clocks in it, so nothing was analysed"
      (read ("the strings passed to [of_strings]"))
      (hint
-      "check that the .sdc constrains a clock the design actually has, and that the timing analyser ran to completion"))
+      "check that the .sdc constrains a clock the design has, and that the timing analyser ran to completion"))
     |}]
 ;;
 
 let%expect_test "[assert_meets_timing] raises on a clock with no slack summary" =
-  (* An Fmax summary but nothing else in output. The analyser found the clock, so it
-     appears in [timing], but neither check was made of it. *)
   let timing =
     {|
 +--------------------------------------------------+
@@ -176,7 +176,6 @@ let%expect_test "[assert_meets_timing] raises on a clock with no slack summary" 
     |> ok_exn
   in
   print_s [%sexp (Report.timing report : Report.timing list)];
-  (* A missing figure prints as a dash. *)
   print_string (Report.to_string_hum report);
   (match Report.assert_meets_timing report with
    | () -> print_endline "did not raise"
@@ -186,12 +185,12 @@ let%expect_test "[assert_meets_timing] raises on a clock with no slack summary" 
     (((clock clk50) (fmax_mhz (218.25)) (restricted_fmax_mhz (218.25))
       (setup_slack_ns ()) (hold_slack_ns ())))
     resources
-      logic elements 113
+      logic elements 113 / 49,760 (< 1%)
       registers      47
-      memory bits    0
-      multipliers    0
-      pins           73
-      plls           0
+      memory bits    0 / 1,677,312 (0%)
+      multipliers    0 / 288 (0%)
+      pins           73 / 360 (20%)
+      plls           0 / 4 (0%)
     timing
       clk50      fmax 218.25 MHz (restricted 218.25), worst setup - ns, worst hold - ns
     ("The timing report has a clock with no slack summary, so that check was never made"
@@ -203,7 +202,6 @@ let%expect_test "[assert_meets_timing] raises on a clock with no slack summary" 
 ;;
 
 let%expect_test "[assert_fully_constrained]" =
-  (* The blinker constrains everything it has, so it passes. *)
   Report.assert_fully_constrained (force blinker);
   print_endline "fully constrained";
   (match Report.assert_fully_constrained (force unanalysed) with
@@ -220,13 +218,13 @@ let%expect_test "[assert_fully_constrained]" =
       "Unconstrained Output Port Paths (setup 61, hold 61)")
      (read ("the strings passed to [of_strings]"))
      (hint
-      "an unconstrained path is not analysed at all, so timing closure says nothing about it; constrain it in the .sdc or false-path it deliberately"))
+      "an unconstrained path is not analysed at all, so timing closure says nothing about it; constrain it in the .sdc or declare it a false path"))
     |}]
 ;;
 
 let%expect_test "[assert_fits_within]" =
   let report = force blinker in
-  let budget : Report.resources =
+  let budget : Capacity.t =
     { logic_elements = 200
     ; registers = 100
     ; memory_bits = 0
@@ -235,7 +233,6 @@ let%expect_test "[assert_fits_within]" =
     ; plls = 0
     }
   in
-  (* Zero means "no budget for this one", so the design fits. *)
   Report.assert_fits_within report budget;
   print_endline "fits";
   (match Report.assert_fits_within report { budget with logic_elements = 100 } with
@@ -248,10 +245,96 @@ let%expect_test "[assert_fits_within]" =
     |}]
 ;;
 
-(* The fixture directory holds two projects' timing reports. *)
+let%expect_test "[assert_fits_within_fraction] measures against the report's own totals" =
+  let report = force blinker in
+  Report.assert_fits_within_fraction report ~fraction:0.25;
+  print_endline "fits in a quarter of the part";
+  (match Report.assert_fits_within_fraction report ~fraction:0.2 with
+   | () -> print_endline "did not raise"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  (match Report.assert_fits_within_fraction report ~fraction:0.001 with
+   | () -> print_endline "did not raise"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    fits in a quarter of the part
+    ("Design uses more of the part than allowed"
+     (allowed "20.0% of each resource") ((pins 73 360)))
+    ("Design uses more of the part than allowed"
+     (allowed "0.1% of each resource")
+     (("logic elements" 113 49760) (pins 73 360)))
+    |}]
+;;
 
-let%expect_test "a directory holding two projects' reports errors rather than picking one"
-  =
+let%expect_test "[assert_fits_within_fraction] rejects a fraction that is not one" =
+  (match Report.assert_fits_within_fraction (force blinker) ~fraction:90. with
+   | () -> print_endline "did not raise"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    ("A fraction of the part is between 0 and 1" (given 90)
+     (hint
+      "0.9 means 90 per cent of each resource the fit report gives a total for"))
+    |}]
+;;
+
+let%expect_test "[assert_capacity_matches] against the 10M50's declared capacity" =
+  print_s [%sexp (Quartzite_max10.Device_10m50.capacity : Capacity.t)];
+  Report.assert_capacity_matches (force blinker) Quartzite_max10.Device_10m50.capacity;
+  print_endline "the device and the fitter agree";
+  [%expect
+    {|
+    ((logic_elements 49760) (registers 49760) (memory_bits 1677312)
+     (multipliers 288) (pins 360) (plls 4))
+    the device and the fitter agree
+    |}]
+;;
+
+let%expect_test "[assert_capacity_matches] against the EP4CE115's declared capacity" =
+  let report =
+    Report.of_strings
+      ~timing:""
+      ~fitter:(In_channel.read_all "reference/de2_115_board_tour.fit.rpt")
+      ()
+    |> ok_exn
+  in
+  print_s [%sexp (Quartzite_cyclone4.Device_ep4ce115.capacity : Capacity.t)];
+  Report.assert_capacity_matches report Quartzite_cyclone4.Device_ep4ce115.capacity;
+  print_endline "the device and the fitter agree";
+  [%expect
+    {|
+    ((logic_elements 114480) (registers 114480) (memory_bits 3981312)
+     (multipliers 532) (pins 529) (plls 4))
+    the device and the fitter agree
+    |}]
+;;
+
+let%expect_test "[assert_capacity_matches] names a resource the device has wrong" =
+  let declared =
+    { Quartzite_max10.Device_10m50.capacity with logic_elements = 49_670; plls = 2 }
+  in
+  (match Report.assert_capacity_matches (force blinker) declared with
+   | () -> print_endline "did not raise"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  (match Report.assert_capacity_matches (force blinker) Capacity.none with
+   | () -> print_endline "did not raise"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    ("The device declares a different capacity from the one the fitter reported"
+     (((resource "logic elements") (declared 49670) (fitter_reported 49760))
+      ((resource plls) (declared 2) (fitter_reported 4)))
+     (read ("the strings passed to [of_strings]"))
+     (hint
+      "the fitter report describes the part it fitted; correct the device module, since a design is checked against its figures before a compile"))
+    ("Nothing in the fitter report and the declared capacity could be compared"
+     (read ("the strings passed to [of_strings]"))
+     (hint
+      "either the report carries no totals or the device declares none, so this check confirmed nothing"))
+    |}]
+;;
+
+let%expect_test "a directory holding two projects' reports is an error" =
   (match Report.of_output_dir "reference" with
    | Ok _ -> print_endline "unexpectedly read one of them"
    | Error error -> print_s [%sexp (error : Error.t)]);
@@ -270,21 +353,53 @@ let%expect_test "[~project] reads that project's reports" =
    | Error error -> print_s [%sexp (error : Error.t)]);
   [%expect
     {|
-    ((logic_elements 113) (registers 47) (memory_bits 0) (multipliers 0)
-     (pins 73) (plls 0))
+    ((logic_elements ((used 113) (available (49760))))
+     (registers ((used 47) (available ())))
+     (memory_bits ((used 0) (available (1677312))))
+     (multipliers ((used 0) (available (288))))
+     (pins ((used 73) (available (360)))) (plls ((used 0) (available (4)))))
     |}]
 ;;
 
 let%expect_test "[~project] names the report it could not find" =
-  (* The unanalysed timing report has no fitter report beside it. *)
   (match Report.of_output_dir ~project:"unanalysed" "reference" with
    | Ok _ -> print_endline "unexpectedly found a fitter report"
    | Error error -> print_s [%sexp (error : Error.t)]);
   [%expect
     {|
     ("No such report in the output directory" (dir reference)
-     (looked_for unanalysed.fit.rpt) (found (blinker.fit.rpt))
+     (looked_for unanalysed.fit.rpt)
+     (found (blinker.fit.rpt de2_115_board_tour.fit.rpt))
      (hint "has the project been compiled?"))
+    |}]
+;;
+
+let%expect_test "[timing_of_output_dir] reads a timing report with no fit beside it" =
+  (match Report.timing_of_output_dir ~project:"unanalysed" "reference" with
+   | Error error -> print_s [%sexp (error : Error.t)]
+   | Ok report ->
+     print_s [%message "clocks" ~_:(List.length (Report.timing report) : int)];
+     print_s [%sexp (Report.resources report : Report.resources)];
+     (match Report.assert_fits_within_fraction report ~fraction:0.9 with
+      | () -> print_endline "did not raise"
+      | exception exn -> print_s [%sexp (exn : exn)]));
+  (match Report.timing_of_output_dir ~project:"blinker" "reference" with
+   | Error error -> print_s [%sexp (error : Error.t)]
+   | Ok report ->
+     print_s [%sexp ((Report.resources report).logic_elements : Report.usage)]);
+  [%expect
+    {|
+    (clocks 0)
+    ((logic_elements ((used 0) (available ())))
+     (registers ((used 0) (available ())))
+     (memory_bits ((used 0) (available ())))
+     (multipliers ((used 0) (available ()))) (pins ((used 0) (available ())))
+     (plls ((used 0) (available ()))))
+    ("The fitter report gives no capacity for any resource, so nothing was checked"
+     (read (reference/unanalysed.sta.rpt))
+     (hint
+      "the Fitter Summary writes each figure as \"used / available\"; check that the report is a fitter report and that it parsed"))
+    ((used 113) (available (49760)))
     |}]
 ;;
 
@@ -292,25 +407,38 @@ let with_messages =
   lazy (Report.of_output_dir ~db_dir:"reference" ~project:"blinker" "reference" |> ok_exn)
 ;;
 
-let%expect_test "the allowlist accepts exactly the codes it is given" =
-  let allowed =
-    [ 13024 (* Output pins stuck at VCC or GND: the unused HEX segments. *)
-    ; 13410 (* The individual stuck pins under it. *)
-    ; 15610 (* clock2_50 and clock_adc_10 drive nothing in this design. *)
-    ; 15714 (* Incomplete I/O assignments, from the pins Quartus adds itself. *)
-    ; 18236 (* NUM_PARALLEL_PROCESSORS unset. *)
-    ; 21074 (* The two input pins behind 15610. *)
-    ; 169177 (* AN 447: the 3.3 V interface note every DE10-Lite design emits. *)
-    ; 292013 (* LogicLock needs a subscription licence. *)
+let blinker_policy =
+  Message_policy.create
+    [ Message_policy.allow
+        13024
+        ~because:"output pins stuck at VCC or GND: the unused HEX segments"
+    ; Message_policy.allow 13410 ~because:"the individual stuck pins under 13024"
+    ; Message_policy.allow
+        15610
+        ~because:"clock2_50 and clock_adc_10 drive nothing in this design"
+    ; Message_policy.allow
+        15714
+        ~because:"incomplete I/O assignments, from the pins Quartus adds itself"
+    ; Message_policy.allow 18236 ~because:"NUM_PARALLEL_PROCESSORS unset"
+    ; Message_policy.allow 21074 ~because:"the two input pins behind 15610"
+    ; Message_policy.allow
+        169177
+        ~because:"AN 447: the 3.3 V interface note every DE10-Lite design emits"
+    ; Message_policy.allow 292013 ~because:"LogicLock needs a subscription licence"
     ]
-  in
-  Report.assert_no_unexpected_messages (force with_messages) ~allowed;
+;;
+
+let%expect_test "the policy accepts exactly the codes it is given" =
+  let policy = blinker_policy in
+  Report.assert_no_unexpected_messages (force with_messages) ~policy;
   print_endline "no unexpected messages";
-  (* Drop one code from the list, and that warning has to be named. *)
   (match
      Report.assert_no_unexpected_messages
        (force with_messages)
-       ~allowed:(List.filter allowed ~f:(fun code -> code <> 169177))
+       ~policy:
+         { policy with
+           rules = List.filter policy.rules ~f:(fun rule -> rule.code <> 169177)
+         }
    with
    | () -> print_endline "unexpectedly passed"
    | exception exn ->
@@ -333,6 +461,76 @@ let%expect_test "messages_at_least is inclusive of the severity it is given" =
   in
   printf "info %d, warning %d, error %d\n" (count Info) (count Warning) (count Error);
   [%expect {| info 230, warning 31, error 0 |}]
+;;
+
+(* Quartus records a critical warning twice, one as a line at the top of the .fit.rpt and
+   as a record in db/<project>.fit.qmsg. *)
+let critical_warning_line =
+  "Critical Warning (169026): The Fitter cannot place 2 periphery component(s) due to \
+   conflicts with existing constraints"
+;;
+
+let critical_warning_qmsg =
+  {|{ "Critical Warning" "WFIOMGR_FITTER_CANNOT_PLACE_PERIPHERY" "" "The Fitter cannot place 2 periphery component(s) due to conflicts with existing constraints" { } { } 0 169026 "" 0 0 "Fitter" 0 -1 1788696627662 ""}|}
+;;
+
+let fitter_with_critical_warning =
+  lazy (critical_warning_line ^ "\n" ^ In_channel.read_all "reference/blinker.fit.rpt")
+;;
+
+let%expect_test "one critical warning, whether it came from db/ or from the report text" =
+  let dir = Core_unix.mkdtemp "quartzite_report" in
+  let db = dir ^/ "db" in
+  Core_unix.mkdir db;
+  Out_channel.write_all
+    (dir ^/ "critical.sta.rpt")
+    ~data:(In_channel.read_all "reference/blinker.sta.rpt");
+  Out_channel.write_all
+    (dir ^/ "critical.fit.rpt")
+    ~data:(force fitter_with_critical_warning);
+  Out_channel.write_all (db ^/ "critical.fit.qmsg") ~data:critical_warning_qmsg;
+  let structured = Report.of_output_dir ~db_dir:db ~project:"critical" dir |> ok_exn in
+  let scraped =
+    Report.of_strings
+      ~timing:(In_channel.read_all "reference/blinker.sta.rpt")
+      ~fitter:(force fitter_with_critical_warning)
+      ()
+    |> ok_exn
+  in
+  let show name report =
+    printf "%s\n" name;
+    List.iter (Report.messages_at_least report Critical_warning) ~f:(fun message ->
+      printf "  %s\n" (Quartus_message.to_string_hum message));
+    let printed = Report.to_string_hum report in
+    printf
+      "  printed %d time(s)\n"
+      (List.count (String.split_lines printed) ~f:(fun line ->
+         String.is_substring line ~substring:"169026"))
+  in
+  show "from db/" structured;
+  show "from the report text" scraped;
+  Array.iter (Stdlib.Sys.readdir db) ~f:(fun entry -> Stdlib.Sys.remove (db ^/ entry));
+  Core_unix.rmdir db;
+  Array.iter (Stdlib.Sys.readdir dir) ~f:(fun entry -> Stdlib.Sys.remove (dir ^/ entry));
+  Core_unix.rmdir dir;
+  [%expect
+    {|
+    from db/
+      Critical Warning (169026): The Fitter cannot place 2 periphery component(s) due to conflicts with existing constraints [Fitter]
+      printed 1 time(s)
+    from the report text
+      Critical Warning (169026): The Fitter cannot place 2 periphery component(s) due to conflicts with existing constraints []
+      printed 1 time(s)
+    |}]
+;;
+
+let%expect_test "the fallback is dropped as soon as there are structured messages" =
+  let report = force with_messages in
+  printf
+    "critical warnings %d, warnings and worse %d\n"
+    (List.length (Report.messages_at_least report Critical_warning))
+    (List.length (Report.messages_at_least report Warning));
+  [%expect {| critical warnings 0, warnings and worse 31 |}]
 ;;
 
 let%expect_test "worst paths" =
@@ -391,8 +589,6 @@ let%expect_test "the pin-out file" =
 let%expect_test "[assert_pins_honoured] against the board's own table" =
   Report.assert_pins_honoured (force blinker) Quartzite_de10_lite.De10_lite.Pins.all;
   print_endline "every pin went where the board asked";
-  (* The .pin file writes "A8" where the board writes "PIN_A8", so the same pin has to
-     match whichever way round its location is spelled. *)
   Report.assert_pins_honoured
     (force blinker)
     [ Pin.scalar ~port:"clock_50" ~io_standard:Lvttl_3v3 "P11" ];
@@ -405,10 +601,6 @@ let%expect_test "[assert_pins_honoured] against the board's own table" =
 ;;
 
 let%expect_test "[assert_pins_honoured] names every pin Quartus placed differently" =
-  (* Negative control, one break of each kind: 
-      * a location the fitter did not use
-      * an I/O standard it did not use
-      * a port that is not in the design at all. *)
   let broken =
     Pin.scalar ~port:"clock_50" ~io_standard:Lvttl_3v3 "PIN_B8"
     :: Pin.scalar ~port:"dram_cke" ~io_standard:Lvttl_3v3 "PIN_L14"

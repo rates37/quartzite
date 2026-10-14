@@ -1,4 +1,3 @@
-(* project.ml *)
 open! Base
 
 module Make (B : Board_intf.S) = struct
@@ -6,11 +5,7 @@ module Make (B : Board_intf.S) = struct
   module Constraints = Constraints.Make (B)
 
   let top_name = Rtl_generator.top_name
-
-  let default_project_name =
-    String.map (String.lowercase B.name) ~f:(fun c ->
-      if Char.is_alphanum c then c else '_')
-  ;;
+  let default_project_name = B.sanitised_name
 
   let rec ensure_directory dir =
     if not (String.is_empty dir || Stdlib.Sys.file_exists dir)
@@ -21,30 +16,64 @@ module Make (B : Board_intf.S) = struct
 
   let emit create ~dir ~project ~quartus_version =
     ensure_directory dir;
-    (* The design's own module and everything under it go in one file. A design can add
-       further sources through [Build_inputs], and each gets its own VERILOG_FILE. *)
     let build_inputs =
       Rtl_generator.generate
         create
         (To_file (Stdlib.Filename.concat dir (top_name ^ ".v")))
     in
-    List.iter (Build_inputs.files_to_write build_inputs) ~f:(fun (name, contents) ->
+    let write_into_project ~name ~contents =
+      (* name can include a directory, e.g., "ip/uart.qip" for IP generated into its own
+         folder *)
       let path = Stdlib.Filename.concat dir name in
-      (* A generated name may carry a directory, e.g. "ip/uart.qip", which is how IP
-         generated into its own folder reaches the project. *)
       ensure_directory (Stdlib.Filename.dirname path);
-      Stdio.Out_channel.write_all path ~data:contents);
+      Stdio.Out_channel.write_all path ~data:contents
+    in
+    List.iter (Build_inputs.files_to_write build_inputs) ~f:(fun (name, contents) ->
+      write_into_project ~name ~contents);
+    List.iter (Build_inputs.files_to_copy build_inputs) ~f:(fun (name, source) ->
+      let contents =
+        try Stdio.In_channel.read_all source with
+        | Sys_error message ->
+          raise_s
+            [%message
+              "Cannot read a file the design contributes to the project"
+                ~file:(source : string)
+                ~working_directory:(Stdlib.Sys.getcwd () : string)
+                ~error:(message : string)
+                ~hint:
+                  "the path is resolved when this program runs, so give an absolute one \
+                   or run from the directory it is relative to"]
+      in
+      write_into_project ~name ~contents);
     Constraints.write_all ~build_inputs ~dir ~project ~top:top_name ~quartus_version ();
     build_inputs
   ;;
 
-  let emitted_files ~project build_inputs =
+  let generated_files ~project build_inputs =
     ((top_name ^ ".v")
      :: List.map [ ".qsf"; ".sdc"; ".qpf" ] ~f:(fun extension -> project ^ extension))
     @ List.map (Build_inputs.files_to_write build_inputs) ~f:fst
+    @ List.map (Build_inputs.files_to_copy build_inputs) ~f:fst
   ;;
 
-  let main ?quartus_version ?allowed_message_codes create =
+  let emit create ~dir ~project ~quartus_version =
+    let build_inputs = emit create ~dir ~project ~quartus_version in
+    Manifest.write ~dir ~files:(generated_files ~project build_inputs);
+    build_inputs
+  ;;
+
+  let emitted_files ~project build_inputs =
+    generated_files ~project build_inputs @ [ Manifest.file_name ]
+  ;;
+
+  let combined_policy design_policy =
+    Option.map design_policy ~f:(fun design_policy ->
+      Message_policy.combine_all
+        [ Message_policy.always_allowed; B.message_policy; design_policy ])
+  ;;
+
+  let main ?quartus_version ?message_policy create =
+    let message_policy = combined_policy message_policy in
     let emit_project = ref None in
     let output_file = ref None in
     let project = ref default_project_name in
@@ -52,6 +81,10 @@ module Make (B : Board_intf.S) = struct
     let compile = ref false in
     let program = ref false in
     let flash = ref false in
+    let fit = ref false in
+    let sta = ref false in
+    let assemble = ref false in
+    let estimate = ref false in
     let quartus_root = ref None in
     let usage =
       Printf.sprintf
@@ -71,6 +104,20 @@ module Make (B : Board_intf.S) = struct
         , Stdlib.Arg.Set flash
         , "  Compile, then write the design into configuration flash so it survives a \
            power cycle" )
+      ; ( "-fit"
+        , Stdlib.Arg.Set fit
+        , "  Run the fitter alone on the emitted project, which needs a netlist from an \
+           earlier -compile" )
+      ; ( "-sta"
+        , Stdlib.Arg.Set sta
+        , "  Re-run timing analysis against the fit already there, in seconds. The fast \
+           way to try a constraint" )
+      ; ( "-assemble"
+        , Stdlib.Arg.Set assemble
+        , "  Write the bitstream from the fit already there" )
+      ; ( "-estimate"
+        , Stdlib.Arg.Set estimate
+        , "  Estimate Fmax off an early placement, with no full fit and no bitstream" )
       ; ( "-o"
         , Stdlib.Arg.String (fun file -> output_file := Some file)
         , "FILE  Write Verilog to FILE instead of stdout" )
@@ -87,21 +134,11 @@ module Make (B : Board_intf.S) = struct
       (fun argument -> raise_s [%message "Unexpected argument" ~_:(argument : string)])
       usage;
     let compile = !compile || !program || !flash in
+    let runs_quartus = compile || !estimate || !fit || !sta || !assemble in
     let dir = Option.value !emit_project ~default:"build" in
-    let die error =
-      Stdio.prerr_endline (Error.to_string_hum error);
-      Stdlib.exit 1
-    in
-    (* Lazy because we only need to find Quartus if we're going to run it, or if no
-       version was given for the .qpf. Writing out RTL and project files should work
-       even on a machine with no Quartus installed. *)
     let toolchain = lazy (Toolchain.find ?hint:!quartus_root ()) in
-    let toolchain_exn () =
-      match force toolchain with
-      | Ok toolchain -> toolchain
-      | Error error -> die error
-    in
-    match !emit_project, compile with
+    let toolchain_exn () = Build_flow.ok_or_die (force toolchain) in
+    match !emit_project, runs_quartus with
     | None, false ->
       let (_ : Build_inputs.t) =
         Rtl_generator.generate
@@ -112,9 +149,6 @@ module Make (B : Board_intf.S) = struct
       in
       ()
     | _ ->
-      (* Default to the version that's actually installed, since declaring one you don't
-         have can cause problems (Quartus may attempt to open it, but it's not guaranteed
-         to recover everything correctly). *)
       let quartus_version =
         match !version with
         | Some version -> version
@@ -122,9 +156,7 @@ module Make (B : Board_intf.S) = struct
           (match force toolchain with
            | Ok toolchain -> Toolchain.version toolchain
            | Error error ->
-             (* Nothing else about emitting needs Quartus, only the .qpf's version field,
-                so say what to do about it rather than just reporting no install. *)
-             die
+             Build_flow.die
                (Error.tag
                   error
                   ~tag:
@@ -135,47 +167,53 @@ module Make (B : Board_intf.S) = struct
       Stdio.printf "emitted %s into %s:\n" !project dir;
       List.iter (emitted_files ~project:!project build_inputs) ~f:(Stdio.printf "  %s\n");
       Stdio.Out_channel.flush Stdio.stdout;
-      if compile
+      if runs_quartus
       then (
         let toolchain = toolchain_exn () in
-        match Toolchain.compile toolchain ~dir ~project:!project with
-        | Error error -> die error
-        | Ok report ->
-          Stdio.printf "compiled\n%s%!" (Report.to_string_hum report);
-          Option.iter allowed_message_codes ~f:(fun allowed ->
-            match Report.assert_no_unexpected_messages report ~allowed with
-            | () -> ()
-            | exception exn -> die (Error.of_exn exn));
-          let output_file extension =
-            Stdlib.Filename.concat
-              (Stdlib.Filename.concat dir "output_files")
-              (!project ^ extension)
+        let policy = message_policy in
+        let project = !project in
+        if !estimate
+        then (
+          let (_ : Report.t) =
+            Build_flow.early_timing_estimate toolchain ~dir ~project ~policy
           in
-          if !program
-          then (
-            let sof = output_file ".sof" in
-            match Toolchain.program toolchain ~sof () with
-            | Error error -> die error
-            | Ok () -> Stdio.printf "programmed %s\n%!" sof);
+          ());
+        if !fit
+        then (
+          let (_ : Quartus_message.t list) =
+            Build_flow.fit toolchain ~dir ~project ~policy
+          in
+          ());
+        if !sta
+        then (
+          let (_ : Report.t) = Build_flow.sta toolchain ~dir ~project ~policy in
+          ());
+        if !assemble
+        then (
+          let (_ : Quartus_message.t list) =
+            Build_flow.assemble toolchain ~dir ~project ~policy
+          in
+          ());
+        if compile
+        then (
+          let (_ : Report.t) = Build_flow.compile toolchain ~dir ~project ~policy in
+          let sof = Build_flow.sof ~dir ~project in
+          (* The device IDCODE locates the board on the JTAG chain so neither needs a
+             cable / chain position. *)
+          let jtag_idcode = B.Device.jtag_idcode in
+          if !program then Build_flow.program toolchain ~sof ~jtag_idcode ();
           if !flash
-          then (
-            let sof = output_file ".sof" in
-            match
-              Or_error.bind
-                (Toolchain.to_configuration_image
-                   toolchain
-                   ~sof
-                   ~configuration_image:B.Device.configuration_image
-                   ~device:B.device)
-                ~f:(fun image ->
-                  Or_error.map (Toolchain.program_flash toolchain ~image ()) ~f:(fun () ->
-                    image))
-            with
-            | Error error -> die error
-            | Ok image -> Stdio.printf "flashed %s\n%!" image))
+          then
+            Build_flow.flash
+              toolchain
+              ~sof
+              ~configuration_image:B.Device.configuration_image
+              ~device:B.device
+              ~jtag_idcode
+              ()))
   ;;
 
-  let main_simple ?quartus_version ?allowed_message_codes create =
-    main ?quartus_version ?allowed_message_codes (fun _scope input -> create input)
+  let main_simple ?quartus_version ?message_policy create =
+    main ?quartus_version ?message_policy (fun _scope input -> create input)
   ;;
 end

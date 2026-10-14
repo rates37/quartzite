@@ -1,16 +1,16 @@
-(* device.ml *)
 open! Base
+
+(* [open Quartzite] shadows this library's [Pll] and [Attribute] with core's. *)
+module Max10_pll = Pll
+module Max10_attribute = Attribute
 open Quartzite
 
-(* The MAX 10 family.
-
-   This is a functor over [Part.t] because flash geometry and the number of ADC blocks
-   differ between parts. [Pll] and [Attribute] don't, so they're shared. *)
-
+(* The MAX 10 family. A functor over [Part.t] because flash geometry and the ADC block
+   count differ between parts. [Pll] and [Attribute] are the same for every part. *)
 module Make (P : sig
     val part : Part.t
 
-    (** Per package, thus it comes here alongside the part rather than from [Part.t]. *)
+    (* Per package, so it comes with the part and not from [Part.t]. *)
     val pin_banks : (string * string) list option
   end) =
 struct
@@ -22,28 +22,34 @@ struct
   let block_ram_blocks = P.part.block_ram_blocks
   let memory_primitive = "altsyncram"
 
-  (* Without this the fitter stops at error 16031, "Current Internal Configuration mode
-     does not support memory initialization or ROM. Select Internal Configuration mode with
-     ERAM." MAX 10 configures from flash on the same die, and only the modes with ERAM in
-     the name put memory contents into the image that flash holds. The compressed mode is
-     what Quartus defaults to without initialised memory, so this changes nothing else. *)
-  let memory_initialisation_assignments =
-    [ "INTERNAL_FLASH_UPDATE_MODE", "\"SINGLE COMP IMAGE WITH ERAM\"" ]
+  let capacity =
+    { Capacity.logic_elements = P.part.logic_elements
+    ; (* One register per logic element. *)
+      registers = P.part.logic_elements
+    ; memory_bits = Block_ram.bits block_ram * block_ram_blocks
+    ; multipliers = P.part.multiplier_elements
+    ; pins = Option.value_map P.pin_banks ~default:0 ~f:List.length
+    ; plls = P.part.plls
+    }
   ;;
 
-  module Pll = Pll
-  module Attribute = Attribute
+  (* Without this the fitter stops at Error (16031): "Current Internal Configuration mode
+     does not support memory initialization or ROM. Select Internal Configuration mode with
+     ERAM." MAX 10 configures from flash on its own die, and only the modes with ERAM in the
+     name put memory contents into that image. *)
+  let memory_initialisation_assignments =
+    [ "INTERNAL_FLASH_UPDATE_MODE", "\"SINGLE IMAGE WITH ERAM\"" ]
+  ;;
 
-  (* MAX 10 is single-chip: the configuration flash is on the same die, so there is no
-     external serial device. *)
+  module Pll = Max10_pll
+  module Attribute = Max10_attribute
+
+  (* The configuration flash is on the FPGA die, so there is no external device. *)
   let configuration_image = `Pof
 
   module Adc = Adc.Make (P)
   module Ufm = Ufm.Make (P)
 
-  (* These are [Some] even though neither [create] is written yet, because MAX 10 really
-     does have both. [None] would mean "this device hasn't got one", and a design
-     branching on that would quietly take the wrong path. *)
   let on_die_adc = Some (module Adc : Adc_intf.S)
   let user_flash = Some (module Ufm : Ufm_intf.S)
 end

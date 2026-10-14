@@ -1,4 +1,3 @@
-(* test_pins.ml *)
 open! Core
 open Quartzite
 module De10_lite_pins = Quartzite_de10_lite.Pins
@@ -40,12 +39,23 @@ let%expect_test "[bus] indexes LSB first, from [first_index]" =
     |}]
 ;;
 
+let%expect_test "[normalise_location] accepts the .qsf and the .pin spelling" =
+  List.iter [ "PIN_A8"; "A8"; "pin_a8"; " a8 "; "PIN_AA10" ] ~f:(fun location ->
+    printf "%S -> %s\n" location (Pin.normalise_location location));
+  [%expect
+    {|
+    "PIN_A8" -> A8
+    "A8" -> A8
+    "pin_a8" -> A8
+    " a8 " -> A8
+    "PIN_AA10" -> AA10
+    |}]
+;;
+
 let%expect_test "[to_qsf_lines]" =
   let show pin = List.iter (Pin.to_qsf_lines pin) ~f:print_endline in
   show (Pin.scalar ~port:"clock_50" ~io_standard:Lvttl_3v3 "PIN_P11");
   show (List.nth_exn (Pin.bus ~port:"hex0" ~io_standard:Lvttl_3v3 [ "PIN_C14" ]) 0);
-  (* The optional settings only show up when you ask for them. The DE10-Lite reference
-     doesn't set either, but a board with a heavily loaded bus would. *)
   show
     (Pin.scalar
        ~port:"dram_clk"
@@ -66,9 +76,6 @@ let%expect_test "[to_qsf_lines]" =
     |}]
 ;;
 
-(* Checking the table against Intel's reference, and looking for duplicates, is part of
-   [Board_tests] so every board gets it. The negative control stays here: without it, an
-   empty expect block would look the same as a checker that compares nothing. *)
 let%expect_test "a seeded mismatch is reported" =
   let pins =
     match De10_lite_pins.all with
@@ -78,18 +85,20 @@ let%expect_test "a seeded mismatch is reported" =
       :: rest
     | _ -> assert false
   in
-  Reference_qsf.check ~what:"DE10-Lite" ~reference:"reference/de10_lite.qsf" pins;
+  List.iter
+    (Qsf.diff (ok_exn (Qsf.load "reference/de10_lite.qsf")) pins)
+    ~f:(fun difference -> print_s [%sexp (difference : Qsf.Difference.t)]);
   [%expect
     {|
-    ("Missing from the board" (what DE10-Lite) (pin clock2_50))
-    ("Disagrees with the reference" (what DE10-Lite) (pin clock_50)
+    (Missing_from_board clock2_50)
+    (Disagrees (pin clock_50)
      (board ((location PIN_ZZ99) (io_standard Lvttl_3v3)))
      (reference ((location PIN_P11) (io_standard Lvttl_3v3))))
-    ("Not in the reference" (what DE10-Lite) (pin not_a_real_port))
+    (Not_in_reference not_a_real_port)
     |}]
 ;;
 
-let%expect_test "which I/O standards the board actually uses" =
+let%expect_test "which I/O standards the board uses" =
   List.map De10_lite_pins.all ~f:(fun pin -> Io_standard.to_qsf_string pin.io_standard)
   |> List.sort_and_group ~compare:String.compare
   |> List.iter ~f:(fun group ->
