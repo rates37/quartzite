@@ -41,8 +41,10 @@ end
     last register. Reads are pipelined: the slave accepts a command every cycle it does
     not stall and returns read data [read_latency] cycles after acceptance in order.
 
-    TODO: tested only against [Sim_master]. It has not yet been connected to a Platform
-    Designer interconnect. *)
+    Tested on DE10-Lite and DE2-115 connected directly to [Jtag_master.Hardware], with no
+    Platform Designer interconnect between them.
+
+    TODO: not yet tested behind a Platform Designer interconnect. *)
 module Register_file : sig
   type 'a spec =
     { name : string

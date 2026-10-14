@@ -95,7 +95,8 @@ val nios2_tools_directory : t -> string option
 
     The Nios II tools are split across two directories: nios2-terminal sits in <root>/bin64
     with everything else, while elf2flash and bin2flash are only in
-    <root>/../nios2eds/bin. Both are searched.
+    <root>/../nios2eds/bin. system-console and the Platform Designer tools, e.g.,
+    qsys-generate, are in <root>/sopc_builder/bin.
 
     Raises when the tool is absent. *)
 val bin : t -> string -> string

@@ -58,6 +58,30 @@ module Make (B : Board_intf.S) = struct
       [Domain.t] from either [primary_domain] or [Pll.create]. *)
   module Utilities = Utilities
 
+  (** Avalon-MM and Avalon-ST interfaces, the register file slave, and the simulation
+      master. *)
+  module Avalon = Avalon
+
+  (** Host access over JTAG. [On_board] is [Hardware] with this board's family and device
+      filled in. *)
+  module Jtag_master = struct
+    include Jtag_master
+
+    module On_board (Bus : Avalon.Mm) = struct
+      module Hardware = Hardware (Bus)
+
+      let create ?instance scope domain ~slave =
+        Hardware.create
+          ?instance
+          scope
+          ~family:Device.family
+          ~device:B.device
+          domain
+          ~slave
+      ;;
+    end
+  end
+
   (** A clock + clear and frequency. *)
   module Domain = Domain
 
