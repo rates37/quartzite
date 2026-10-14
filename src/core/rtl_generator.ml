@@ -87,7 +87,16 @@ module Make (B : Board_intf.S) = struct
     let other_clocks = B.Clocks.map B.Clocks.clocks ~f:clock_port in
     let clear = Reset.power_on ~clock in
     (* Key and display polarity are applied here!!! *)
-    let buttons = if B.keys_active_low then B.Keys.map i.keys ~f:( ~: ) else i.keys in
+    (* XOR with a constant mask, all ones on an active-low board, gives both polarities
+       the same circuit graph. Hardcaml numbers unnamed signals while walking that graph,
+       so the polarity changes only the mask's line in the Verilog. A plain [~:] on one
+       board and none on the other renumbers every later signal. Done for reliable testing
+       purposes.*)
+    let buttons =
+      B.Keys.map i.keys ~f:(fun key ->
+        let mask = if B.keys_active_low then ones (width key) else zero (width key) in
+        key ^: mask)
+    in
     let output =
       user_create
         scope
