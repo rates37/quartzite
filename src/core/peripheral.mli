@@ -24,7 +24,17 @@ open Hardcaml
     Without a prefix, a nested interface flattens to bare field names, and two
     peripherals that both have a [clock] field collide. The board test "the Verilog
     ports and the .qsf targets are the same set" compares generated ports against
-    generated assignments, so a mismatched name fails there. *)
+    generated assignments, so a mismatched name fails there.
+
+    {2 Bundle shape}
+
+    A board's [Peripherals.I] and [Peripherals.O] are flat: one field per part, each with
+    its own [\[@rtlprefix\]]. Do not group parts into a sub-bundle, e.g., an [extra]
+    field holding audio, PS/2 and the LCD. The prefix already separates their port names.
+    A sub-bundle puts every part in it two record levels down, and a design then needs a
+    nested update to drive one of them. With a flat bundle,
+    [User_application.Make(B).O.update_peripherals] reaches any part with one ordinary
+    record update. *)
 
 module type S = sig
   (** Signals from the board into the design. *)

@@ -176,3 +176,79 @@ let%expect_test "[hierarchical] gives the design its own module" =
     blinky
     |}]
 ;;
+
+(* A board with three output parts laid out flat as per [Peripheral]: one field per part,
+   each with its own prefix. Neither has pins because the board is only simulated. *)
+module Three_parts = struct
+  module Gpio = struct
+    type 'a t = { data : 'a [@bits 4] } [@@deriving hardcaml]
+  end
+
+  module Vga = struct
+    type 'a t =
+      { hs : 'a
+      ; vs : 'a
+      }
+    [@@deriving hardcaml]
+  end
+
+  module I = Interface.Empty
+
+  module O = struct
+    type 'a t =
+      { gpio : 'a Gpio.t [@rtlprefix "gpio_"]
+      ; vga : 'a Vga.t [@rtlprefix "vga_"]
+      ; buzzer : 'a [@rtlname "buzzer"]
+      }
+    [@@deriving hardcaml]
+  end
+
+  let pin_groups = []
+  let sdc_constraints = []
+end
+
+module Three_parts_de10_lite = Quartzite.Board.Make (struct
+    include De10_lite
+    module Peripherals = Three_parts
+  end)
+
+module Three_parts_board = Design.Make (Three_parts_de10_lite)
+
+let show_three_parts design =
+  let module Sim = Three_parts_board.Sim in
+  let sim = Sim.create_simple design in
+  Sim.release_reset sim;
+  Sim.set_switches sim 0b0000001011;
+  Sim.cycles sim 1;
+  let outputs = Sim.Physical.peripheral_outputs sim in
+  printf
+    "leds=%s gpio=%s hs=%s vs=%s buzzer=%s\n"
+    (Bits.to_bstr (Sim.Physical.leds sim))
+    (Bits.to_bstr !(outputs.gpio.data))
+    (Bits.to_bstr !(outputs.vga.hs))
+    (Bits.to_bstr !(outputs.vga.vs))
+    (Bits.to_bstr !(outputs.buzzer))
+;;
+
+let%expect_test "two of three peripherals and the LEDs in one expression" =
+  let open Three_parts_board in
+  show_three_parts (fun (i : Signal.t I.t) ->
+    { empty_output with leds = i.switches }
+    |> O.update_peripherals ~f:(fun p ->
+      { p with
+        gpio = { data = Signal.select i.switches 3 0 }
+      ; vga = { hs = Signal.bit i.switches 0; vs = Signal.bit i.switches 1 }
+      }));
+  [%expect {| leds=0000001011 gpio=1011 hs=1 vs=1 buzzer=0 |}]
+;;
+
+let%expect_test "a second [update_peripherals] keeps the first one's fields" =
+  let open Three_parts_board in
+  show_three_parts (fun (i : Signal.t I.t) ->
+    { empty_output with leds = i.switches }
+    |> O.update_peripherals ~f:(fun p ->
+      { p with gpio = { data = Signal.select i.switches 3 0 } })
+    |> O.update_peripherals ~f:(fun p ->
+      { p with vga = { hs = Signal.vdd; vs = Signal.gnd } }));
+  [%expect {| leds=0000001011 gpio=1011 hs=1 vs=0 buzzer=0 |}]
+;;
