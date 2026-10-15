@@ -268,3 +268,87 @@ let%expect_test "a VCD, and what it takes to get one" =
     520 timestamps, 20000 ps apart, last at 5190000 ps
     |}]
 ;;
+
+(* A board with one peripheral output and one peripheral input, so a model has something to
+   read and something to drive. Neither port has a pin: the board is only simulated. *)
+module Loopback = struct
+  module I = struct
+    type 'a t = { rx : 'a } [@@deriving hardcaml]
+  end
+
+  module O = struct
+    type 'a t = { tx : 'a } [@@deriving hardcaml]
+  end
+
+  let pin_groups = []
+  let sdc_constraints = []
+end
+
+module Loopback_de10_lite = Quartzite.Board.Make (struct
+    include De10_lite
+    module Peripherals = Loopback
+  end)
+
+module Loopback_board = Design.Make (Loopback_de10_lite)
+
+(* [tx] follows switch 0 and LED 0 is [rx] through a register. *)
+let echo (i : Signal.t Loopback_board.I.t) =
+  let open Signal in
+  { Loopback_board.empty_output with
+    leds = uresize (reg (Reg_spec.create ~clock:i.clock ()) i.peripherals.rx) num_leds
+  ; peripherals = { tx = select i.switches 0 0 }
+  }
+;;
+
+let mirror (outputs : Bits.t ref Loopback.O.t) (inputs : Bits.t ref Loopback.I.t) =
+  inputs.rx := !(outputs.tx)
+;;
+
+let%expect_test "a model mirrors a peripheral output back to an input" =
+  let module Sim = Loopback_board.Sim in
+  let run ~attached =
+    let sim = Sim.create_simple echo in
+    if attached then Sim.attach sim mirror;
+    Sim.release_reset sim;
+    Sim.set_switch sim 0 true;
+    printf "%s:" (if attached then "attached" else "detached");
+    for _ = 1 to 3 do
+      Sim.cycles sim 1;
+      printf
+        " tx=%s rx=%s led0=%b;"
+        (Bits.to_bstr !((Sim.Physical.peripheral_outputs sim).tx))
+        (Bits.to_bstr !((Sim.Physical.peripheral_inputs sim).rx))
+        (Sim.leds sim).(0)
+    done;
+    print_endline ""
+  in
+  run ~attached:false;
+  run ~attached:true;
+  [%expect
+    {|
+    detached: tx=1 rx=0 led0=false; tx=1 rx=0 led0=false; tx=1 rx=0 led0=false;
+    attached: tx=1 rx=0 led0=false; tx=1 rx=1 led0=true; tx=1 rx=1 led0=true;
+    |}]
+;;
+
+let%expect_test "models run in the order attached, and what they drive is recorded" =
+  let module Sim = Loopback_board.Sim in
+  let sim = Sim.create_simple echo in
+  Sim.attach sim (fun _ _ -> print_string "first ");
+  Sim.attach sim (fun outputs inputs ->
+    print_endline "second";
+    mirror outputs inputs);
+  Sim.set_switch sim 0 true;
+  Sim.cycles sim 2;
+  (Sim.stimulus sim).changes
+  |> List.filter ~f:(fun (change : Vendor_sim.Stimulus.change) ->
+    String.equal change.port "rx")
+  |> List.iter ~f:(fun (change : Vendor_sim.Stimulus.change) ->
+    printf "cycle %d: rx <- %s\n" change.cycle (Bits.to_bstr change.value));
+  [%expect
+    {|
+    first second
+    first second
+    cycle 1: rx <- 1
+    |}]
+;;

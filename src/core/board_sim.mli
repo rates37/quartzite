@@ -41,6 +41,23 @@ module Make (B : Board_intf.S) : sig
       that has not finished is dropped by the next [press] or [release] on that key. *)
   val cycles : t -> int -> unit
 
+  (** Attaches a model of a part wired to the board's peripheral pins, e.g., an SDRAM
+      chip or a VGA monitor. [model outputs inputs] reads the design's peripheral outputs
+      and drives its peripheral inputs, through the same records as
+      [Physical.peripheral_outputs] and [Physical.peripheral_inputs].
+
+      Every model runs once per cycle, before the clock edge, in the order attached. It
+      reads the outputs as they were after the previous edge, and the edge then samples
+      whatever it drives. A model that copies an output to an input therefore adds one
+      cycle. Inputs a model drives are recorded in [stimulus] like any other.
+
+      Models live with the driver they model. This module runs them and contains no
+      model of its own. *)
+  val attach
+    :  t
+    -> (Bits.t ref B.Peripherals.O.t -> Bits.t ref B.Peripherals.I.t -> unit)
+    -> unit
+
   (** Runs enough cycles for the power-on reset to finish. *)
   val release_reset : t -> unit
 
@@ -87,7 +104,8 @@ module Make (B : Board_intf.S) : sig
 
     (** The board's peripheral ports, as the record its [Peripherals] declares. A test drives
         an input by assigning to its ref before [cycles] and reads an output after. E.g.,
-        [!((peripheral_outputs sim).green_leds.leds)]. *)
+        [!((peripheral_outputs sim).green_leds.leds)]. To drive an input every cycle in
+        response to the outputs, use [attach]. *)
     val peripheral_inputs : t -> Bits.t ref B.Peripherals.I.t
 
     val peripheral_outputs : t -> Bits.t ref B.Peripherals.O.t
