@@ -1,0 +1,63 @@
+open! Core
+open Hardcaml
+open Quartzite
+module Board = Design.Make (Quartzite_de10_lite.De10_lite)
+open Board
+
+let mirror (i : Signal.t I.t) = { empty_output with leds = i.switches }
+
+let%expect_test "the register map and layout for the DE10-Lite" =
+  List.iter Hil.registers ~f:(fun r ->
+    printf
+      "0x%02x %-9s %d bits\n"
+      (Jtag_master.register_address Hil.registers r.name)
+      r.name
+      r.width);
+  printf "layout 0x%08x, magic 0x%08x\n" Hil.layout Hil.magic;
+  [%expect
+    {|
+    0x00 magic     32 bits
+    0x04 layout    32 bits
+    0x08 switches  10 bits
+    0x0c keys      2 bits
+    0x10 leds      10 bits
+    0x14 display0  8 bits
+    0x18 display1  8 bits
+    0x1c display2  8 bits
+    0x20 display3  8 bits
+    0x24 display4  8 bits
+    0x28 display5  8 bits
+    layout 0x060a020a, magic 0x48494c01
+    |}]
+;;
+
+let%expect_test "in a HIL build the physical switches do nothing" =
+  (* In [Board_sim] the JTAG master is idle so the switch register stays at 0 regardless
+     of what the switch inputs are. *)
+  let run create =
+    let sim = Sim.create create in
+    Sim.release_reset sim;
+    Sim.set_switches sim 0b1111;
+    Sim.cycles sim 4;
+    Hardware_shared.Shared.leds_as_int (Sim.leds sim)
+  in
+  printf
+    "production build: 0x%x, HIL build: 0x%x\n"
+    (run (fun _ i -> mirror i))
+    (run (Hil.harness (fun _ i -> mirror i)));
+  [%expect {| production build: 0xf, HIL build: 0x0 |}]
+;;
+
+let%expect_test "only a HIL build has the JTAG master" =
+  let files ~hil =
+    let dir = Stdlib.Filename.temp_dir "test_hil" "" in
+    let inputs =
+      Project.emit ~hil (fun _ i -> mirror i) ~dir ~project:"hil" ~quartus_version:"18.1"
+    in
+    List.map (Build_inputs.files_to_write inputs) ~f:fst
+  in
+  print_s
+    [%message
+      "" ~production:(files ~hil:false : string list) ~hil:(files ~hil:true : string list)];
+  [%expect {| ((production ()) (hil (jtag_bridge.qsys))) |}]
+;;

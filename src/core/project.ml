@@ -56,7 +56,10 @@ module Make (B : Board_intf.S) = struct
     @ List.map (Build_inputs.files_to_copy build_inputs) ~f:fst
   ;;
 
-  let emit create ~dir ~project ~quartus_version =
+  module Hil = Hil.Make (B)
+
+  let emit ?(hil = false) create ~dir ~project ~quartus_version =
+    let create = if hil then Hil.harness create else create in
     let build_inputs = emit create ~dir ~project ~quartus_version in
     Manifest.write ~dir ~files:(generated_files ~project build_inputs);
     build_inputs
@@ -73,8 +76,8 @@ module Make (B : Board_intf.S) = struct
   ;;
 
   let main ?quartus_version ?message_policy create =
-    let message_policy = combined_policy message_policy in
     let emit_project = ref None in
+    let hil = ref false in
     let output_file = ref None in
     let project = ref default_project_name in
     let version = ref quartus_version in
@@ -118,6 +121,11 @@ module Make (B : Board_intf.S) = struct
       ; ( "-estimate"
         , Stdlib.Arg.Set estimate
         , "  Estimate Fmax off an early placement, with no full fit and no bitstream" )
+      ; ( "-hil"
+        , Stdlib.Arg.Set hil
+        , "  Build for hardware-in-the-loop tests: a host drives the switches and keys \
+           over JTAG and reads the LEDs and displays. The physical switches and keys do \
+           nothing" )
       ; ( "-o"
         , Stdlib.Arg.String (fun file -> output_file := Some file)
         , "FILE  Write Verilog to FILE instead of stdout" )
@@ -133,6 +141,15 @@ module Make (B : Board_intf.S) = struct
       ]
       (fun argument -> raise_s [%message "Unexpected argument" ~_:(argument : string)])
       usage;
+    let message_policy =
+      combined_policy
+        (if !hil
+         then
+           Option.map message_policy ~f:(fun policy ->
+             Message_policy.combine Hil.message_policy policy)
+         else message_policy)
+    in
+    let create = if !hil then Hil.harness create else create in
     let compile = !compile || !program || !flash in
     let runs_quartus = compile || !estimate || !fit || !sta || !assemble in
     let dir = Option.value !emit_project ~default:"build" in

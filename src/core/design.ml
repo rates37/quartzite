@@ -11,9 +11,8 @@ open! Hardcaml
       let () = main_simple create
     ]}
 
-    This file has no .mli. Every item is an alias to a functor application, and a
-    signature would seal them. A sealed alias hides peripheral record fields, the same
-    problem [Board_intf] describes. *)
+    This file has no .mli. Every item is an alias to a functor application and a
+    signature would seal them. A sealed alias hides peripheral record fields. *)
 module Make (B : Board_intf.S) = struct
   (** The board: [num_leds], [num_switches], [primary_clock], the polarity flags and the pin
       lists. *)
@@ -49,6 +48,13 @@ module Make (B : Board_intf.S) = struct
   (** Simulation of the whole board. *)
   module Sim = Board_sim.Make (B)
 
+  (** The running board (as the same [Board_intf.Runtime] as [Sim]) for
+      hardware-in-the-loop tests of a HIL build. *)
+  module Hardware = Board_hardware.Make (B)
+
+  (** What a HIL build adds: the register map [Hardware] uses. *)
+  module Hil = Hil.Make (B)
+
   (** A ModelSim testbench and .do script for the generated Verilog, driven by the stimulus
       from a [Sim] run. Use it for a PLL output frequency or an instantiated memory, which
       a cycle simulation can not model. *)
@@ -57,6 +63,39 @@ module Make (B : Board_intf.S) = struct
   (** Helpers that take the clock they run in. [Utilities.With_domain] takes it as a
       [Domain.t] from either [primary_domain] or [Pll.create]. *)
   module Utilities = Utilities
+
+  (** Avalon-MM and Avalon-ST interfaces, the register file slave, and the simulation
+      master. *)
+  module Avalon = Avalon
+
+  (** Host access over JTAG. [On_board] is [Hardware] with this board's family and device
+      filled in. *)
+  module Jtag_master = struct
+    include Jtag_master
+
+    module On_board (Bus : Avalon.Mm) = struct
+      module Hardware = Hardware (Bus)
+
+      let create ?instance scope domain ~slave =
+        Hardware.create
+          ?instance
+          scope
+          ~family:Device.family
+          ~device:B.device
+          domain
+          ~slave
+      ;;
+    end
+  end
+
+  (** A console over JTAG. [create] has this board's family and device filled in. *)
+  module Jtag_uart = struct
+    include Jtag_uart
+
+    let create ?instance ?drop_after scope domain ~tx =
+      create ?instance ?drop_after scope ~family:Device.family ~device:B.device domain ~tx
+    ;;
+  end
 
   (** A clock + clear and frequency. *)
   module Domain = Domain

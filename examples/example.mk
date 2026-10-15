@@ -37,7 +37,7 @@ SEEDS ?= 1,2,3,4
 # Extra flags for 'make clean', e.g., -force to delete a generated file edited since.
 CLEAN_FLAGS ?=
 
-.PHONY: help verilog project check estimate compile fit sta assemble sweep program flash archive clean
+.PHONY: help verilog project check estimate compile fit sta assemble sweep program flash hil archive clean
 
 help:
 	@echo 'make verilog: print the generated Verilog on stdout (the only target that'
@@ -56,6 +56,9 @@ help:
 	@echo 'make program: the above, then configure the board over JTAG'
 	@echo 'make flash:   the above, but into $(FLASH_TARGET), so the board still'
 	@echo '              runs the design after a power cycle'
+	@echo 'make hil:     compile and program a hardware-in-the-loop build into'
+	@echo '              $(BUILD)-hil. A host drives the switches and keys over JTAG,'
+	@echo '              and the physical ones do nothing'
 	@echo 'make archive: write $(BUILD)/$(PROJECT).qar, the project in one file'
 	@echo 'make clean:   remove everything quartzite and Quartus wrote into $(BUILD),'
 	@echo '              leaving a file you edited there by hand'
@@ -102,6 +105,10 @@ program:
 
 flash:
 	$(RUN) -project $(PROJECT) -emit-project $(BUILD) -flash $(FLAGS)
+
+# A different bitstream from the production one, so it is built in its own directory.
+hil:
+	$(RUN) -project $(PROJECT) -emit-project $(BUILD)-hil -hil -program $(FLAGS)
 
 archive: project
 	$(CLI) archive -dir $(BUILD) -project $(PROJECT) $(CLI_FLAGS)

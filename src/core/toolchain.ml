@@ -136,9 +136,14 @@ let is_directory path =
 (* Windows installs, used from WSL, add .exe. Linux installs do not. *)
 let executable_suffixes = [ ""; ".exe" ]
 
-(* Some Nios II tools are outside quartus/. *)
+(* Some Nios II tools are outside quartus/. The Platform Designer tools and
+   system-console are in sopc_builder/bin. *)
 let tool_directories root =
-  [ root ^/ "bin64"; root ^/ "bin"; Filename.dirname root ^/ "nios2eds" ^/ "bin" ]
+  [ root ^/ "bin64"
+  ; root ^/ "bin"
+  ; Filename.dirname root ^/ "nios2eds" ^/ "bin"
+  ; root ^/ "sopc_builder" ^/ "bin"
+  ]
 ;;
 
 let find_executable directories name =

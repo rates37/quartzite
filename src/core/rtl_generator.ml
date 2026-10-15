@@ -68,6 +68,25 @@ module Make (B : Board_intf.S) = struct
 
   let power_on_reset_cycles = Reset.power_on_cycles
 
+  (* Hardcaml only emits the logic that reaches an output port. An instance with no
+     output in use, such as a probe, selects between two copies of the first output port.
+     The port's value is unchanged and Quartus removes the mux, keeping the instance.
+     ANDing with zero does not work as Hardcaml folds it away away before emitting HDL. *)
+  let keep_instances (top : Signal.t Top.O.t) kept =
+    let open Signal in
+    match kept with
+    | [] -> top
+    | _ ->
+      let select = reduce ~f:( |: ) kept in
+      let first = ref true in
+      Top.O.map top ~f:(fun port ->
+        if !first
+        then (
+          first := false;
+          mux2 select port port)
+        else port)
+  ;;
+
   let create user_create scope (i : Signal.t Top.I.t) =
     let open Signal in
     (* [i.clocks] is in the board's order -> clock is found by position. [Board.Make]
@@ -97,16 +116,17 @@ module Make (B : Board_intf.S) = struct
         let mask = if B.keys_active_low then ones (width key) else zero (width key) in
         key ^: mask)
     in
-    let output =
-      user_create
-        scope
-        { User_application.I.clock
-        ; clear
-        ; other_clocks
-        ; switches = i.switches
-        ; buttons
-        ; peripherals = i.peripherals
-        }
+    let output, kept =
+      Probe.collect (fun () ->
+        user_create
+          scope
+          { User_application.I.clock
+          ; clear
+          ; other_clocks
+          ; switches = i.switches
+          ; buttons
+          ; peripherals = i.peripherals
+          })
     in
     let pack_display (display : Signal.t Seven_segment.t) =
       let packed =
@@ -127,7 +147,10 @@ module Make (B : Board_intf.S) = struct
             ~returned:(List.length seven_segment : int)
             ~expected:(B.num_seven_segment : int)
             ~hint:"start from [empty_output], or pad with [Seven_segment.none]"];
-    { Top.O.leds; seven_segment = List.map seven_segment ~f:pack_display; peripherals }
+    let top =
+      { Top.O.leds; seven_segment = List.map seven_segment ~f:pack_display; peripherals }
+    in
+    keep_instances top kept
   ;;
 
   let circuit user_create =

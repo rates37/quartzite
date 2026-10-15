@@ -1,0 +1,38 @@
+; Hardware-in-the-loop tests. They are not part of [dune runtest]: run them with
+;
+;     dune build @hardware
+;
+; before a PR or a release tag to ensure correct operation. Each attached board
+; costs a Quartus compile (may take some time). A board that is not attached is
+; skipped.
+
+(library
+ (name hardware_shared)
+ (modules shared)
+ (libraries core quartzite)
+ (preprocess
+  (pps ppx_jane)))
+
+(executable
+ (name test_board_tour)
+ (modules test_board_tour)
+ (libraries
+  core
+  core_unix
+  core_unix.sys_unix
+  quartzite
+  quartzite_de10_lite
+  quartzite_de2_115
+  board_tour
+  board_tour_de2_115
+  hardware_shared)
+ (preprocess
+  (pps ppx_jane)))
+
+; (universe) makes it run every time, since the board (but not the build) changes.
+
+(rule
+ (alias hardware)
+ (deps (universe))
+ (action
+  (run %{exe:test_board_tour.exe})))
