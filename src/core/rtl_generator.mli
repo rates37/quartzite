@@ -40,6 +40,15 @@ module Make (B : Board_intf.S) : sig
       string as TOP_LEVEL_ENTITY, so [Project] and [Constraints] read it from here. *)
   val top_name : string
 
+  (** The name of the [Tristate_wrapper] module around [top_name], and of its .v file.
+      [Some] on a board whose peripherals declare [tristate_ports]. The wrapper is then
+      Quartus's top-level entity. *)
+  val wrapper_name : string option
+
+  (** The ports of the module the .qsf assigns pins to: the wrapper's if there is one,
+      otherwise [Top]'s. Each with its width. *)
+  val pin_ports : (string * int) list
+
   (** The width of one seven-segment port: 8 on a board that wires a decimal point, 7
       otherwise. *)
   val display_bits : int
@@ -94,6 +103,9 @@ module Make (B : Board_intf.S) : sig
 
   (** Elaborates the design into a circuit named [top_name]. Returns the scope it was
       elaborated in and what the design contributed to the build.
+
+      On a board with a [wrapper_name], the contributions also contain the wrapper as a
+      generated .v file, its VERILOG_FILE assignment, and its TOP_LEVEL_ENTITY.
 
       The contributions come out of elaboration because a driver contributes while it
       builds signals. The .qip a design needs is known only once the design has run. *)

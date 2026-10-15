@@ -201,6 +201,33 @@ let check_io_banks (module B : Board_intf.Basic) ~pins =
              ~_:(error : Error.t)])
 ;;
 
+let check_tristate_ports (module B : Board_intf.Basic) ~pins =
+  List.iter B.Peripherals.tristate_ports ~f:(fun (port : Tristate_wrapper.Port.t) ->
+    let fail problem =
+      raise_s
+        [%message
+          "Board declares a tristate port its peripherals cannot back"
+            ~board:(B.name : string)
+            ~pad:(port.pad : string)
+            ~_:(problem : Sexp.t)]
+    in
+    (try
+       Tristate_wrapper.check
+         ~inputs:B.Peripherals.I.(to_list port_names_and_widths)
+         ~outputs:B.Peripherals.O.(to_list port_names_and_widths)
+         port
+     with
+     | exn -> fail (Exn.sexp_of_t exn));
+    let pad_pins = List.count pins ~f:(fun pin -> String.equal pin.Pin.port port.pad) in
+    if pad_pins <> port.width
+    then
+      fail
+        [%message
+          "the pad needs one pin per bit"
+            ~width:(port.width : int)
+            ~pins_with_that_port:(pad_pins : int)])
+;;
+
 module Make (B : Board_intf.Basic) = struct
   include B
 
@@ -227,6 +254,7 @@ module Make (B : Board_intf.Basic) = struct
     check_device (module B);
     check_counts (module B);
     check_port_names (module B);
-    check_io_banks (module B) ~pins:Pins.all
+    check_io_banks (module B) ~pins:Pins.all;
+    check_tristate_ports (module B) ~pins:Pins.all
   ;;
 end

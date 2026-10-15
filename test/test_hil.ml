@@ -59,5 +59,9 @@ let%expect_test "only a HIL build has the JTAG master" =
   print_s
     [%message
       "" ~production:(files ~hil:false : string list) ~hil:(files ~hil:true : string list)];
-  [%expect {| ((production ()) (hil (jtag_bridge.qsys))) |}]
+  [%expect
+    {|
+    ((production (de10_lite_top_pads.v))
+     (hil (jtag_bridge.qsys de10_lite_top_pads.v)))
+    |}]
 ;;

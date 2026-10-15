@@ -55,7 +55,7 @@ module Basic = struct
   ;;
 
   (* The other pin groups (VGA, SDRAM, GPIO, Arduino, accelerometer) reach the .qsf through
-     peripherals. *)
+     peripherals once each is wired up. *)
   module Pins = struct
     let core =
       List.concat
@@ -86,6 +86,12 @@ module Basic = struct
           ~because:
             "AN 447, the 3.3 V interface note. The board runs its I/O at 3.3 V, so every \
              design on it emits this"
+      ; Message_policy.allow
+          169064
+          ~because:
+            "the GPIO header's pins have a constant output enable wherever a design \
+             leaves them floating or always drives them, and every design gets the \
+             header"
       ]
   ;;
 end

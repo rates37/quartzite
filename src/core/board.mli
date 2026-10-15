@@ -49,6 +49,11 @@ val check_port_names : (module Board_intf.Basic) -> unit
     [Make] passes [Pins.all], so peripheral pins are included. *)
 val check_io_banks : (module Board_intf.Basic) -> pins:Pin.t list -> unit
 
+(** Every [Peripherals.tristate_ports] entry names an input of [Peripherals.I] and an
+    output and output enable of [Peripherals.O], each [width] bits wide, and its [pad] is
+    the port of some of [pins] with one pin per bit. [Make] passes [Pins.all]. *)
+val check_tristate_ports : (module Board_intf.Basic) -> pins:Pin.t list -> unit
+
 module Make (B : Board_intf.Basic) :
   Board_intf.S
   with module Device = B.Device

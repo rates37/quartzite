@@ -10,3 +10,5 @@ set_clock_groups -asynchronous -group {clk50} -group {clk50_2} -group {adc_clk}
 
 set_false_path -from [get_ports {sw[*] key[*]}] -to [all_registers]
 set_false_path -from * -to [get_ports {ledr[*] hex0[*] hex1[*] hex2[*] hex3[*] hex4[*] hex5[*]}]
+set_false_path -from [get_ports {gpio[*]}] -to [all_registers]
+set_false_path -from * -to [get_ports {gpio[*]}]

@@ -68,6 +68,43 @@ module Make (B : Board_intf.S) = struct
 
   let power_on_reset_cycles = Reset.power_on_cycles
 
+  let wrapper_name =
+    match B.Peripherals.tristate_ports with
+    | [] -> None
+    | _ :: _ -> Some (top_name ^ "_pads")
+  ;;
+
+  let top_inputs = Top.I.(to_list port_names_and_widths)
+  let top_outputs = Top.O.(to_list port_names_and_widths)
+
+  let pin_ports =
+    Tristate_wrapper.ports
+      ~inputs:top_inputs
+      ~outputs:top_outputs
+      B.Peripherals.tristate_ports
+    |> List.map ~f:(fun (name, width, _) -> name, width)
+  ;;
+
+  let wrapper_build_inputs =
+    match wrapper_name with
+    | None -> Build_inputs.empty
+    | Some name ->
+      let file = name ^ ".v" in
+      Build_inputs.concat
+        [ Build_inputs.generated_file
+            ~name:file
+            ~contents:
+              (Tristate_wrapper.verilog
+                 ~name
+                 ~core:top_name
+                 ~inputs:top_inputs
+                 ~outputs:top_outputs
+                 B.Peripherals.tristate_ports)
+        ; Build_inputs.verilog_file file
+        ; Build_inputs.top_level_entity name
+        ]
+  ;;
+
   (* Hardcaml only emits the logic that reaches an output port. An instance with no
      output in use, such as a probe, selects between two copies of the first output port.
      The port's value is unchanged and Quartus removes the mux, keeping the instance.
@@ -160,7 +197,7 @@ module Make (B : Board_intf.S) = struct
       Build_inputs.collect (fun () ->
         Circuit.create_exn ~name:top_name (create user_create scope))
     in
-    circuit, scope, build_inputs
+    circuit, scope, Build_inputs.combine build_inputs wrapper_build_inputs
   ;;
 
   let generate user_create output_mode =

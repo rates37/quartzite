@@ -331,6 +331,8 @@ let%expect_test "and it reaches the .sdc in the right order" =
 
     set_false_path -from [get_ports {sw[*] key[*]}] -to [all_registers]
     set_false_path -from * -to [get_ports {ledr[*] hex0[*] hex1[*] hex2[*] hex3[*] hex4[*] hex5[*]}]
+    set_false_path -from [get_ports {gpio[*]}] -to [all_registers]
+    set_false_path -from * -to [get_ports {gpio[*]}]
     |}]
 ;;
 

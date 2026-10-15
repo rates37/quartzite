@@ -7,7 +7,9 @@ open Quartzite
     A design drives them through [peripherals]:
 
     {[
-      { empty_output with peripherals = { green_leds = { leds = i.switches.:[8, 0] } } }
+      empty_output
+      |> O.update_peripherals ~f:(fun p ->
+        { p with green_leds = { leds = i.switches.:[8, 0] } })
     ]}
 
     Both records are transparent. Sealing either with [Interface.S] alone would hide its
@@ -31,15 +33,33 @@ module Green_leds : sig
 
   (** A false path to the green LEDs. *)
   val sdc_constraints : Sdc.t list
+
+  (** Empty. *)
+  val tristate_ports : Tristate_wrapper.Port.t list
 end
 
-module I = Interface.Empty
+(** The 36 I/O pins of the GPIO header ([gpio\[0\]] to [gpio\[35\]]). 3.3 V with JP6 in its
+    default position and not 5 V tolerant. See [Quartzite_drivers.Gpio]. *)
+module Gpio : module type of Quartzite_drivers.Gpio.Make (struct
+    let pins = Pins.gpio
+  end)
+
+module I : sig
+  type 'a t = { gpio : 'a Gpio.I.t } [@@deriving sexp_of]
+
+  include Interface.S with type 'a t := 'a t
+end
 
 module O : sig
-  type 'a t = { green_leds : 'a Green_leds.O.t } [@@deriving sexp_of]
+  type 'a t =
+    { green_leds : 'a Green_leds.O.t
+    ; gpio : 'a Gpio.O.t
+    }
+  [@@deriving sexp_of]
 
   include Interface.S with type 'a t := 'a t
 end
 
 val pin_groups : (string * Pin.t list) list
 val sdc_constraints : Sdc.t list
+val tristate_ports : Tristate_wrapper.Port.t list

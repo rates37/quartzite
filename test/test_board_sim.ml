@@ -256,14 +256,16 @@ let%expect_test "a VCD, and what it takes to get one" =
       (hint "pass [~waves:true] to [create]"))
     $timescale 1ps $end
     $var wire 1 ! clock_50 $end
-    $var wire 8 " hex0 $end
-    $var wire 8 # hex1 $end
-    $var wire 8 $ hex2 $end
-    $var wire 8 % hex3 $end
-    $var wire 8 & hex4 $end
-    $var wire 8 ' hex5 $end
-    $var wire 10 ( ledr $end
-    $var wire 10 ) sw $end
+    $var wire 36 " gpio_o $end
+    $var wire 36 # gpio_oe $end
+    $var wire 8 $ hex0 $end
+    $var wire 8 % hex1 $end
+    $var wire 8 & hex2 $end
+    $var wire 8 ' hex3 $end
+    $var wire 8 ( hex4 $end
+    $var wire 8 ) hex5 $end
+    $var wire 10 * ledr $end
+    $var wire 10 + sw $end
 
     520 timestamps, 20000 ps apart, last at 5190000 ps
     |}]
@@ -282,6 +284,7 @@ module Loopback = struct
 
   let pin_groups = []
   let sdc_constraints = []
+  let tristate_ports = []
 end
 
 module Loopback_de10_lite = Quartzite.Board.Make (struct

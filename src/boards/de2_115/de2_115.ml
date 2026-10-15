@@ -77,9 +77,15 @@ module Basic = struct
       [ Message_policy.allow
           169177
           ~because:
-            "AN 447, raised for the three 3.3 V clock inputs. The rest of the board's \
-             I/O is 2.5 V, and the clocks are assigned whether or not a design reads \
-             them, so every design on this board emits it"
+            "AN 447, raised for the 3.3 V pins: the three clock inputs and the 36 GPIO \
+             header pins. Both are assigned whether or not a design uses them, so every \
+             design on this board emits it"
+      ; Message_policy.allow
+          169064
+          ~because:
+            "the GPIO header's pins have a constant output enable wherever a design \
+             leaves them floating or always drives them, and every design gets the \
+             header"
       ]
   ;;
 end

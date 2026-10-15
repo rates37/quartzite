@@ -59,5 +59,21 @@ let () =
         (To_channel Out_channel.stdout)
     in
     ()
+  | "pads" ->
+    (* The tristate wrapper. Every design on the board gets the same one, so the golden
+       design stands in for all of them. *)
+    let module Golden_design = Golden_design (B) in
+    let _circuit, _scope, build_inputs =
+      Golden_design.Rtl_generator.circuit Golden_design.create
+    in
+    List.iter
+      (Quartzite.Build_inputs.files_to_write build_inputs)
+      ~f:(fun (name, contents) ->
+        if
+          Option.equal
+            String.equal
+            (Some name)
+            (Option.map Golden_design.Rtl_generator.wrapper_name ~f:(fun n -> n ^ ".v"))
+        then print_string contents)
   | other -> raise_s [%message "unknown file kind" ~_:(other : string)]
 ;;

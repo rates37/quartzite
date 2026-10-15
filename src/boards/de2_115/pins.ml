@@ -148,6 +148,49 @@ let seven_segment =
     ]
 ;;
 
+let gpio =
+  Pin.bus
+    ~port:"gpio"
+    ~io_standard:Lvttl_3v3
+    [ "PIN_AB22"
+    ; "PIN_AC15"
+    ; "PIN_AB21"
+    ; "PIN_Y17"
+    ; "PIN_AC21"
+    ; "PIN_Y16"
+    ; "PIN_AD21"
+    ; "PIN_AE16"
+    ; "PIN_AD15"
+    ; "PIN_AE15"
+    ; "PIN_AC19"
+    ; "PIN_AF16"
+    ; "PIN_AD19"
+    ; "PIN_AF15"
+    ; "PIN_AF24"
+    ; "PIN_AE21"
+    ; "PIN_AF25"
+    ; "PIN_AC22"
+    ; "PIN_AE22"
+    ; "PIN_AF21"
+    ; "PIN_AF22"
+    ; "PIN_AD22"
+    ; "PIN_AG25"
+    ; "PIN_AD25"
+    ; "PIN_AH25"
+    ; "PIN_AE25"
+    ; "PIN_AG22"
+    ; "PIN_AE24"
+    ; "PIN_AH22"
+    ; "PIN_AF26"
+    ; "PIN_AE20"
+    ; "PIN_AG23"
+    ; "PIN_AF20"
+    ; "PIN_AH26"
+    ; "PIN_AH23"
+    ; "PIN_AG26"
+    ]
+;;
+
 let groups =
   [ "clocks", clocks
   ; "switches", switches
@@ -155,6 +198,7 @@ let groups =
   ; "leds", leds
   ; "green_leds", green_leds
   ; "seven_segment", seven_segment
+  ; "gpio", gpio
   ]
 ;;
 

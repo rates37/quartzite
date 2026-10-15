@@ -237,7 +237,7 @@ let%expect_test "what a design contributes reaches the project files" =
     if String.is_substring line ~substring:"derive_" then print_endline line);
   [%expect
     {|
-    set_global_assignment -name TOP_LEVEL_ENTITY de10_lite_top
+    set_global_assignment -name TOP_LEVEL_ENTITY de10_lite_top_pads
     set_global_assignment -name QIP_FILE pll/pll.qip
     derive_pll_clocks
     derive_clock_uncertainty
@@ -293,12 +293,24 @@ let%expect_test "elaborating the same design twice gives the same inputs" =
     {|
     identical: true
     set_global_assignment -name QIP_FILE pll/pll.qip
+    set_global_assignment -name VERILOG_FILE de10_lite_top_pads.v
     derive_pll_clocks
     file notes.txt: 10 bytes
+    file de10_lite_top_pads.v: 1102 bytes
+    top: de10_lite_top_pads
     |}]
 ;;
 
+(* The DE10-Lite without its GPIO header, whose tristate wrapper would already be the top
+   level. *)
+module Bare_de10_lite = Quartzite.Board.Make (struct
+    include De10_lite
+    module Peripherals = Peripheral.None
+  end)
+
 let%expect_test "a design can name a different top-level entity" =
+  let module Generator = Quartzite.Rtl_generator.Make (Bare_de10_lite) in
+  let module Constraints = Quartzite.Constraints.Make (Bare_de10_lite) in
   let build_inputs =
     Generator.generate
       (fun _scope i ->
@@ -321,5 +333,24 @@ let%expect_test "a design can name a different top-level entity" =
     set_global_assignment -name TOP_LEVEL_ENTITY de10_lite_wrapper
     set_global_assignment -name VERILOG_FILE de10_lite_top.v
     set_global_assignment -name VERILOG_FILE de10_lite_wrapper.v
+    |}]
+;;
+
+let%expect_test "but not on a board whose tristate wrapper is already the top level" =
+  match
+    Generator.generate
+      (fun _scope i ->
+         Build_inputs.contribute (Build_inputs.top_level_entity "de10_lite_wrapper");
+         { Generator.User_application.empty_output with leds = i.switches })
+      (To_buffer (Buffer.create 8192))
+  with
+  | (_ : Build_inputs.t) -> print_endline "no error"
+  | exception exn ->
+    print_s (Exn.sexp_of_t exn);
+    [%expect
+      {|
+    ("Two contributors each set the top-level entity" (left de10_lite_wrapper)
+     (right de10_lite_top_pads)
+     (hint "a project has one top level; drop one of them"))
     |}]
 ;;

@@ -82,11 +82,9 @@ let check_clock_groups ~what ~clocks ~sdc =
 let check_ports_match_pins (module B : Board_intf.S) =
   let module Generator = Rtl_generator.Make (B) in
   let module Constraints = Constraints.Make (B) in
-  let rtl =
-    (Generator.Top.I.(to_list port_names_and_widths)
-     @ Generator.Top.O.(to_list port_names_and_widths))
-    |> Map.of_alist_exn (module String)
-  in
+  (* The ports of the module the pins attach to, which is the tristate wrapper on a board
+     with bidirectional pins. *)
+  let rtl = Map.of_alist_exn (module String) Generator.pin_ports in
   let assigned =
     Constraints.qsf ~project:"p" ~top:Generator.top_name ()
     |> String.split_lines

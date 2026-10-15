@@ -88,7 +88,8 @@ let%expect_test "the board's pin groups" =
   [%expect
     {|
     core          73
-    TOTAL         73 of 185 transcribed
+    gpio          36
+    TOTAL        109 of 185 transcribed
     |}]
 ;;
 

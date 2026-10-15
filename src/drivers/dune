@@ -1,8 +1,8 @@
-; Design blocks shared between designs, e.g., VGA timing.
+; Drivers for parts a board wires to the FPGA, shared between boards, e.g., the GPIO header.
+; A board applies a driver in its Peripherals.
 ;
-; TODO: empty. Seven_segment moved to src/core because User_application refers to it, and
-; core cannot depend on a library downstream of it. A block a design uses that the board
-; interface does not belongs here.
+; Note: Seven_segment is in src/core, not here, because User_application refers to it and
+; core can't depend on a library downstream of it.
 
 (library
  (public_name quartzite.drivers)

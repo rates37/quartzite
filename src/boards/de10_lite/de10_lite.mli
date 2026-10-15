@@ -93,9 +93,7 @@ end
 
 (** {1 Peripherals} *)
 
-(** VGA, SDRAM, the GPIO and Arduino headers and accelerometer as one interface. See
-    [Peripherals]. *)
-
+(** The GPIO header. See [Peripherals]. *)
 module Peripherals = Peripherals
 
 (** {1 Quartus} *)

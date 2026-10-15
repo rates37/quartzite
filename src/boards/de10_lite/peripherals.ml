@@ -1,18 +1,22 @@
 open! Base
-open Quartzite
 
-(* TODO: VGA, SDRAM, the GPIO header, the Arduino header and the ADXL345 accelerometer are
-   not wired up. Their pins are in [Pins], and reach the .qsf through a peripheral.
+(* TODO: VGA, SDRAM, the Arduino header and the ADXL345 accelerometer are not wired up.
+   Their pins are in [Pins]. Each becomes one more field of [I] and [O] below, with its
+   pins and constraints added to the lists at the bottom. *)
 
-   To add: write as a [Peripheral.S] with an [I], an [O], its pins from [Pins] and
-   any .sdc it needs. Then replace this definition with records bundling the peripherals,
-   e.g.,:
+module Gpio = Quartzite_drivers.Gpio.Make (struct
+    let pins = Pins.gpio
+  end)
 
-   {[
-     module I = struct
-       type 'a t = { vga : 'a Vga.I.t [@rtlprefix "vga_"] } [@@deriving hardcaml]
-     end
-     ...
-     let pin_groups = [ "vga", Pins.vga ]
-   ]} *)
-include Peripheral.None
+(* [Gpio] names its own ports after its pins, so the field doesn't need [@rtlprefix]. *)
+module I = struct
+  type 'a t = { gpio : 'a Gpio.I.t } [@@deriving sexp_of, hardcaml]
+end
+
+module O = struct
+  type 'a t = { gpio : 'a Gpio.O.t } [@@deriving sexp_of, hardcaml]
+end
+
+let pin_groups = Gpio.pin_groups
+let sdc_constraints = Gpio.sdc_constraints
+let tristate_ports = Gpio.tristate_ports

@@ -61,6 +61,7 @@ let%expect_test "the generated top level's ports" =
     input clock2_50;
     input clock_50;
     input clock_adc_10;
+    input [35:0] gpio_i;
     input [1:0] key;
     output [9:0] ledr;
     output [7:0] hex0;
@@ -69,6 +70,8 @@ let%expect_test "the generated top level's ports" =
     output [7:0] hex3;
     output [7:0] hex4;
     output [7:0] hex5;
+    output [35:0] gpio_o;
+    output [35:0] gpio_oe;
     |}]
 ;;
 
@@ -91,6 +94,7 @@ let%expect_test "[-emit-project] produces the project files and a manifest" =
     de10_lite.qsf
     de10_lite.sdc
     de10_lite_top.v
+    de10_lite_top_pads.v
     quartzite-manifest.txt
     |}]
 ;;

@@ -56,7 +56,9 @@ let%expect_test "the instance adds its Platform Designer system and JTAG pin con
   [%expect
     {|
     set_global_assignment -name QSYS_FILE jtag_bridge.qsys
+    set_global_assignment -name VERILOG_FILE de10_lite_top_pads.v
     write jtag_bridge.qsys
+    write de10_lite_top_pads.v
     set_false_path -from [get_ports {altera_reserved_tdi altera_reserved_tms}]
     set_false_path -to [get_ports {altera_reserved_tdo}]
     |}]

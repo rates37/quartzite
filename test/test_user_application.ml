@@ -18,6 +18,7 @@ let%expect_test "the inputs a design receives" =
     clock_adc               1
     switches               10
     buttons                 2
+    gpio_i                 36
     |}]
 ;;
 
@@ -38,18 +39,30 @@ let%expect_test "the outputs a design drives" =
     hex_dp4                 1
     hex_segments5           7
     hex_dp5                 1
+    gpio_o                 36
+    gpio_oe                36
     |}]
 ;;
 
+(* The DE10-Lite with its peripherals taken away. *)
+module Bare_de10_lite = Quartzite.Board.Make (struct
+    include De10_lite
+    module Peripherals = Peripheral.None
+  end)
+
 let%expect_test "an absent peripheral costs nothing" =
-  printf
-    "peripherals: %d input, %d output ports\n"
-    (List.length De10_lite.Peripherals.I.(to_list port_names))
-    (List.length De10_lite.Peripherals.O.(to_list port_names));
+  let module Bare = User_application.Make (Bare_de10_lite) in
+  let count (module P : Peripheral.S) =
+    printf
+      "peripherals: %d input, %d output ports\n"
+      (List.length P.I.(to_list port_names))
+      (List.length P.O.(to_list port_names))
+  in
+  count (module Peripheral.None);
   printf
     "total: %d input ports, %d output ports\n"
-    (List.length Board.I.(to_list port_names))
-    (List.length Board.O.(to_list port_names));
+    (List.length Bare.I.(to_list port_names))
+    (List.length Bare.O.(to_list port_names));
   [%expect
     {|
     peripherals: 0 input, 0 output ports
@@ -91,6 +104,7 @@ let%expect_test "a design elaborates to RTL" =
         clock,
         clock_adc,
         clock_clk2,
+        gpio_i,
         leds,
         hex_segments0,
         hex_dp0,
@@ -103,7 +117,9 @@ let%expect_test "a design elaborates to RTL" =
         hex_segments4,
         hex_dp4,
         hex_segments5,
-        hex_dp5
+        hex_dp5,
+        gpio_o,
+        gpio_oe
     );
 
         input [9:0] switches;
@@ -112,6 +128,7 @@ let%expect_test "a design elaborates to RTL" =
         input clock;
         input clock_adc;
         input clock_clk2;
+        input [35:0] gpio_i;
         output [9:0] leds;
         output [6:0] hex_segments0;
         output hex_dp0;
@@ -125,26 +142,32 @@ let%expect_test "a design elaborates to RTL" =
         output hex_dp4;
         output [6:0] hex_segments5;
         output hex_dp5;
+        output [35:0] gpio_o;
+        output [35:0] gpio_oe;
 
-        wire _16;
-        wire [6:0] _17;
-        wire [9:0] _14;
-        assign _16 = 1'b0;
-        assign _17 = 7'b0000000;
-        assign _14 = switches;
-        assign leds = _14;
-        assign hex_segments0 = _17;
-        assign hex_dp0 = _16;
-        assign hex_segments1 = _17;
-        assign hex_dp1 = _16;
-        assign hex_segments2 = _17;
-        assign hex_dp2 = _16;
-        assign hex_segments3 = _17;
-        assign hex_dp3 = _16;
-        assign hex_segments4 = _17;
-        assign hex_dp4 = _16;
-        assign hex_segments5 = _17;
-        assign hex_dp5 = _16;
+        wire [35:0] _18;
+        wire _20;
+        wire [6:0] _21;
+        wire [9:0] _16;
+        assign _18 = 36'b000000000000000000000000000000000000;
+        assign _20 = 1'b0;
+        assign _21 = 7'b0000000;
+        assign _16 = switches;
+        assign leds = _16;
+        assign hex_segments0 = _21;
+        assign hex_dp0 = _20;
+        assign hex_segments1 = _21;
+        assign hex_dp1 = _20;
+        assign hex_segments2 = _21;
+        assign hex_dp2 = _20;
+        assign hex_segments3 = _21;
+        assign hex_dp3 = _20;
+        assign hex_segments4 = _21;
+        assign hex_dp4 = _20;
+        assign hex_segments5 = _21;
+        assign hex_dp5 = _20;
+        assign gpio_o = _18;
+        assign gpio_oe = _18;
 
     endmodule
     |}]
@@ -205,6 +228,7 @@ module Three_parts = struct
 
   let pin_groups = []
   let sdc_constraints = []
+  let tristate_ports = []
 end
 
 module Three_parts_de10_lite = Quartzite.Board.Make (struct

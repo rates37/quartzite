@@ -51,6 +51,12 @@ module type S = sig
   (** The peripheral's timing constraints. [Constraints] merges them with the board's
       and sorts the result. *)
   val sdc_constraints : Sdc.t list
+
+  (** The groups of bidirectional pins among [I] and [O], each as an input, an output, and
+      an output-enable port. Empty for a peripheral whose pins have one direction each. A
+      non-empty list makes [Rtl_generator] wrap the top level in [Tristate_wrapper], and
+      [Board.Make] checks each entry against the ports. *)
+  val tristate_ports : Tristate_wrapper.Port.t list
 end
 
 (** No ports, no pins and no constraints, for a board with no peripherals beyond the
