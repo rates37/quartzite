@@ -1,0 +1,6 @@
+(library
+ (name gpio_loopback_de2_115_test)
+ (inline_tests)
+ (libraries core hardcaml quartzite gpio_loopback_de2_115)
+ (preprocess
+  (pps ppx_jane ppx_expect)))

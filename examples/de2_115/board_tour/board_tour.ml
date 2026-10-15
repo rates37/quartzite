@@ -68,6 +68,7 @@ let create ?spec ?(other_specs = Quartzite_de2_115.Clocks.clocks) (i : Signal.t 
   ; peripherals =
       { green_leds =
           { leds = concat_msb (heartbeats @ [ zero unused_green_leds; i.buttons ]) }
+      ; gpio = Quartzite_de2_115.Peripherals.Gpio.tristated
       }
   }
 ;;

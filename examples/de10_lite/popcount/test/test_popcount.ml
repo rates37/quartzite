@@ -38,6 +38,7 @@ let%expect_test "the design contributes its Verilog to the project" =
   [%expect
     {|
     set_global_assignment -name VERILOG_FILE popcount.v
+    set_global_assignment -name VERILOG_FILE de10_lite_top_pads.v
     copy popcount.v from examples/de10_lite/popcount/popcount.v
     |}]
 ;;

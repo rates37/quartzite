@@ -1,0 +1,11 @@
+(library
+ (name gpio_loopback_de2_115)
+ (modules gpio_loopback)
+ (libraries base hardcaml quartzite quartzite_de2_115)
+ (preprocess
+  (pps ppx_hardcaml ppx_jane)))
+
+(executable
+ (name main)
+ (modules main)
+ (libraries gpio_loopback_de2_115))

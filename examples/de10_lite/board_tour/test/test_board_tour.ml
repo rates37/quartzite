@@ -193,6 +193,7 @@ let%expect_test "the run above, as a ModelSim testbench and script" =
 
         reg [9:0] sw;
         reg [1:0] key;
+        reg [35:0] gpio_i;
 
         wire [9:0] ledr;
         wire [7:0] hex0;
@@ -201,6 +202,8 @@ let%expect_test "the run above, as a ModelSim testbench and script" =
         wire [7:0] hex3;
         wire [7:0] hex4;
         wire [7:0] hex5;
+        wire [35:0] gpio_o;
+        wire [35:0] gpio_oe;
 
         de10_lite_top dut (
             .clock_50(clock_50),
@@ -208,13 +211,16 @@ let%expect_test "the run above, as a ModelSim testbench and script" =
             .clock_adc_10(clock_adc_10),
             .sw(sw),
             .key(key),
+            .gpio_i(gpio_i),
             .ledr(ledr),
             .hex0(hex0),
             .hex1(hex1),
             .hex2(hex2),
             .hex3(hex3),
             .hex4(hex4),
-            .hex5(hex5)
+            .hex5(hex5),
+            .gpio_o(gpio_o),
+            .gpio_oe(gpio_oe)
         );
 
         // An input changes on a falling edge of the primary clock, so it is settled at
@@ -222,6 +228,7 @@ let%expect_test "the run above, as a ModelSim testbench and script" =
         initial begin
             sw = 10'b0000000000;
             key = 2'b11;
+            gpio_i = 36'b000000000000000000000000000000000000;
             #5120.000 sw = 10'b0000000001;  // cycle 256
             #2000.000 key = 2'b10;  // cycle 356
             #2000.000 $finish;  // cycle 456
