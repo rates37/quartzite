@@ -11,9 +11,8 @@ open! Hardcaml
       let () = main_simple create
     ]}
 
-    This file has no .mli. Every item is an alias to a functor application, and a
-    signature would seal them. A sealed alias hides peripheral record fields, the same
-    problem [Board_intf] describes. *)
+    This file has no .mli. Every item is an alias to a functor application and a
+    signature would seal them. A sealed alias hides peripheral record fields. *)
 module Make (B : Board_intf.S) = struct
   (** The board: [num_leds], [num_switches], [primary_clock], the polarity flags and the pin
       lists. *)
@@ -48,6 +47,13 @@ module Make (B : Board_intf.S) = struct
 
   (** Simulation of the whole board. *)
   module Sim = Board_sim.Make (B)
+
+  (** The running board (as the same [Board_intf.Runtime] as [Sim]) for
+      hardware-in-the-loop tests of a HIL build. *)
+  module Hardware = Board_hardware.Make (B)
+
+  (** What a HIL build adds: the register map [Hardware] uses. *)
+  module Hil = Hil.Make (B)
 
   (** A ModelSim testbench and .do script for the generated Verilog, driven by the stimulus
       from a [Sim] run. Use it for a PLL output frequency or an instantiated memory, which

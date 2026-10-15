@@ -13,6 +13,10 @@ module Make (B : Board_intf.S) : sig
       contributed by path is copied in beside them. A manifest of all of them goes in last,
       which is what [Toolchain.clean] reads.
 
+      [hil] (default false) wraps the design in [Hil.Make(B).harness] for
+      hardware-in-the-loop tests. In that build the physical switches and keys do
+      nothing, as a host will drive them over JTAG.
+
       A path the design contributed is read now, relative to the working directory of this
       program. An unreadable one raises. Failing here is quick, where the same missing
       file costs the several minutes it can take the Quartus fitter to report the error
@@ -21,7 +25,8 @@ module Make (B : Board_intf.S) : sig
       Returns what the design contributed, since a caller that goes on to compile needs the
       same values. *)
   val emit
-    :  Rtl_generator.Make(B).User_application.create_fn
+    :  ?hil:bool
+    -> Rtl_generator.Make(B).User_application.create_fn
     -> dir:string
     -> project:string
     -> quartus_version:string
@@ -41,6 +46,10 @@ module Make (B : Board_intf.S) : sig
       compiles and writes the design to configuration flash, so the board comes up running
       it after a power cycle, using the image [B.Device.configuration_image] names. Also
       [-o FILE], [-project NAME], [-quartus-version V] and [-quartus-root DIR].
+
+      [-hil] builds for hardware-in-the-loop tests (like [emit ~hil:true] does) and adds
+      [Hil.message_policy] to the policy. Emit a HIL build into its own directory, as it is
+      a different bitstream from the production one.
 
       [-fit], [-sta], [-assemble] and [-estimate] each run one stage against what an
       earlier [-compile] left in the directory, re-emitting the project first. Several

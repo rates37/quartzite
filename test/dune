@@ -21,7 +21,10 @@
   quartzite_cyclone4
   quartzite_de10_lite
   quartzite_de2_115
-  quartzite_cli)
+  quartzite_cli
+  hardware_shared
+  board_tour
+  board_tour_de2_115)
  (preprocess
   (pps ppx_hardcaml ppx_jane ppx_expect)))
 
