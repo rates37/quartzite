@@ -40,8 +40,7 @@ module Make (_ : sig
   val pad : string
 
   module I : sig
-    type 'a t = { i : 'a (** The level on each pin as [<pad>_i]. *) }
-    [@@deriving sexp_of]
+    type 'a t = { i : 'a (** The level on each pin as [<pad>_i]. *) } [@@deriving sexp_of]
 
     include Interface.S with type 'a t := 'a t
   end

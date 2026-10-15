@@ -175,6 +175,19 @@ val false_path_to_pins : Pin.t list -> t
     have, or naming one twice. *)
 val asynchronous_clock_groups : clocks:Clock.t list -> related:Clock.t list list -> t
 
+(** [t] with the ports and clocks a design's top level does not have taken out of it, or
+    [None] when it would then constrain nothing.
+
+    [ports_gone pattern] is true for a [get_ports] pattern, e.g., ["sw\[*\]"], that doesn't
+    name a port of the top level. [clocks_gone name] is true for a clock that is not created.
+    A clock group list left with fewer than two groups is dropped. A [Raw] constraint is
+    kept as written. *)
+val without_ports
+  :  t
+  -> ports_gone:(string -> bool)
+  -> clocks_gone:(string -> bool)
+  -> t option
+
 (** Puts a list into the order a .sdc has to be read in: clocks before anything that
     references them, [Create_generated_clock] after [Derive_pll_clocks] since a generated
     clock is usually derived from a PLL output, and [Derive_clock_uncertainty] last since

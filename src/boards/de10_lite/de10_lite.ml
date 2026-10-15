@@ -87,11 +87,11 @@ module Basic = struct
             "AN 447, the 3.3 V interface note. The board runs its I/O at 3.3 V, so every \
              design on it emits this"
       ; Message_policy.allow
-          169064
+          15714
           ~because:
-            "the GPIO header's pins have a constant output enable wherever a design \
-             leaves them floating or always drives them, and every design gets the \
-             header"
+            "incomplete I/O assignments: the fitter's I/O Assignment Warnings panel \
+             lists every output as missing a drive strength, which the pin table does \
+             not set, so every design on this board emits this"
       ]
   ;;
 end

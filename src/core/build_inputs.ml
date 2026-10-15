@@ -34,6 +34,7 @@ type t =
   ; sdc_constraints : Sdc.t list
   ; files : (string * File_origin.t) list
   ; top_level_entity : string option
+  ; pins_left_off : string list
   }
 [@@deriving sexp_of, equal]
 
@@ -43,6 +44,7 @@ let empty =
   ; sdc_constraints = []
   ; files = []
   ; top_level_entity = None
+  ; pins_left_off = []
   }
 ;;
 
@@ -175,6 +177,7 @@ let combine left right =
       append_new left.sdc_constraints right.sdc_constraints ~equal:Sdc.equal
   ; files
   ; top_level_entity
+  ; pins_left_off = append_new left.pins_left_off right.pins_left_off ~equal:String.equal
   }
 ;;
 
@@ -248,6 +251,8 @@ let files_to_copy t =
 ;;
 
 let top_level_entity_override t = t.top_level_entity
+let leave_pins_off pins = { empty with pins_left_off = pins }
+let pins_left_off t = t.pins_left_off
 
 (* A stack instead of one accumulator, so a nested [collect] takes its own contributions and
    nothing else. *)

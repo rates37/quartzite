@@ -41,13 +41,17 @@ module Make (B : Board_intf.S) : sig
   val top_name : string
 
   (** The name of the [Tristate_wrapper] module around [top_name], and of its .v file.
-      [Some] on a board whose peripherals declare [tristate_ports]. The wrapper is then
-      Quartus's top-level entity. *)
-  val wrapper_name : string option
+      The wrapper is Quartus's top-level entity unless the design names its own. *)
+  val wrapper_name : string
 
-  (** The ports of the module the .qsf assigns pins to: the wrapper's if there is one,
-      otherwise [Top]'s. Each with its width. *)
+  (** The wrapper's ports, each with its width, for a design that uses every pin. *)
   val pin_ports : (string * int) list
+
+  (** The wrapper for an elaborated design: its ports are the pins [circuit] reads, the
+      pins of every output, and the bidirectional pins it drives or reads. [scope] is the
+      one [circuit] was elaborated in, so the search reaches into a design wrapped in
+      [User_application.hierarchical]. *)
+  val wrapper : Circuit.t -> Scope.t -> Tristate_wrapper.t
 
   (** The width of one seven-segment port: 8 on a board that wires a decimal point, 7
       otherwise. *)
@@ -104,8 +108,11 @@ module Make (B : Board_intf.S) : sig
   (** Elaborates the design into a circuit named [top_name]. Returns the scope it was
       elaborated in and what the design contributed to the build.
 
-      On a board with a [wrapper_name], the contributions also contain the wrapper as a
-      generated .v file, its VERILOG_FILE assignment, and its TOP_LEVEL_ENTITY.
+      The contributions also contain the [wrapper] as a generated .v file, its
+      VERILOG_FILE assignment and its TOP_LEVEL_ENTITY, and the pins it leaves off. A design
+      that names its own top-level entity doesn't get a wrapper, and keeps every pin. On a
+      board with [tristate_ports], that raises, since only the wrapper gives those pins an
+      [inout] port.
 
       The contributions come out of elaboration because a driver contributes while it
       builds signals. The .qip a design needs is known only once the design has run. *)

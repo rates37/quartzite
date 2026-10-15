@@ -77,15 +77,14 @@ module Basic = struct
       [ Message_policy.allow
           169177
           ~because:
-            "AN 447, raised for the 3.3 V pins: the three clock inputs and the 36 GPIO \
-             header pins. Both are assigned whether or not a design uses them, so every \
-             design on this board emits it"
+            "AN 447, raised for the 3.3 V pins. The primary clock input is one, and \
+             every design keeps it, so every design on this board emits this"
       ; Message_policy.allow
-          169064
+          15714
           ~because:
-            "the GPIO header's pins have a constant output enable wherever a design \
-             leaves them floating or always drives them, and every design gets the \
-             header"
+            "incomplete I/O assignments: the fitter's I/O Assignment Warnings panel \
+             lists every output as missing a drive strength, which the pin table does \
+             not set, so every design on this board emits this"
       ]
   ;;
 end

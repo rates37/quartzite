@@ -1,7 +1,10 @@
 open! Base
 
 (** A Verilog module around the generated top level that turns separate input, output, and
-    output-enable ports into bidirectional pins.
+    output-enable ports into bidirectional pins, and leaves off the pins a design does not
+    use.
+
+    {2 Bidirectional pins}
 
     Hardcaml's [Signal] and [Circuit] have no [inout] port. A peripheral on bidirectional
     pins, such as a GPIO header or an SDRAM data bus, instead gives the generated top level
@@ -15,10 +18,22 @@ open! Base
     and connects the pins themselves to the input port, so a pin reads its own value while
     the design drives it.
 
+    {2 Unused pins}
+
+    An input bit no output depends on gets no port on the wrapper, and the top level reads
+    a constant 0 there instead. A bidirectional pin whose output enable is a constant 0
+    becomes an input, or gets no port if nothing reads it. One whose output enable is a
+    constant 1 becomes an output if nothing reads it. Outputs always keep their pins, so a
+    blank display or an LED held off is driven to a known level (not left floating).
+
+    A port with every bit kept is declared as a bus, e.g., [input \[9:0\] sw]. A port with
+    some bits left off gets one scalar port per kept bit, named after its pin with a
+    Verilog escaped identifier, e.g., [input \\sw\[0\] ]. Quartus names that port
+    [sw\[0\]], so the .qsf and the .sdc address it as they would one bit of the bus.
+
     The wrapper becomes Quartus's top-level entity, so its port names are the ones the
-    .qsf assigns pins to. [Rtl_generator] contributes it through [Build_inputs] when a
-    board's peripherals declare any [Port.t]. A simulation runs the top level inside the
-    wrapper (where the three ports are still separate). *)
+    .qsf assigns pins to. [Rtl_generator] contributes it through [Build_inputs]. A
+    simulation runs the top level inside the wrapper (where every port is still there). *)
 
 module Port : sig
   (** One group of bidirectional pins. [pad] names the [inout] port on the wrapper and
@@ -35,26 +50,49 @@ module Port : sig
 end
 
 (** Raises unless [port]'s input is among [inputs] and its output and output enable are
-    among [outputs], each [width] bits wide. [verilog] runs it on every port, and
+    among [outputs], each [width] bits wide. [create] runs it on every port, and
     [Board.Make] runs it against a board's peripherals. *)
 val check : inputs:(string * int) list -> outputs:(string * int) list -> Port.t -> unit
 
-(** The wrapper's ports in order: [inputs] and [outputs] with each port's three ports
-    replaced by its [pad], at the position of its [input]. The direction is [`Input],
-    [`Output] or [`Inout]. *)
-val ports
-  :  inputs:(string * int) list
-  -> outputs:(string * int) list
-  -> Port.t list
-  -> (string * int * [ `Input | `Output | `Inout ]) list
+(** The direction of one pin on the wrapper. *)
+type direction =
+  | Input
+  | Output
+  | Inout
+[@@deriving sexp_of, equal]
 
-(** The wrapper module [name], instantiating [core], whose ports are [inputs] and
-    [outputs]. Raises if a [Port.t] names a port [core] does not have or one of a
-    different width. *)
-val verilog
+type t
+
+(** The wrapper module [name] around [core], whose ports are [inputs] and [outputs].
+
+    [read port bit] says whether the top level reads that bit of input [port].
+    [output_enable port bit] gives that bit of an output-enable port where it is a
+    constant. Pass [read] as always true and [output_enable] as always [None] to keep
+    every pin. [pins] names each pin, so a bit kept on its own is named after its pin. A
+    bit with no pin in [pins] is named [port\[bit\]].
+
+    Raises if a [Port.t] names a port [core] does not have, or one of a different
+    width. *)
+val create
   :  name:string
   -> core:string
   -> inputs:(string * int) list
   -> outputs:(string * int) list
-  -> Port.t list
-  -> string
+  -> tristates:Port.t list
+  -> pins:Pin.t list
+  -> read:(string -> int -> bool)
+  -> output_enable:(string -> int -> bool option)
+  -> t
+
+(** Each pin the wrapper has, as the .qsf names it (e.g., [sw\[0\]] or [clock_50]), with
+    its direction, in port order. *)
+val pins : t -> (string * direction) list
+
+(** Each pin of the core's ports that the wrapper leaves off, as the .qsf names it. *)
+val pins_left_off : t -> string list
+
+(** The wrapper's ports as declared, with their widths: a bus once at its width, and a bit
+    kept on its own once at width 1. *)
+val ports : t -> (string * int) list
+
+val verilog : t -> string

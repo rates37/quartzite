@@ -9,15 +9,8 @@ let message_policy =
         13410
         ~because:"the displays and every LED above LED 1 are tied off"
     ; Message_policy.allow
-        15610
-        ~because:
-          "no output depends on the keys, the switches above SW0 or the other clock \
-           inputs. They are still assigned, so the fitter never gives an unassigned pin \
-           2.5 V"
-    ; Message_policy.allow 21074 ~because:"the header for 15610"
-    ; Message_policy.allow
-        15714
-        ~because:"incomplete I/O assignments, due to the same unused pins as 15610"
+        169064
+        ~because:"GPIO 0's output enable is a constant 1, and the pin is read back too"
     ; Message_policy.allow
         13009
         ~because:

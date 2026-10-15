@@ -46,16 +46,22 @@ module Make (_ : Board_intf.S) : sig
 
       A design's instance assignments come after all of that, in a block before the pin
       table. They are checked on the pair of name and target, since one name can apply to
-      as many nodes as a design names. *)
+      as many nodes as a design names.
+
+      The pin table is the board's pins minus [Build_inputs.pins_left_off]: the pins the
+      design's top level has no port for. *)
   val qsf : ?build_inputs:Build_inputs.t -> project:string -> top:string -> unit -> string
 
   (** Timing constraints, from the board's [clocks] and [sdc_constraints] and what its
       peripherals contribute. A design contributes through [build_inputs], which is where a
       PLL's [Sdc.Derive_pll_clocks] comes from.
 
-      Every clock the board declares gets a create_clock, including one no design reads.
-      The port exists either way, since [Rtl_generator.Top.I] declares one per entry in
-      [clocks], and constraining it stops the timing analyser applying a default period.
+      Every clock on the design's top level gets a create_clock. A clock input the design
+      does not read is in [Build_inputs.pins_left_off], has no port, and gets none.
+
+      The pins in [Build_inputs.pins_left_off] take the rest of the .sdc with them:
+      [Sdc.without_ports] drops a constraint whose port or clock collection names only
+      those, and drops a clock from every group that lists it.
 
       The board's [related_clock_groups] becomes one set_clock_groups -asynchronous
       covering every clock: one group per list, and a group of its own for every clock in

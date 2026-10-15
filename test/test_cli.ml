@@ -415,6 +415,57 @@ let%expect_test "each gate flag passes or fails the command on its own assertion
     |}]
 ;;
 
+let%expect_test "[-pins-honoured] compares only the pins the project's .qsf assigns" =
+  (* The blinker's compile has no GPIO header. *)
+  let project = Core_unix.mkdtemp "pins" in
+  let output_files = project ^/ "output_files" in
+  Core_unix.mkdir output_files;
+  List.iter [ ".sta.rpt"; ".fit.rpt"; ".pin" ] ~f:(fun extension ->
+    Out_channel.write_all
+      (output_files ^/ "p" ^ extension)
+      ~data:(In_channel.read_all ("reference/blinker" ^ extension)));
+  let run what =
+    let status, complaint =
+      quartzite
+        [ "report"
+        ; "-dir"
+        ; output_files
+        ; "-project"
+        ; "p"
+        ; "-pins-honoured"
+        ; "-board"
+        ; "de10_lite"
+        ]
+    in
+    printf "exit %d  %s\n" status what;
+    List.take (String.split_lines complaint) 1
+    |> List.iter ~f:(fun line -> print_endline ("  " ^ line))
+  in
+  run "no .qsf, so the whole table";
+  let module Constraints = Constraints.Make (Quartzite_de10_lite.De10_lite) in
+  let header = List.map Quartzite_de10_lite.Pins.gpio ~f:Pin.name in
+  Out_channel.write_all
+    (project ^/ "p.qsf")
+    ~data:
+      (Constraints.qsf
+         ~build_inputs:(Build_inputs.leave_pins_off header)
+         ~project:"p"
+         ~top:"top"
+         ());
+  run "a .qsf without the header";
+  List.iter [ ".sta.rpt"; ".fit.rpt"; ".pin" ] ~f:(fun extension ->
+    Stdlib.Sys.remove (output_files ^/ "p" ^ extension));
+  Core_unix.rmdir output_files;
+  Stdlib.Sys.remove (project ^/ "p.qsf");
+  Core_unix.rmdir project;
+  [%expect
+    {|
+    exit 1  no .qsf, so the whole table
+      ("Quartus did not honour every pin assignment"
+    exit 0  a .qsf without the header
+    |}]
+;;
+
 let%expect_test "pins -check" =
   List.iter [ "de2_115"; "de10_lite" ] ~f:(fun board ->
     let status, _ =

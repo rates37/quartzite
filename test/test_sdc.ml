@@ -272,3 +272,40 @@ let%expect_test "clocks stay in the order the board gave them" =
     derive_clock_uncertainty
     |}]
 ;;
+
+let%expect_test "[without_ports] takes out what a design's top level does not have" =
+  let ports_gone = List.mem [ "sw[*]"; "clock2_50"; "gpio[*]" ] ~equal:String.equal in
+  let clocks_gone = String.equal "clk50_2" in
+  let show_without t =
+    match Sdc.without_ports t ~ports_gone ~clocks_gone with
+    | None -> print_endline "(dropped)"
+    | Some t -> show t
+  in
+  show_without (Create_clock (clock "clk50_2" "clock2_50" 50_000_000));
+  show_without (Create_clock clk50);
+  show_without (Sdc.false_path_from_pins []);
+  show_without (Sdc.false_path ~from_:(Ports [ "sw[*]"; "key[*]" ]) ~to_:Registers ());
+  show_without (Sdc.false_path ~from_:(Ports [ "sw[*]"; "gpio[*]" ]) ~to_:Registers ());
+  show_without (Asynchronous_clock_groups [ [ "clk50" ]; [ "clk50_2" ]; [ "adc_clk" ] ]);
+  show_without (Asynchronous_clock_groups [ [ "clk50" ]; [ "clk50_2" ] ]);
+  show_without
+    (Input_delay
+       { clock = "clk50_2"
+       ; min_ns = 1.
+       ; max_ns = 2.
+       ; ports = [ "key[*]" ]
+       ; add_delay = false
+       });
+  show_without (Raw "set_false_path -from [get_ports {sw[*]}]");
+  [%expect
+    {|
+    (dropped)
+    create_clock -name clk50 -period 20.000 [get_ports clock_50]
+    set_false_path -from [get_ports {key[*]}] -to [all_registers]
+    (dropped)
+    set_clock_groups -asynchronous -group {clk50} -group {adc_clk}
+    (dropped)
+    (dropped)
+    set_false_path -from [get_ports {sw[*]}]
+    |}]
+;;

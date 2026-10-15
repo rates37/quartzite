@@ -111,7 +111,10 @@ let gate_flags =
     flag
       "-pins-honoured"
       no_arg
-      ~doc:" fail unless Quartus placed every pin where -board asked (needs -board)"
+      ~doc:
+        " fail unless Quartus placed every pin where -board asked (needs -board). Only \
+         the pins the project's .qsf assigns are compared, since a design's top level \
+         has no port for a pin it does not use"
   and baseline =
     flag
       "-baseline"
@@ -149,7 +152,20 @@ let gate_flags =
   }
 ;;
 
-let apply_gates boards gates report =
+(* The board's pins that the project's .qsf assigns. A design's top level excludes ports/
+   pins it does not use, and the .qsf doesn't assign a location to it, so those are the pins
+   to compare the placement against. With no .qsf to read, the whole table. *)
+let pins_to_check (module B : Board_intf.S) ~qsf =
+  match qsf with
+  | Some file when Stdlib.Sys.file_exists file ->
+    let assigned = (ok_or_die (Qsf.load file)).pins in
+    List.filter B.Pins.all ~f:(fun pin ->
+      List.exists assigned ~f:(fun assigned ->
+        String.equal (Pin.name assigned) (Pin.name pin)))
+  | Some _ | None -> B.Pins.all
+;;
+
+let apply_gates ?qsf boards gates report =
   let assert_ f = Build_flow.or_die_on_raise f in
   if gates.meets_timing then assert_ (fun () -> Report.assert_meets_timing report);
   if gates.fully_constrained
@@ -171,7 +187,7 @@ let apply_gates boards gates report =
                  ~hint:"pass -board, as [quartzite boards] names it"])
     in
     let module B = (val entry.board) in
-    assert_ (fun () -> Report.assert_pins_honoured report B.Pins.all));
+    assert_ (fun () -> Report.assert_pins_honoured report (pins_to_check (module B) ~qsf)));
   Option.iter gates.baseline ~f:(fun file ->
     let old_ = ok_or_die (Baseline.load file) in
     let comparison =
@@ -286,7 +302,7 @@ let compile boards =
      fun () ->
        let toolchain = find_toolchain quartus_root in
        let report = Build_flow.compile toolchain ~dir ~project ~policy in
-       apply_gates boards { gates with board } report)
+       apply_gates ~qsf:(dir ^/ project ^ ".qsf") boards { gates with board } report)
 ;;
 
 let fit =
@@ -560,7 +576,22 @@ let report boards =
             ~policy:(Option.value policy ~default:Message_policy.empty)
             report);
        Build_flow.assert_allowed report ~policy;
-       apply_gates boards { gates with board } report)
+       (* The .qsf is beside output_files/ like db/. *)
+       let qsf =
+         let project_dir = Filename.dirname (String.rstrip dir ~drop:(Char.equal '/')) in
+         match project with
+         | Some project -> Some (project_dir ^/ project ^ ".qsf")
+         | None ->
+           (match
+              List.filter
+                (try Stdlib.Sys.readdir project_dir |> Array.to_list with
+                 | Sys_error _ -> [])
+                ~f:(String.is_suffix ~suffix:".qsf")
+            with
+            | [ file ] -> Some (project_dir ^/ file)
+            | _ -> None)
+       in
+       apply_gates ?qsf boards { gates with board } report)
 ;;
 
 let sweep =

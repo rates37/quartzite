@@ -264,6 +264,82 @@ let sort constraints =
   List.stable_sort constraints ~compare:(Comparable.lift [%compare: int * int] ~f:rank)
 ;;
 
+let without_ports t ~ports_gone ~clocks_gone =
+  let open Option.Let_syntax in
+  (* [None] when a collection named something and every name has gone. *)
+  let keep_names names ~gone ~rebuild =
+    match List.filter names ~f:(Fn.non gone) with
+    | [] when not (List.is_empty names) -> None
+    | kept -> Some (rebuild kept)
+  in
+  let collection (collection : Collection.t) =
+    match collection with
+    | Ports patterns ->
+      keep_names patterns ~gone:ports_gone ~rebuild:(fun kept -> Collection.Ports kept)
+    | Clocks names ->
+      keep_names names ~gone:clocks_gone ~rebuild:(fun kept -> Collection.Clocks kept)
+    | Registers | Keepers _ | Cells _ | Raw _ -> Some collection
+  in
+  let optional = function
+    | None -> Some None
+    | Some value -> collection value >>| Option.some
+  in
+  let groups groups =
+    List.filter_map groups ~f:(fun group ->
+      match List.filter group ~f:(Fn.non clocks_gone) with
+      | [] -> None
+      | kept -> Some kept)
+  in
+  match t with
+  | Create_clock clock -> Option.some_if (not (ports_gone clock.port)) t
+  | Create_generated_clock clock ->
+    let%bind source = collection clock.source in
+    let%map target = collection clock.target in
+    Create_generated_clock { clock with source; target }
+  | Input_delay delay ->
+    if clocks_gone delay.clock
+    then None
+    else
+      keep_names delay.ports ~gone:ports_gone ~rebuild:(fun ports ->
+        Input_delay { delay with ports })
+  | Output_delay delay ->
+    if clocks_gone delay.clock
+    then None
+    else
+      keep_names delay.ports ~gone:ports_gone ~rebuild:(fun ports ->
+        Output_delay { delay with ports })
+  | False_path { from_; to_; through } ->
+    let%bind from_ = optional from_ in
+    let%bind to_ = optional to_ in
+    let%map through = optional through in
+    False_path { from_; to_; through }
+  | Multicycle path ->
+    let%bind from_ = optional path.from_ in
+    let%bind to_ = optional path.to_ in
+    let%map through = optional path.through in
+    Multicycle { path with from_; to_; through }
+  | Max_delay path ->
+    let%bind from_ = optional path.from_ in
+    let%bind to_ = optional path.to_ in
+    let%map through = optional path.through in
+    Max_delay { path with from_; to_; through }
+  | Min_delay path ->
+    let%bind from_ = optional path.from_ in
+    let%bind to_ = optional path.to_ in
+    let%map through = optional path.through in
+    Min_delay { path with from_; to_; through }
+  | Asynchronous_clock_groups clock_groups ->
+    (match groups clock_groups with
+     | [] | [ _ ] -> None
+     | kept -> Some (Asynchronous_clock_groups kept))
+  | Exclusive_clock_groups clock_groups ->
+    (match groups clock_groups with
+     | [] | [ _ ] -> None
+     | kept -> Some (Exclusive_clock_groups kept))
+  | Create_virtual_clock _ | Derive_pll_clocks | Derive_clock_uncertainty | Raw _ ->
+    Some t
+;;
+
 let jtag_pin_false_paths =
   [ false_path ~from_:(Ports [ "altera_reserved_tdi"; "altera_reserved_tms" ]) ()
   ; false_path ~to_:(Ports [ "altera_reserved_tdo" ]) ()

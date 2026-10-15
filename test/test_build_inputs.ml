@@ -280,7 +280,7 @@ let%expect_test "a design's instance assignments sit between the globals and the
     set_instance_assignment -name GLOBAL_SIGNAL "GLOBAL CLOCK" -to pixel_clock
 
     # core
-    set_location_assignment PIN_P11 -to clock_50
+    set_location_assignment PIN_C10 -to sw[0]
     |}]
 ;;
 
@@ -296,7 +296,7 @@ let%expect_test "elaborating the same design twice gives the same inputs" =
     set_global_assignment -name VERILOG_FILE de10_lite_top_pads.v
     derive_pll_clocks
     file notes.txt: 10 bytes
-    file de10_lite_top_pads.v: 1102 bytes
+    file de10_lite_top_pads.v: 800 bytes
     top: de10_lite_top_pads
     |}]
 ;;
@@ -349,8 +349,9 @@ let%expect_test "but not on a board whose tristate wrapper is already the top le
     print_s (Exn.sexp_of_t exn);
     [%expect
       {|
-    ("Two contributors each set the top-level entity" (left de10_lite_wrapper)
-     (right de10_lite_top_pads)
-     (hint "a project has one top level; drop one of them"))
-    |}]
+      ("A design names its own top-level entity on a board with bidirectional pins"
+       (board DE10-Lite) (entity de10_lite_wrapper)
+       (hint
+        "only the generated wrapper gives those pins an inout port, so it has to be the top level; drop the design's [Build_inputs.top_level_entity]"))
+      |}]
 ;;
