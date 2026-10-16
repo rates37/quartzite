@@ -62,7 +62,7 @@ let three_pins (i : Signal.t Board.I.t) =
     let released = Gpio.set_input o (pin 2) in
     Gpio.O.Of_signal.mux2 i.switches.:(2) released o
   in
-  Board.empty_output |> Board.O.update_peripherals ~f:(fun _ -> { gpio = driven })
+  Board.empty_output |> Board.O.update_peripherals ~f:(fun p -> { p with gpio = driven })
 ;;
 
 let%expect_test "[drive] and [set_input] touch only the pin named" =

@@ -98,9 +98,10 @@ let%expect_test "the board's pin groups and the I/O standards they use" =
     core          99
     green_leds     9
     gpio          36
-    TOTAL        144 of 144 transcribed
+    vga           29
+    TOTAL        173 of 173 transcribed
      72  2.5 V
-     72  3.3-V LVTTL
+    101  3.3-V LVTTL
     |}]
 ;;
 
@@ -174,6 +175,14 @@ let%expect_test "the green LEDs are a port of their own, driven by the design" =
     ledg[9]
     gpio_o[36]
     gpio_oe[36]
+    vga_r[8]
+    vga_g[8]
+    vga_b[8]
+    vga_hs[1]
+    vga_vs[1]
+    vga_clk[1]
+    vga_blank_n[1]
+    vga_sync_n[1]
     LEDG 001101001
     |}]
 ;;

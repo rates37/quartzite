@@ -266,6 +266,11 @@ let%expect_test "a VCD, and what it takes to get one" =
     $var wire 8 ) hex5 $end
     $var wire 10 * ledr $end
     $var wire 10 + sw $end
+    $var wire 4 , vga_b $end
+    $var wire 4 - vga_g $end
+    $var wire 1 . vga_hs $end
+    $var wire 4 / vga_r $end
+    $var wire 1 0 vga_vs $end
 
     520 timestamps, 20000 ps apart, last at 5190000 ps
     |}]

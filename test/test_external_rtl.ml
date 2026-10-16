@@ -128,7 +128,7 @@ let%expect_test "a design instantiating the module contributes it" =
     {|
     set_global_assignment -name VERILOG_FILE inverter.v
     set_global_assignment -name VERILOG_FILE de10_lite_top_pads.v
-    write de10_lite_top_pads.v: 800 bytes
+    write de10_lite_top_pads.v: 1019 bytes
     copy inverter.v from inverter.v
     |}]
 ;;

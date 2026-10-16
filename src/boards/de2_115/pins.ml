@@ -191,6 +191,52 @@ let gpio =
     ]
 ;;
 
+let vga =
+  List.concat
+    [ Pin.bus
+        ~port:"vga_r"
+        ~io_standard:Lvttl_3v3
+        [ "PIN_E12"
+        ; "PIN_E11"
+        ; "PIN_D10"
+        ; "PIN_F12"
+        ; "PIN_G10"
+        ; "PIN_J12"
+        ; "PIN_H8"
+        ; "PIN_H10"
+        ]
+    ; Pin.bus
+        ~port:"vga_g"
+        ~io_standard:Lvttl_3v3
+        [ "PIN_G8"
+        ; "PIN_G11"
+        ; "PIN_F8"
+        ; "PIN_H12"
+        ; "PIN_C8"
+        ; "PIN_B8"
+        ; "PIN_F10"
+        ; "PIN_C9"
+        ]
+    ; Pin.bus
+        ~port:"vga_b"
+        ~io_standard:Lvttl_3v3
+        [ "PIN_B10"
+        ; "PIN_A10"
+        ; "PIN_C11"
+        ; "PIN_B11"
+        ; "PIN_A11"
+        ; "PIN_C12"
+        ; "PIN_D11"
+        ; "PIN_D12"
+        ]
+    ; [ Pin.scalar ~port:"vga_clk" ~io_standard:Lvttl_3v3 "PIN_A12" ]
+    ; [ Pin.scalar ~port:"vga_blank_n" ~io_standard:Lvttl_3v3 "PIN_F11" ]
+    ; [ Pin.scalar ~port:"vga_sync_n" ~io_standard:Lvttl_3v3 "PIN_C10" ]
+    ; [ Pin.scalar ~port:"vga_hs" ~io_standard:Lvttl_3v3 "PIN_G13" ]
+    ; [ Pin.scalar ~port:"vga_vs" ~io_standard:Lvttl_3v3 "PIN_C13" ]
+    ]
+;;
+
 let groups =
   [ "clocks", clocks
   ; "switches", switches
@@ -199,6 +245,7 @@ let groups =
   ; "green_leds", green_leds
   ; "seven_segment", seven_segment
   ; "gpio", gpio
+  ; "vga", vga
   ]
 ;;
 

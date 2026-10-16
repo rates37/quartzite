@@ -11,7 +11,12 @@ module de10_lite_top_pads (
     output [7:0] hex2,
     output [7:0] hex3,
     output [7:0] hex4,
-    output [7:0] hex5
+    output [7:0] hex5,
+    output [3:0] vga_r,
+    output [3:0] vga_g,
+    output [3:0] vga_b,
+    output vga_hs,
+    output vga_vs
 );
 
   wire [35:0] gpio_o;
@@ -31,6 +36,11 @@ module de10_lite_top_pads (
       .hex3(hex3),
       .hex4(hex4),
       .hex5(hex5),
+      .vga_r(vga_r),
+      .vga_g(vga_g),
+      .vga_b(vga_b),
+      .vga_hs(vga_hs),
+      .vga_vs(vga_vs),
       .gpio_o(gpio_o),
       .gpio_oe(gpio_oe)
   );

@@ -72,6 +72,11 @@ let%expect_test "the generated top level's ports" =
     output [7:0] hex5;
     output [35:0] gpio_o;
     output [35:0] gpio_oe;
+    output [3:0] vga_r;
+    output [3:0] vga_g;
+    output [3:0] vga_b;
+    output vga_hs;
+    output vga_vs;
     |}]
 ;;
 

@@ -30,14 +30,14 @@ let%expect_test "boards" =
       device       10M50DAF484C7G, MAX 10
       counts       10 switches, 2 keys, 10 LEDs, 6 seven-segment displays
       clocks       clk50 50 MHz on clock_50 (primary), clk50_2 50 MHz on clock2_50, adc_clk 10 MHz on clock_adc_10
-      peripherals  gpio
+      peripherals  gpio, vga
       flash image  .pof, into the FPGA's own flash
       library      quartzite.de10_lite, module Quartzite_de10_lite.De10_lite
     de2_115: DE2-115
       device       EP4CE115F29C7, Cyclone IV E
       counts       18 switches, 4 keys, 18 LEDs, 8 seven-segment displays
       clocks       clk50 50 MHz on clock_50 (primary), clk50_2 50 MHz on clock2_50, clk50_3 50 MHz on clock3_50
-      peripherals  green_leds, gpio
+      peripherals  green_leds, gpio, vga
       flash image  .jic, into an external EPCS64
       library      quartzite.de2_115, module Quartzite_de2_115.De2_115
     |}]
@@ -69,7 +69,7 @@ let%expect_test "pins, the first rows" =
   |> List.iter ~f:print_endline;
   [%expect
     {|
-    DE10-Lite pins (10M50DAF484C7G, 109 assigned)
+    DE10-Lite pins (10M50DAF484C7G, 123 assigned)
 
     core
       port          location  I/O standard           bank
@@ -408,7 +408,7 @@ let%expect_test "each gate flag passes or fails the command on its own assertion
       ("Quartus did not honour every pin assignment"
        ((clock_50 (Placed_elsewhere (asked Y2) (placed P11)))
         (clock2_50 (Placed_elsewhere (asked AG14) (placed N14)))
-      ... and 92 more lines
+      ... and 102 more lines
     exit 1  -pins-honoured
       ("-pins-honoured compares the placement against a board's pin table"
        (hint "pass -board, as [quartzite boards] names it"))
@@ -443,16 +443,19 @@ let%expect_test "[-pins-honoured] compares only the pins the project's .qsf assi
   in
   run "no .qsf, so the whole table";
   let module Constraints = Constraints.Make (Quartzite_de10_lite.De10_lite) in
-  let header = List.map Quartzite_de10_lite.Pins.gpio ~f:Pin.name in
+  (* The blinker's compile predates the header and the VGA pins. *)
+  let newer =
+    List.map (Quartzite_de10_lite.Pins.gpio @ Quartzite_de10_lite.Pins.vga) ~f:Pin.name
+  in
   Out_channel.write_all
     (project ^/ "p.qsf")
     ~data:
       (Constraints.qsf
-         ~build_inputs:(Build_inputs.leave_pins_off header)
+         ~build_inputs:(Build_inputs.leave_pins_off newer)
          ~project:"p"
          ~top:"top"
          ());
-  run "a .qsf without the header";
+  run "a .qsf without the header or VGA";
   List.iter [ ".sta.rpt"; ".fit.rpt"; ".pin" ] ~f:(fun extension ->
     Stdlib.Sys.remove (output_files ^/ "p" ^ extension));
   Core_unix.rmdir output_files;
@@ -462,7 +465,7 @@ let%expect_test "[-pins-honoured] compares only the pins the project's .qsf assi
     {|
     exit 1  no .qsf, so the whole table
       ("Quartus did not honour every pin assignment"
-    exit 0  a .qsf without the header
+    exit 0  a .qsf without the header or VGA
     |}]
 ;;
 

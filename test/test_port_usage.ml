@@ -108,7 +108,7 @@ let%expect_test "a design that reads one switch keeps that switch's pin" =
   [%expect
     {|
     inputs:  sw[0]
-    others:  58
+    others:  72
     left off: 50
     set_false_path -from [get_ports {sw[*]}] -to [all_registers]
     |}]
@@ -124,7 +124,7 @@ let%expect_test "a header pin that is read stays as an input" =
   [%expect
     {|
     inputs:  gpio[4]
-    others:  58
+    others:  72
     left off: 50
     set_false_path -from [get_ports {gpio[*]}] -to [all_registers]
     |}]

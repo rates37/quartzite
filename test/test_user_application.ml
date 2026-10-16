@@ -41,6 +41,11 @@ let%expect_test "the outputs a design drives" =
     hex_dp5                 1
     gpio_o                 36
     gpio_oe                36
+    vga_r                   4
+    vga_g                   4
+    vga_b                   4
+    vga_hs                  1
+    vga_vs                  1
     |}]
 ;;
 
@@ -119,7 +124,12 @@ let%expect_test "a design elaborates to RTL" =
         hex_segments5,
         hex_dp5,
         gpio_o,
-        gpio_oe
+        gpio_oe,
+        vga_r,
+        vga_g,
+        vga_b,
+        vga_hs,
+        vga_vs
     );
 
         input [9:0] switches;
@@ -144,30 +154,42 @@ let%expect_test "a design elaborates to RTL" =
         output hex_dp5;
         output [35:0] gpio_o;
         output [35:0] gpio_oe;
+        output [3:0] vga_r;
+        output [3:0] vga_g;
+        output [3:0] vga_b;
+        output vga_hs;
+        output vga_vs;
 
-        wire [35:0] _18;
-        wire _20;
-        wire [6:0] _21;
-        wire [9:0] _16;
-        assign _18 = 36'b000000000000000000000000000000000000;
-        assign _20 = 1'b0;
-        assign _21 = 7'b0000000;
-        assign _16 = switches;
-        assign leds = _16;
-        assign hex_segments0 = _21;
-        assign hex_dp0 = _20;
-        assign hex_segments1 = _21;
-        assign hex_dp1 = _20;
-        assign hex_segments2 = _21;
-        assign hex_dp2 = _20;
-        assign hex_segments3 = _21;
-        assign hex_dp3 = _20;
-        assign hex_segments4 = _21;
-        assign hex_dp4 = _20;
-        assign hex_segments5 = _21;
-        assign hex_dp5 = _20;
-        assign gpio_o = _18;
-        assign gpio_oe = _18;
+        wire _23;
+        wire [3:0] _25;
+        wire [35:0] _28;
+        wire [6:0] _31;
+        wire [9:0] _21;
+        assign _23 = 1'b0;
+        assign _25 = 4'b0000;
+        assign _28 = 36'b000000000000000000000000000000000000;
+        assign _31 = 7'b0000000;
+        assign _21 = switches;
+        assign leds = _21;
+        assign hex_segments0 = _31;
+        assign hex_dp0 = _23;
+        assign hex_segments1 = _31;
+        assign hex_dp1 = _23;
+        assign hex_segments2 = _31;
+        assign hex_dp2 = _23;
+        assign hex_segments3 = _31;
+        assign hex_dp3 = _23;
+        assign hex_segments4 = _31;
+        assign hex_dp4 = _23;
+        assign hex_segments5 = _31;
+        assign hex_dp5 = _23;
+        assign gpio_o = _28;
+        assign gpio_oe = _28;
+        assign vga_r = _25;
+        assign vga_g = _25;
+        assign vga_b = _25;
+        assign vga_hs = _23;
+        assign vga_vs = _23;
 
     endmodule
     |}]

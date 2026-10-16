@@ -20,7 +20,7 @@ let%expect_test "a pin cannot reach the .qsf without its I/O standard" =
     "locations=%d standards=%d\n"
     (lines_matching sabotaged ~substring:"set_location_assignment")
     (lines_matching sabotaged ~substring:"-name IO_STANDARD");
-  [%expect {| locations=109 standards=107 |}]
+  [%expect {| locations=123 standards=121 |}]
 ;;
 
 let%expect_test "an oscillator left out of the clock groups is noticed" =

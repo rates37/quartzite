@@ -25,7 +25,18 @@ module Gpio = Quartzite_drivers.Gpio.Make (struct
     let pins = Pins.gpio
   end)
 
-(* [Gpio] names its own ports after its pins so the field doesn't need [@rtlprefix]. *)
+module Vga = Quartzite_drivers.Vga.Make (struct
+    let red_bits = 8
+    let green_bits = 8
+    let blue_bits = 8
+
+    module Dac = Quartzite_drivers.Vga.Adv7123
+
+    let pins = Pins.vga
+  end)
+
+(* [Gpio] and [Vga] name their own ports after their pins so the fields don't need
+   [@rtlprefix]. *)
 module I = struct
   type 'a t = { gpio : 'a Gpio.I.t } [@@deriving sexp_of, hardcaml]
 end
@@ -34,10 +45,15 @@ module O = struct
   type 'a t =
     { green_leds : 'a Green_leds.O.t
     ; gpio : 'a Gpio.O.t
+    ; vga : 'a Vga.O.t
     }
   [@@deriving sexp_of, hardcaml]
 end
 
-let pin_groups = Green_leds.pin_groups @ Gpio.pin_groups
-let sdc_constraints = Green_leds.sdc_constraints @ Gpio.sdc_constraints
-let tristate_ports = Green_leds.tristate_ports @ Gpio.tristate_ports
+let pin_groups = Green_leds.pin_groups @ Gpio.pin_groups @ Vga.pin_groups
+
+let sdc_constraints =
+  Green_leds.sdc_constraints @ Gpio.sdc_constraints @ Vga.sdc_constraints
+;;
+
+let tristate_ports = Green_leds.tristate_ports @ Gpio.tristate_ports @ Vga.tristate_ports

@@ -14,7 +14,15 @@ module de2_115_top_pads (
     output [6:0] hex5,
     output [6:0] hex6,
     output [6:0] hex7,
-    output [8:0] ledg
+    output [8:0] ledg,
+    output [7:0] vga_r,
+    output [7:0] vga_g,
+    output [7:0] vga_b,
+    output vga_hs,
+    output vga_vs,
+    output vga_clk,
+    output vga_blank_n,
+    output vga_sync_n
 );
 
   wire [35:0] gpio_o;
@@ -37,6 +45,14 @@ module de2_115_top_pads (
       .hex6(hex6),
       .hex7(hex7),
       .ledg(ledg),
+      .vga_r(vga_r),
+      .vga_g(vga_g),
+      .vga_b(vga_b),
+      .vga_hs(vga_hs),
+      .vga_vs(vga_vs),
+      .vga_clk(vga_clk),
+      .vga_blank_n(vga_blank_n),
+      .vga_sync_n(vga_sync_n),
       .gpio_o(gpio_o),
       .gpio_oe(gpio_oe)
   );

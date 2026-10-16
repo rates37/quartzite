@@ -44,6 +44,18 @@ module Gpio : module type of Quartzite_drivers.Gpio.Make (struct
     let pins = Pins.gpio
   end)
 
+(** The VGA connector: 8 bits per colour through an ADV7123 DAC. See
+    [Quartzite_drivers.Vga]. *)
+module Vga : module type of Quartzite_drivers.Vga.Make (struct
+    let red_bits = 8
+    let green_bits = 8
+    let blue_bits = 8
+
+    module Dac = Quartzite_drivers.Vga.Adv7123
+
+    let pins = Pins.vga
+  end)
+
 module I : sig
   type 'a t = { gpio : 'a Gpio.I.t } [@@deriving sexp_of]
 
@@ -54,6 +66,7 @@ module O : sig
   type 'a t =
     { green_leds : 'a Green_leds.O.t
     ; gpio : 'a Gpio.O.t
+    ; vga : 'a Vga.O.t
     }
   [@@deriving sexp_of]
 
