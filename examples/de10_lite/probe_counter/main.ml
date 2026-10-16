@@ -12,7 +12,9 @@ let message_policy =
        ; Message_policy.allow
            13024
            ~because:"output pins stuck at VCC or GND: the header for the ones below"
-       ; Message_policy.allow 13410 ~because:"every display is blank"
+       ; Message_policy.allow
+           13410
+           ~because:"every display is blank and the VGA pins are tied off"
        ])
 ;;
 

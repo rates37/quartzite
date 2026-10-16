@@ -10,8 +10,8 @@ let message_policy =
        ; Message_policy.allow
            13410
            ~because:
-             "LEDR9 and LEDR8 are above the 8-bit byte, and the decimal points and HEX5 \
-              to HEX2 are blank"
+             "LEDR9 and LEDR8 are above the 8-bit byte, the decimal points and HEX5 to \
+              HEX2 are blank, and the VGA pins are tied off"
        ])
 ;;
 

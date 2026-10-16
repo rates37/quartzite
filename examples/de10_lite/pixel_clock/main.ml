@@ -16,7 +16,7 @@ let message_policy =
         13410
         ~because:
           "the displays show constants, so their segments are tied off, as are the seven \
-           LEDs this design does not drive"
+           LEDs this design does not drive and the VGA pins"
     ]
 ;;
 

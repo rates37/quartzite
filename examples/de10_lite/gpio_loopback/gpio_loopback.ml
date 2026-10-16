@@ -32,6 +32,6 @@ let create (i : Signal.t I.t) =
     Utilities.synchronizer (module Device.Attribute) ~clock:i.clock (Gpio.read header pin)
   in
   { empty_output with leds = uresize (concat_msb [ read driven; read sensed ]) num_leds }
-  |> O.update_peripherals ~f:(fun _ ->
-    { gpio = Gpio.drive Gpio.tristated driven i.switches.:(0) })
+  |> O.update_peripherals ~f:(fun p ->
+    { p with gpio = Gpio.drive Gpio.tristated driven i.switches.:(0) })
 ;;

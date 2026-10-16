@@ -8,8 +8,8 @@ let message_policy =
     ; Message_policy.allow
         13410
         ~because:
-          "HEX5, LEDG5 and LEDG4 are tied off, and so is segment b of HEX4, which shows \
-           switches 17 and 16 and so only ever reads 0 to 3"
+          "HEX5, LEDG5, LEDG4 and the VGA pins are tied off, and so is segment b of \
+           HEX4, which shows switches 17 and 16 and so only ever reads 0 to 3"
     ]
 ;;
 

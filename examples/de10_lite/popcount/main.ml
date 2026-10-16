@@ -8,8 +8,8 @@ let message_policy =
     ; Message_policy.allow
         13410
         ~because:
-          "HEX5 to HEX1 are blank, so their segments are tied off, as is the decimal \
-           point of every display"
+          "HEX5 to HEX1 are blank, so their segments are tied off, as are the decimal \
+           point of every display and the VGA pins"
     ; Message_policy.allow
         332049
         ~because:

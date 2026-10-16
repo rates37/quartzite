@@ -13,7 +13,9 @@ let message_policy =
         ~because:"output pins stuck at VCC or GND: the header for the ones below"
     ; Message_policy.allow
         13410
-        ~because:"the decimal points, the two blanked displays and LEDR8 are tied off"
+        ~because:
+          "the decimal points, the two blanked displays, LEDR8 and the VGA pins are tied \
+           off"
     ]
 ;;
 

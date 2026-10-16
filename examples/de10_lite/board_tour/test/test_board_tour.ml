@@ -204,6 +204,11 @@ let%expect_test "the run above, as a ModelSim testbench and script" =
         wire [7:0] hex5;
         wire [35:0] gpio_o;
         wire [35:0] gpio_oe;
+        wire [3:0] vga_r;
+        wire [3:0] vga_g;
+        wire [3:0] vga_b;
+        wire vga_hs;
+        wire vga_vs;
 
         de10_lite_top dut (
             .clock_50(clock_50),
@@ -220,7 +225,12 @@ let%expect_test "the run above, as a ModelSim testbench and script" =
             .hex4(hex4),
             .hex5(hex5),
             .gpio_o(gpio_o),
-            .gpio_oe(gpio_oe)
+            .gpio_oe(gpio_oe),
+            .vga_r(vga_r),
+            .vga_g(vga_g),
+            .vga_b(vga_b),
+            .vga_hs(vga_hs),
+            .vga_vs(vga_vs)
         );
 
         // An input changes on a falling edge of the primary clock, so it is settled at
