@@ -6,3 +6,10 @@
  (libraries core quartzite)
  (preprocess
   (pps ppx_jane)))
+
+(executable
+ (name gen_font)
+ (modules gen_font)
+ (libraries core)
+ (preprocess
+  (pps ppx_jane)))

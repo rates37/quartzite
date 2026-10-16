@@ -38,43 +38,7 @@ open Quartzite
 module Timing = Vga_timing
 
 (** The pixel clock of a video mode from the device's PLL. *)
-module Pixel_clock : sig
-  type t
-
-  (** Instantiates [pll] (a design's [Device.Pll]) on [reference]'s clock to make
-      [timing]'s pixel clock, within [Timing.pixel_clock_tolerance_ppm]. [instance] names
-      the PLL instance and defaults to ["vga_pll"]. It is part of the clock's name in the
-      .sdc, so using two pixel clocks in one design means they need different names.
-
-      Contributes [Sdc.Derive_pll_clocks] (through [Pll.create]), and an
-      [Sdc.Asynchronous_clock_groups] with [reference]'s clock in one group and the pixel
-      clock in the other.
-
-      Raises if the PLL cannot reach the pixel clock from [reference]. *)
-  val create
-    :  (module Pll_intf.S)
-    -> ?instance:string
-    -> Scope.t
-    -> Timing.t
-    -> reference:Domain.t
-    -> t
-
-  (** The pixel clock with no PLL, for a test that simulates the raster on its own
-      clock. It has no clock name. *)
-  val of_domain : Domain.t -> Timing.t -> t
-
-  (** The pixel clock's domain. Its clear is held until the PLL locks. *)
-  val domain : t -> Domain.t
-
-  val timing : t -> Timing.t
-
-  (** The name [derive_pll_clocks] gives the PLL output, as a pattern that matches it at
-      any depth of the hierarchy. [None] from [of_domain]. *)
-  val sdc_clock : t -> string option
-
-  (** The PLL output pin, as a pattern for [get_pins]. [None] from [of_domain]. *)
-  val sdc_pll_output : t -> string option
-end
+module Pixel_clock = Vga_pixel_clock
 
 (** The position of the raster counted on the pixel clock.
 
@@ -158,6 +122,12 @@ module Adv7123 : sig
 
   (** The name of the clock on [vga_clk] in the .sdc. *)
   val sdc_clock : string
+
+  (** Allows 15064, which every design driving the DAC raises: the PLL output reaches
+      [vga_clk] through ordinary routing, so its jitter depends on the logic around it. At
+      25 MHz the DAC samples half a pixel after the data changes, and the timing report's
+      margin includes that routing. Combine it into the design's policy. *)
+  val message_policy : Message_policy.t
 end
 
 module Make (Config : sig
@@ -214,8 +184,10 @@ module Make (Config : sig
   val off : Signal.t O.t
 
   (** The VGA pins for a picture whose colour at each pixel is [pixel ~x ~y], with [x] and
-      [y] as in [Raster]. [pixel] is combinational: its result is shown at the position it
-      was given.
+      [y] as in [Raster]. [pixel]'s colour appears [latency] cycles after the position it
+      was given which defaults to 0. A [pixel] that reads a memory (as [Text_mode] and
+      [Framebuffer] do), passes the memory's read latency, and [create] delays the sync
+      pulses and the blanking by the same number of cycles.
 
       Every pin passes through one register on the pixel clock, so the pins change
       together one cycle after the raster. Outside the visible area the colour is black
@@ -224,7 +196,8 @@ module Make (Config : sig
       Contributes the [Dac]'s timing constraints, unless [pixel_clock] is from
       [Pixel_clock.of_domain]. Raises if [pixel] returns a colour of the wrong widths. *)
   val create
-    :  Pixel_clock.t
+    :  ?latency:int
+    -> Pixel_clock.t
     -> pixel:(x:Signal.t -> y:Signal.t -> Signal.t Rgb.t)
     -> Signal.t O.t
 
@@ -237,6 +210,13 @@ module Make (Config : sig
   (** [of_rgb24] for a colour computed in the design: a 24-bit signal, red in the top
       byte. Raises unless [colour] is 24 bits wide. *)
   val of_rgb24_signal : Signal.t -> Signal.t Rgb.t
+
+  (** Text from a character buffer. See [Vga_text_mode]. *)
+  module Text_mode : Vga_text_mode.S with type video := Signal.t O.t
+
+  (** A picture from a framebuffer. See [Vga_framebuffer]. *)
+  module Framebuffer :
+    Vga_framebuffer.S with type rgb := Signal.t Rgb.t and type video := Signal.t O.t
 
   (** A monitor on the VGA pins for [Board_sim]. *)
   module Sim : sig

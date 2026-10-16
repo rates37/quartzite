@@ -530,7 +530,7 @@ let terminal =
     ~summary:"open nios2-terminal on the JTAG UART of the running design"
     ~readme:(fun () ->
       "Sends what you type to a design built with Jtag_uart and prints what it sends \
-       back. Ctrl-C quits.")
+       back. Ctrl-C or Ctrl-D quits.")
     (let%map_open.Command quartus_root = quartus_root_flag
      and cable =
        flag

@@ -337,22 +337,96 @@ module Host = struct
       ]
   ;;
 
+  let quit_keys = [ '\003'; '\004' ]
+
+  let of_exit = function
+    | Ok () -> Ok ()
+    | Error status ->
+      Or_error.error_s
+        [%message
+          "nios2-terminal failed"
+            (status : Core_unix.Exit_or_signal.error)
+            ~hint:
+              "check the board runs a design with a Jtag_uart, and that nothing else has \
+               it open"]
+  ;;
+
+  let wait_for pid = of_exit (Core_unix.waitpid pid)
+
+  (* Under WSL, nios2-terminal is a Windows program. When started on a terminal it switches
+     the terminal to raw mode, so Ctrl-C is sent to the nios2-terminal as a byte instead of a
+     signal. So on a terminal this process reads the keys itself, in raw mode, and passes
+     them on through a pipe, stopping nios2-terminal on a quit key. *)
+  let relay_keys ~prog ~argv =
+    let read_end, write_end = Core_unix.pipe () in
+    let pid =
+      match Core_unix.fork () with
+      | `In_the_child ->
+        Core_unix.dup2 ~src:read_end ~dst:Core_unix.stdin ();
+        Core_unix.close read_end;
+        Core_unix.close write_end;
+        never_returns (Core_unix.exec ~prog ~argv ())
+      | `In_the_parent pid -> pid
+    in
+    Core_unix.close read_end;
+    let saved = Core_unix.Terminal_io.tcgetattr Core_unix.stdin in
+    let raw = { saved with c_icanon = false; c_echo = false; c_isig = false } in
+    raw.c_vmin <- 1;
+    raw.c_vtime <- 0;
+    Core_unix.Terminal_io.tcsetattr raw ~mode:TCSANOW Core_unix.stdin;
+    let buffer = Bytes.create 64 in
+    let rec loop () =
+      match Core_unix.wait_nohang (`Pid pid) with
+      | Some (_, result) -> Some result
+      | None ->
+        (match
+           Core_unix.select
+             ~read:[ Core_unix.stdin ]
+             ~write:[]
+             ~except:[]
+             ~timeout:(`After (Time_ns.Span.of_int_ms 200))
+             ()
+         with
+         | { read = []; _ } -> loop ()
+         | _ ->
+           let count = Core_unix.read Core_unix.stdin ~buf:buffer in
+           let keys = Bytes.To_string.sub buffer ~pos:0 ~len:count in
+           (match
+              String.lfindi keys ~f:(fun _ c -> List.mem quit_keys c ~equal:Char.equal)
+            with
+            | Some position ->
+              if position > 0
+              then
+                ignore
+                  (Core_unix.write_substring write_end ~buf:keys ~pos:0 ~len:position
+                   : int);
+              Signal_unix.send_i Core.Signal.term (`Pid pid);
+              None
+            | None ->
+              if count > 0
+              then ignore (Core_unix.write_substring write_end ~buf:keys : int);
+              loop ()))
+    in
+    let finished =
+      Exn.protect ~f:loop ~finally:(fun () ->
+        Core_unix.Terminal_io.tcsetattr saved ~mode:TCSANOW Core_unix.stdin;
+        Core_unix.close write_end)
+    in
+    match finished with
+    | Some result -> of_exit result
+    | None ->
+      (* nios2-terminal was stopped so ignore its exit status. *)
+      ignore (Core_unix.waitpid pid : (unit, Core_unix.Exit_or_signal.error) Result.t);
+      Ok ()
+  ;;
+
   let terminal ?cable ?quit_after toolchain () =
     match Toolchain.bin toolchain "nios2-terminal" with
     | exception exn -> Or_error.of_exn exn
     | prog ->
-      let pid =
-        Core_unix.fork_exec ~prog ~argv:(prog :: arguments ?cable ?quit_after ()) ()
-      in
-      (match Core_unix.waitpid pid with
-       | Ok () -> Ok ()
-       | Error status ->
-         Or_error.error_s
-           [%message
-             "nios2-terminal failed"
-               (status : Core_unix.Exit_or_signal.error)
-               ~hint:
-                 "check the board runs a design with a Jtag_uart, and that nothing else \
-                  has it open"])
+      let argv = prog :: arguments ?cable ?quit_after () in
+      if Core_unix.isatty Core_unix.stdin
+      then relay_keys ~prog ~argv
+      else wait_for (Core_unix.fork_exec ~prog ~argv ())
   ;;
 end

@@ -126,10 +126,13 @@ val message_policy : Message_policy.t
 
 module Host : sig
   (** Runs nios2-terminal with this process's stdin and stdout, and returns when it
-      exits. Ctrl-C quits it. [quit_after] quits after that many seconds for a script.
-      [cable] picks the cable, as nios2-terminal's --cable does, e.g., ["USB-Blaster
-      [USB-0]"]. Errors if nios2-terminal exits non-zero, e.g., if it doesn't find JTAG
-      UART. *)
+      exits.
+
+      On a terminal, this process reads the keys itself in raw mode and passes them to
+      nios2-terminal, and Ctrl-C or Ctrl-D stops it. [quit_after] quits after that many
+      seconds for a script. [cable] picks the cable, as nios2-terminal's --cable does,
+      e.g., ["USB-Blaster [USB-0]"]. Errors if nios2-terminal exits non-zero, e.g., if
+      it doesn't find JTAG UART. *)
   val terminal
     :  ?cable:string
     -> ?quit_after:int

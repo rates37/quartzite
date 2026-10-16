@@ -10,3 +10,14 @@
  (libraries base stdio hardcaml quartzite)
  (preprocess
   (pps ppx_hardcaml ppx_jane)))
+
+; The font text mode draws with, generated from the font file so no glyph is typed in by
+; hand. See tools/gen_font.ml and fonts/LICENSE.
+
+(rule
+ (targets font_8x16.ml)
+ (deps fonts/vga16.psf)
+ (action
+  (with-stdout-to
+   %{targets}
+   (run %{exe:../../tools/gen_font.exe} %{deps}))))

@@ -2,44 +2,7 @@ open! Base
 open Hardcaml
 open Quartzite
 module Timing = Vga_timing
-
-module Pixel_clock = struct
-  type t =
-    { domain : Domain.t
-    ; timing : Timing.t
-    ; sdc_names : (string * string) option
-    }
-
-  let create (module Pll : Pll_intf.S) ?(instance = "vga_pll") scope timing ~reference =
-    let config =
-      match Timing.pll_config (module Pll) ~input:reference.Domain.spec timing with
-      | Ok config -> config
-      | Error error ->
-        raise_s
-          [%message
-            "The PLL cannot make this video mode's pixel clock"
-              ~pixel_clock_hz:(timing.pixel_clock_hz : float)
-              ~reference:(reference.spec : Clock.t)
-              (error : Error.t)]
-    in
-    let pll =
-      Pll.create ~instance scope config ~clock:reference.clock ~areset:reference.clear
-    in
-    (* derive_pll_clocks names a clock after the PLL output pin whose path starts with
-       the instances above this one. The leading [*] matches them. *)
-    let output = Printf.sprintf "*%s|auto_generated|pll1|clk[0]" instance in
-    Build_inputs.contribute
-      (Build_inputs.sdc
-         [ Sdc.Asynchronous_clock_groups [ [ reference.spec.name ]; [ output ] ] ]);
-    { domain = List.hd_exn pll.domains; timing; sdc_names = Some (output, output) }
-  ;;
-
-  let of_domain domain timing = { domain; timing; sdc_names = None }
-  let domain t = t.domain
-  let timing t = t.timing
-  let sdc_clock t = Option.map t.sdc_names ~f:fst
-  let sdc_pll_output t = Option.map t.sdc_names ~f:snd
-end
+module Pixel_clock = Vga_pixel_clock
 
 let get_clocks pattern = Printf.sprintf "[get_clocks {%s}]" pattern
 
@@ -138,6 +101,17 @@ module Adv7123 = struct
   end
 
   let sdc_clock = "vga_dac_clock"
+
+  let message_policy =
+    Message_policy.create
+      [ Message_policy.allow
+          15064
+          ~because:
+            "the DAC's clock pin is the inverted pixel clock, which leaves the PLL \
+             through ordinary routing. The DAC samples half a pixel after the data \
+             changes, and the timing report shows the margin with that routing included"
+      ]
+  ;;
 
   let drive ~pixel_clock ~active =
     { O.clk = Signal.( ~: ) pixel_clock; blank_n = active; sync_n = Signal.gnd }
@@ -253,7 +227,7 @@ struct
     |> Pin.port_patterns
   ;;
 
-  let create pixel_clock ~pixel =
+  let create ?(latency = 0) pixel_clock ~pixel =
     let open Signal in
     let domain = Pixel_clock.domain pixel_clock in
     let timing = Pixel_clock.timing pixel_clock in
@@ -268,6 +242,13 @@ struct
               ~colour:(Rgb.map colour ~f:width : int Rgb.t)
               ~expected:(Rgb.port_widths : int Rgb.t)]);
     let spec = Domain.reg_spec domain in
+    if latency < 0
+    then raise_s [%message "A VGA pixel latency is 0 or more" (latency : int)];
+    (* The raster's other outputs wait for the colour [pixel] gives [latency] cycles later. *)
+    let raster =
+      Raster.map raster ~f:(fun signal ->
+        if latency = 0 then signal else pipeline spec ~n:latency signal)
+    in
     (* A sync pin clears to its idle level so a monitor sees no pulse while the pixel
        clock is in reset. *)
     let sync ~positive level =
@@ -308,6 +289,18 @@ struct
     ; b = channel ~shift:0 ~bits:Config.blue_bits
     }
   ;;
+
+  module Video = struct
+    module Rgb = Rgb
+
+    type video = Signal.t O.t
+
+    let create = create
+    let of_rgb24 = of_rgb24
+  end
+
+  module Text_mode = Vga_text_mode.Make (Video)
+  module Framebuffer = Vga_framebuffer.Make (Video)
 
   module Sim = struct
     type t =
