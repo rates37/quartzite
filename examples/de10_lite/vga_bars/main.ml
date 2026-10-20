@@ -14,7 +14,7 @@ let message_policy =
         ~because:"output pins stuck at VCC or GND: the header for the ones below"
     ; Message_policy.allow
         13410
-        ~because:"the displays and every LED above LED 0 are tied off"
+        ~because:"the displays, every LED above LED 0 and the SDRAM pins are tied off"
     ]
 ;;
 

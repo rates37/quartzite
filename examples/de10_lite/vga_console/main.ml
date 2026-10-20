@@ -10,7 +10,8 @@ let message_policy =
        ; Message_policy.allow
            13410
            ~because:
-             "every LED above LED 0, the decimal points and HEX5 to HEX2 are tied off"
+             "every LED above LED 0, the decimal points, HEX5 to HEX2 and the SDRAM pins \
+              are tied off"
        ; Message_policy.allow
            18550
            ~because:

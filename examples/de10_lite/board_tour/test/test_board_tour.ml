@@ -194,6 +194,7 @@ let%expect_test "the run above, as a ModelSim testbench and script" =
         reg [9:0] sw;
         reg [1:0] key;
         reg [35:0] gpio_i;
+        reg [15:0] dram_dq_i;
 
         wire [9:0] ledr;
         wire [7:0] hex0;
@@ -209,6 +210,17 @@ let%expect_test "the run above, as a ModelSim testbench and script" =
         wire [3:0] vga_b;
         wire vga_hs;
         wire vga_vs;
+        wire [12:0] dram_addr;
+        wire [1:0] dram_ba;
+        wire dram_cas_n;
+        wire dram_cke;
+        wire dram_clk;
+        wire dram_cs_n;
+        wire [15:0] dram_dq_o;
+        wire [15:0] dram_dq_oe;
+        wire [1:0] dram_dqm;
+        wire dram_ras_n;
+        wire dram_we_n;
 
         de10_lite_top dut (
             .clock_50(clock_50),
@@ -217,6 +229,7 @@ let%expect_test "the run above, as a ModelSim testbench and script" =
             .sw(sw),
             .key(key),
             .gpio_i(gpio_i),
+            .dram_dq_i(dram_dq_i),
             .ledr(ledr),
             .hex0(hex0),
             .hex1(hex1),
@@ -230,7 +243,18 @@ let%expect_test "the run above, as a ModelSim testbench and script" =
             .vga_g(vga_g),
             .vga_b(vga_b),
             .vga_hs(vga_hs),
-            .vga_vs(vga_vs)
+            .vga_vs(vga_vs),
+            .dram_addr(dram_addr),
+            .dram_ba(dram_ba),
+            .dram_cas_n(dram_cas_n),
+            .dram_cke(dram_cke),
+            .dram_clk(dram_clk),
+            .dram_cs_n(dram_cs_n),
+            .dram_dq_o(dram_dq_o),
+            .dram_dq_oe(dram_dq_oe),
+            .dram_dqm(dram_dqm),
+            .dram_ras_n(dram_ras_n),
+            .dram_we_n(dram_we_n)
         );
 
         // An input changes on a falling edge of the primary clock, so it is settled at
@@ -239,6 +263,7 @@ let%expect_test "the run above, as a ModelSim testbench and script" =
             sw = 10'b0000000000;
             key = 2'b11;
             gpio_i = 36'b000000000000000000000000000000000000;
+            dram_dq_i = 16'b0000000000000000;
             #5120.000 sw = 10'b0000000001;  // cycle 256
             #2000.000 key = 2'b10;  // cycle 356
             #2000.000 $finish;  // cycle 456

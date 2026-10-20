@@ -7,7 +7,8 @@ let message_policy =
         ~because:"output pins stuck at VCC or GND: the header for the ones below"
     ; Message_policy.allow
         13410
-        ~because:"the displays, every LED above LED 1 and the VGA pins are tied off"
+        ~because:
+          "the displays, every LED above LED 1 and the VGA and SDRAM pins are tied off"
     ; Message_policy.allow
         169064
         ~because:"GPIO 0's output enable is a constant 1, and the pin is read back too"

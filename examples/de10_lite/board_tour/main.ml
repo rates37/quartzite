@@ -8,8 +8,8 @@ let message_policy =
     ; Message_policy.allow
         13410
         ~because:
-          "the decimal points, the segments of the two blanked displays and the VGA pins \
-           are tied off"
+          "the decimal points, the segments of the two blanked displays and the VGA and \
+           SDRAM pins are tied off"
     ]
 ;;
 
