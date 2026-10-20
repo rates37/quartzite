@@ -9,8 +9,9 @@ let message_policy =
        ; Message_policy.allow
            13410
            ~because:
-             "the displays, the green LEDs and every red LED above LED 0 are tied off, \
-              and vga_sync_n is held low to turn off the DAC's sync on green"
+             "the displays, the green LEDs, every red LED above LED 0 and the SRAM and \
+              SDRAM pins are tied off, and vga_sync_n is held low to turn off the DAC's \
+              sync on green"
        ]
 ;;
 

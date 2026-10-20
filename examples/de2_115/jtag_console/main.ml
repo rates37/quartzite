@@ -11,7 +11,7 @@ let message_policy =
            13410
            ~because:
              "LEDR17 to LEDR8 are above the 8-bit byte, HEX7 to HEX2 are blank, and the \
-              green LEDs and the VGA pins are tied off"
+              green LEDs and the VGA, SRAM and SDRAM pins are tied off"
        ])
 ;;
 

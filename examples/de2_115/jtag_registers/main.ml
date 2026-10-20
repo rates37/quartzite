@@ -10,7 +10,8 @@ let message_policy =
        ; Message_policy.allow
            13410
            ~because:
-             "HEX7 to HEX4 are blanked, and the green LEDs and the VGA pins are tied off"
+             "HEX7 to HEX4 are blanked, and the green LEDs and the VGA, SRAM and SDRAM \
+              pins are tied off"
        ])
 ;;
 

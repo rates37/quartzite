@@ -12,8 +12,8 @@ let message_policy =
        ; Message_policy.allow
            13410
            ~because:
-             "every red LED above LED 0, the green LEDs, HEX7 to HEX2 and vga_sync_n are \
-              tied off"
+             "every red LED above LED 0, the green LEDs, HEX7 to HEX2, vga_sync_n and \
+              the SRAM and SDRAM pins are tied off"
        ; Message_policy.allow
            18550
            ~because:

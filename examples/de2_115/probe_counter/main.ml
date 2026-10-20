@@ -15,7 +15,8 @@ let message_policy =
        ; Message_policy.allow
            13410
            ~because:
-             "every display is blank, and the green LEDs and the VGA pins are tied off"
+             "every display is blank, and the green LEDs and the VGA, SRAM and SDRAM \
+              pins are tied off"
        ])
 ;;
 
