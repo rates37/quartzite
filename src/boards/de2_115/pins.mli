@@ -14,7 +14,7 @@ open Quartzite
     A trimmed copy is at [test/reference/de2_115.qsf], and [Board_tests] checks this table
     against it. Port names are Intel's, lowercased to match the Verilog Hardcaml emits.
 
-    TODO: the pins for SDRAM, SRAM, flash, Ethernet, audio, the LCD and the HSMC
+    TODO: the pins for flash, Ethernet, audio, the LCD and the HSMC
     header are not transcribed. Add each with the peripheral that uses it.
 
     Every pin has an explicit I/O standard. Quartus gives an unassigned pin 2.5 V, and a
@@ -56,8 +56,16 @@ val gpio : Pin.t list
     and sync-on-green ([vga_sync_n]) inputs. *)
 val vga : Pin.t list
 
+(** 2 MB SRAM (ISSI IS61WV102416BLL): [sram_addr\[19:0\]], [sram_dq\[15:0\]], and
+    the active-low [sram_ce_n], [sram_oe_n], [sram_we_n], [sram_ub_n] and [sram_lb_n]. *)
+val sram : Pin.t list
+
+(** 128 MB SDRAM: two 16-bit chips side by side on one 32-bit bus, sharing the address
+    and command pins. [dram_dq\[31:0\]] and [dram_dqm\[3:0\]] span both. *)
+val sdram : Pin.t list
+
 (** Every group above (named) in .qsf order. [De2_115.Pins.core] is every group except
-    [green_leds], [gpio] and [vga], which reach a project through the board's [Peripherals]. *)
+    [green_leds], [gpio], [vga], [sram] and [sdram], which reach a project through the board's [Peripherals]. *)
 val groups : (string * Pin.t list) list
 
 (** Every pin in [groups]. *)

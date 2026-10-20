@@ -161,6 +161,10 @@ module Make (B : Board_intf.S) = struct
     for index = 0 to B.num_keys - 1 do
       set_bit (keys_port inputs) ~index ~high:(key_level ~pressed:false)
     done;
+    (* Cyclesim doesn't compute output before its first cycle so the outputs would read 0
+       regardless of the logic. Computing them from the registers' power-up values, without a
+       clock edge, gives a model's first cycle the levels the board's pins have. *)
+    Cyclesim.cycle_after_clock_edge sim;
     let driven = driven_ports inputs in
     { sim
     ; inputs

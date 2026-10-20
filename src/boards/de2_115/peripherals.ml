@@ -35,10 +35,32 @@ module Vga = Quartzite_drivers.Vga.Make (struct
     let pins = Pins.vga
   end)
 
-(* [Gpio] and [Vga] name their own ports after their pins so the fields don't need
-   [@rtlprefix]. *)
+module Sram = Quartzite_drivers.Sram.Make (struct
+    let address_bits = 20
+    let chip = Quartzite_drivers.Sram.Chip.is61wv102416bll_10
+    let pins = Pins.sram
+  end)
+
+module Sdram = Quartzite_drivers.Sdram.Make (struct
+    let data_bits = 32
+    let row_bits = 13
+    let column_bits = 10
+    let bank_bits = 2
+    let chips = 2
+    let cas_latency = 3
+    let chip = Quartzite_drivers.Sdram.Chip.is42s16320d_7
+    let pins = Pins.sdram
+  end)
+
+(* [Gpio], [Vga], [Sram] and [Sdram] name their own ports after their pins so the fields don't
+   need [@rtlprefix]. *)
 module I = struct
-  type 'a t = { gpio : 'a Gpio.I.t } [@@deriving sexp_of, hardcaml]
+  type 'a t =
+    { gpio : 'a Gpio.I.t
+    ; sram : 'a Sram.I.t
+    ; sdram : 'a Sdram.I.t
+    }
+  [@@deriving sexp_of, hardcaml]
 end
 
 module O = struct
@@ -46,14 +68,38 @@ module O = struct
     { green_leds : 'a Green_leds.O.t
     ; gpio : 'a Gpio.O.t
     ; vga : 'a Vga.O.t
+    ; sram : 'a Sram.O.t
+    ; sdram : 'a Sdram.O.t
     }
   [@@deriving sexp_of, hardcaml]
 end
 
-let pin_groups = Green_leds.pin_groups @ Gpio.pin_groups @ Vga.pin_groups
-
-let sdc_constraints =
-  Green_leds.sdc_constraints @ Gpio.sdc_constraints @ Vga.sdc_constraints
+let pin_groups =
+  List.concat
+    [ Green_leds.pin_groups
+    ; Gpio.pin_groups
+    ; Vga.pin_groups
+    ; Sram.pin_groups
+    ; Sdram.pin_groups
+    ]
 ;;
 
-let tristate_ports = Green_leds.tristate_ports @ Gpio.tristate_ports @ Vga.tristate_ports
+let sdc_constraints =
+  List.concat
+    [ Green_leds.sdc_constraints
+    ; Gpio.sdc_constraints
+    ; Vga.sdc_constraints
+    ; Sram.sdc_constraints
+    ; Sdram.sdc_constraints
+    ]
+;;
+
+let tristate_ports =
+  List.concat
+    [ Green_leds.tristate_ports
+    ; Gpio.tristate_ports
+    ; Vga.tristate_ports
+    ; Sram.tristate_ports
+    ; Sdram.tristate_ports
+    ]
+;;

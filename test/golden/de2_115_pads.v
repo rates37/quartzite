@@ -22,11 +22,30 @@ module de2_115_top_pads (
     output vga_vs,
     output vga_clk,
     output vga_blank_n,
-    output vga_sync_n
+    output vga_sync_n,
+    output [19:0] sram_addr,
+    output sram_ce_n,
+    output sram_oe_n,
+    output sram_we_n,
+    output sram_ub_n,
+    output sram_lb_n,
+    output [12:0] dram_addr,
+    output [1:0] dram_ba,
+    output dram_cas_n,
+    output dram_cke,
+    output dram_clk,
+    output dram_cs_n,
+    output [3:0] dram_dqm,
+    output dram_ras_n,
+    output dram_we_n
 );
 
   wire [35:0] gpio_o;
   wire [35:0] gpio_oe;
+  wire [15:0] sram_dq_o;
+  wire [15:0] sram_dq_oe;
+  wire [31:0] dram_dq_o;
+  wire [31:0] dram_dq_oe;
 
   de2_115_top core (
       .clock_50(clock_50),
@@ -35,6 +54,8 @@ module de2_115_top_pads (
       .sw(sw),
       .key(key),
       .gpio_i(36'b0),
+      .sram_dq_i(16'b0),
+      .dram_dq_i(32'b0),
       .ledr(ledr),
       .hex0(hex0),
       .hex1(hex1),
@@ -53,8 +74,27 @@ module de2_115_top_pads (
       .vga_clk(vga_clk),
       .vga_blank_n(vga_blank_n),
       .vga_sync_n(vga_sync_n),
+      .sram_addr(sram_addr),
+      .sram_ce_n(sram_ce_n),
+      .sram_oe_n(sram_oe_n),
+      .sram_we_n(sram_we_n),
+      .sram_ub_n(sram_ub_n),
+      .sram_lb_n(sram_lb_n),
+      .dram_addr(dram_addr),
+      .dram_ba(dram_ba),
+      .dram_cas_n(dram_cas_n),
+      .dram_cke(dram_cke),
+      .dram_clk(dram_clk),
+      .dram_cs_n(dram_cs_n),
+      .dram_dqm(dram_dqm),
+      .dram_ras_n(dram_ras_n),
+      .dram_we_n(dram_we_n),
       .gpio_o(gpio_o),
-      .gpio_oe(gpio_oe)
+      .gpio_oe(gpio_oe),
+      .sram_dq_o(sram_dq_o),
+      .sram_dq_oe(sram_dq_oe),
+      .dram_dq_o(dram_dq_o),
+      .dram_dq_oe(dram_dq_oe)
   );
 
 endmodule

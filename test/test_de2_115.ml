@@ -99,9 +99,11 @@ let%expect_test "the board's pin groups and the I/O standards they use" =
     green_leds     9
     gpio          36
     vga           29
-    TOTAL        173 of 173 transcribed
+    sram          41
+    sdram         57
+    TOTAL        271 of 271 transcribed
      72  2.5 V
-    101  3.3-V LVTTL
+    199  3.3-V LVTTL
     |}]
 ;;
 
@@ -183,6 +185,25 @@ let%expect_test "the green LEDs are a port of their own, driven by the design" =
     vga_clk[1]
     vga_blank_n[1]
     vga_sync_n[1]
+    sram_addr[20]
+    sram_dq_o[16]
+    sram_dq_oe[16]
+    sram_ce_n[1]
+    sram_oe_n[1]
+    sram_we_n[1]
+    sram_ub_n[1]
+    sram_lb_n[1]
+    dram_addr[13]
+    dram_ba[2]
+    dram_cas_n[1]
+    dram_cke[1]
+    dram_clk[1]
+    dram_cs_n[1]
+    dram_dq_o[32]
+    dram_dq_oe[32]
+    dram_dqm[4]
+    dram_ras_n[1]
+    dram_we_n[1]
     LEDG 001101001
     |}]
 ;;

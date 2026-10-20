@@ -1,0 +1,138 @@
+open! Core
+open Hardcaml
+open Quartzite
+module Sram = Quartzite_drivers.Sram
+
+let pins ~address_bits =
+  let bus port width =
+    Pin.bus ~port ~io_standard:Lvttl_3v3 (List.init width ~f:(fun _ -> "PIN_A1"))
+  in
+  let one port = [ Pin.scalar ~port ~io_standard:Lvttl_3v3 "PIN_A1" ] in
+  List.concat
+    [ bus "sram_addr" address_bits
+    ; bus "sram_dq" 16
+    ; one "sram_ce_n"
+    ; one "sram_oe_n"
+    ; one "sram_we_n"
+    ; one "sram_ub_n"
+    ; one "sram_lb_n"
+    ]
+;;
+
+(* A chip of 256 words with the DE2-115's chip's timing. *)
+module Tiny = Sram.Make (struct
+    let address_bits = 8
+    let chip = Sram.Chip.is61wv102416bll_10
+    let pins = pins ~address_bits
+  end)
+
+let clock_hz = 50_000_000
+
+let harness () =
+  let clock = Signal.input "clock" 1 in
+  let clear = Signal.input "clear" 1 in
+  let domain =
+    Domain.create
+      ~clock
+      ~clear
+      ~spec:{ Clock.name = "clk50"; port = "clock"; frequency_hz = clock_hz }
+  in
+  let request = Tiny.Request.Of_signal.inputs () in
+  let dq = Tiny.I.Of_signal.inputs () in
+  let response, pins = Tiny.create domain request ~dq in
+  let circuit =
+    Circuit.create_exn
+      ~name:"sram"
+      (Tiny.Response.to_list (Tiny.Response.Of_signal.outputs response)
+       @ Tiny.O.to_list (Tiny.O.Of_signal.outputs pins))
+  in
+  let sim = Cyclesim.create circuit in
+  let chip = Tiny.Model.create ~clock_hz () in
+  let o = Tiny.O.map Tiny.O.port_names ~f:(Cyclesim.out_port sim) in
+  let i = Tiny.I.map Tiny.I.port_names ~f:(Cyclesim.in_port sim) in
+  let request = Tiny.Request.map Tiny.Request.port_names ~f:(Cyclesim.in_port sim) in
+  let response = Tiny.Response.map Tiny.Response.port_names ~f:(Cyclesim.out_port sim) in
+  let cycles = ref 0 in
+  let cycle () =
+    Tiny.Model.model chip o i;
+    Cyclesim.cycle sim;
+    incr cycles
+  in
+  Cyclesim.in_port sim "clear" := Bits.vdd;
+  Cyclesim.cycle sim;
+  Cyclesim.in_port sim "clear" := Bits.gnd;
+  let access ?(byteenable = 0b11) ~write ~address ~data () =
+    while not (Bits.to_bool !(response.ready)) do
+      cycle ()
+    done;
+    request.valid := Bits.vdd;
+    request.write := Bits.of_bool write;
+    request.address := Bits.of_int ~width:8 address;
+    request.writedata := Bits.of_int ~width:16 data;
+    request.byteenable := Bits.of_int ~width:2 byteenable;
+    cycle ();
+    request.valid := Bits.gnd;
+    if write
+    then None
+    else (
+      while not (Bits.to_bool !(response.readdatavalid)) do
+        cycle ()
+      done;
+      Some (Bits.to_int !(response.readdata)))
+  in
+  chip, access, cycles
+;;
+
+let%expect_test "cycles per access at 50 MHz" =
+  printf
+    "read: OE low %d cycles; write: WE low %d cycles\n"
+    (Tiny.read_cycles ~clock_hz)
+    (Tiny.write_cycles ~clock_hz);
+  [%expect {| read: OE low 2 cycles; write: WE low 1 cycles |}]
+;;
+
+let%expect_test "a walk over the whole memory" =
+  let chip, access, cycles = harness () in
+  let pattern address = ((address * 0x3B1) + 0x5A5A) land 0xffff in
+  for address = 0 to 255 do
+    ignore (access ~write:true ~address ~data:(pattern address) () : int option)
+  done;
+  let errors =
+    List.count (List.range 0 256) ~f:(fun address ->
+      Option.value_exn (access ~write:false ~address ~data:0 ()) <> pattern address)
+  in
+  printf
+    "errors: %d; %d writes and %d reads in %d cycles\n"
+    errors
+    (Tiny.Model.writes chip)
+    (Tiny.Model.reads chip)
+    !cycles;
+  [%expect {| errors: 0; 256 writes and 256 reads in 2048 cycles |}]
+;;
+
+let%expect_test "byte lanes write one byte of a word" =
+  let _, access, _ = harness () in
+  ignore (access ~write:true ~address:5 ~data:0x1234 () : int option);
+  ignore (access ~write:true ~byteenable:0b10 ~address:5 ~data:0xab00 () : int option);
+  ignore (access ~write:true ~byteenable:0b01 ~address:5 ~data:0x00cd () : int option);
+  printf "%04x\n" (Option.value_exn (access ~write:false ~address:5 ~data:0 ()));
+  [%expect {| abcd |}]
+;;
+
+let%expect_test "the model raises when both sides drive the data pins" =
+  let chip = Tiny.Model.create ~clock_hz () in
+  let o = Tiny.O.map Tiny.O.port_widths ~f:(fun w -> ref (Bits.zero w)) in
+  let i = Tiny.I.map Tiny.I.port_widths ~f:(fun w -> ref (Bits.zero w)) in
+  (* OE low WE high, both lanes on and the FPGA driving. *)
+  o.we_n := Bits.vdd;
+  o.dq_oe := Bits.ones 16;
+  (match Tiny.Model.model chip o i with
+   | () -> print_endline "no exception"
+   | exception exn -> print_endline (Exn.to_string exn));
+  [%expect
+    {|
+    ("The SRAM model saw the pins do what the chip does not allow"
+      (rule "the chip and the FPGA both drive the data pins") (cycle 0)
+      (details ()))
+    |}]
+;;

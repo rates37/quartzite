@@ -95,7 +95,6 @@ val message_policy : Message_policy.t
 
 module Make (_ : sig
     val data_bits : int
-
     val row_bits : int
     val column_bits : int
     val bank_bits : int

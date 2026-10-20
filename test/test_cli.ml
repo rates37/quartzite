@@ -37,7 +37,7 @@ let%expect_test "boards" =
       device       EP4CE115F29C7, Cyclone IV E
       counts       18 switches, 4 keys, 18 LEDs, 8 seven-segment displays
       clocks       clk50 50 MHz on clock_50 (primary), clk50_2 50 MHz on clock2_50, clk50_3 50 MHz on clock3_50
-      peripherals  green_leds, gpio, vga
+      peripherals  green_leds, gpio, vga, sram, sdram
       flash image  .jic, into an external EPCS64
       library      quartzite.de2_115, module Quartzite_de2_115.De2_115
     |}]
@@ -408,7 +408,7 @@ let%expect_test "each gate flag passes or fails the command on its own assertion
       ("Quartus did not honour every pin assignment"
        ((clock_50 (Placed_elsewhere (asked Y2) (placed P11)))
         (clock2_50 (Placed_elsewhere (asked AG14) (placed N14)))
-      ... and 102 more lines
+      ... and 150 more lines
     exit 1  -pins-honoured
       ("-pins-honoured compares the placement against a board's pin table"
        (hint "pass -board, as [quartzite boards] names it"))

@@ -48,8 +48,9 @@ module Make (B : Board_intf.S) : sig
 
       Every model runs once per cycle, before the clock edge, in the order attached. It
       reads the outputs as they were after the previous edge, and the edge then samples
-      whatever it drives. A model that copies an output to an input therefore adds one
-      cycle. Inputs a model drives are recorded in [stimulus] like any other.
+      whatever it drives. On the first cycle, before any edge, the outputs are what the
+      registers' power-up values give. A model that copies an output to an input therefore
+      adds one cycle. Inputs a model drives are recorded in [stimulus] like any other.
 
       Models live with the driver they model. This module runs them and contains no
       model of its own. *)

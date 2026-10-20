@@ -56,8 +56,32 @@ module Vga : module type of Quartzite_drivers.Vga.Make (struct
     let pins = Pins.vga
   end)
 
+(** 2 MB SRAM. See [Quartzite_drivers.Sram]. *)
+module Sram : module type of Quartzite_drivers.Sram.Make (struct
+    let address_bits = 20
+    let chip = Quartzite_drivers.Sram.Chip.is61wv102416bll_10
+    let pins = Pins.sram
+  end)
+
+(** 128 MB SDRAM, two chips on one 32-bit bus. See [Quartzite_drivers.Sdram]. *)
+module Sdram : module type of Quartzite_drivers.Sdram.Make (struct
+    let data_bits = 32
+    let row_bits = 13
+    let column_bits = 10
+    let bank_bits = 2
+    let chips = 2
+    let cas_latency = 3
+    let chip = Quartzite_drivers.Sdram.Chip.is42s16320d_7
+    let pins = Pins.sdram
+  end)
+
 module I : sig
-  type 'a t = { gpio : 'a Gpio.I.t } [@@deriving sexp_of]
+  type 'a t =
+    { gpio : 'a Gpio.I.t
+    ; sram : 'a Sram.I.t
+    ; sdram : 'a Sdram.I.t
+    }
+  [@@deriving sexp_of]
 
   include Interface.S with type 'a t := 'a t
 end
@@ -67,6 +91,8 @@ module O : sig
     { green_leds : 'a Green_leds.O.t
     ; gpio : 'a Gpio.O.t
     ; vga : 'a Vga.O.t
+    ; sram : 'a Sram.O.t
+    ; sdram : 'a Sdram.O.t
     }
   [@@deriving sexp_of]
 
