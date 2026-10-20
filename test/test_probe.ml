@@ -110,11 +110,22 @@ let%expect_test
         output [3:0] vga_g,
         output [3:0] vga_b,
         output vga_hs,
-        output vga_vs
+        output vga_vs,
+        output [12:0] dram_addr,
+        output [1:0] dram_ba,
+        output dram_cas_n,
+        output dram_cke,
+        output dram_clk,
+        output dram_cs_n,
+        output [1:0] dram_dqm,
+        output dram_ras_n,
+        output dram_we_n
     );
 
       wire [35:0] gpio_o;
       wire [35:0] gpio_oe;
+      wire [15:0] dram_dq_o;
+      wire [15:0] dram_dq_oe;
 
       de10_lite_top core (
           .clock_50(clock_50),
@@ -123,6 +134,7 @@ let%expect_test
           .sw(10'b0),
           .key(2'b0),
           .gpio_i(36'b0),
+          .dram_dq_i(16'b0),
           .ledr(ledr),
           .hex0(hex0),
           .hex1(hex1),
@@ -135,8 +147,19 @@ let%expect_test
           .vga_b(vga_b),
           .vga_hs(vga_hs),
           .vga_vs(vga_vs),
+          .dram_addr(dram_addr),
+          .dram_ba(dram_ba),
+          .dram_cas_n(dram_cas_n),
+          .dram_cke(dram_cke),
+          .dram_clk(dram_clk),
+          .dram_cs_n(dram_cs_n),
+          .dram_dqm(dram_dqm),
+          .dram_ras_n(dram_ras_n),
+          .dram_we_n(dram_we_n),
           .gpio_o(gpio_o),
-          .gpio_oe(gpio_oe)
+          .gpio_oe(gpio_oe),
+          .dram_dq_o(dram_dq_o),
+          .dram_dq_oe(dram_dq_oe)
       );
 
     endmodule

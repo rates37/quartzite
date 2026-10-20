@@ -256,21 +256,32 @@ let%expect_test "a VCD, and what it takes to get one" =
       (hint "pass [~waves:true] to [create]"))
     $timescale 1ps $end
     $var wire 1 ! clock_50 $end
-    $var wire 36 " gpio_o $end
-    $var wire 36 # gpio_oe $end
-    $var wire 8 $ hex0 $end
-    $var wire 8 % hex1 $end
-    $var wire 8 & hex2 $end
-    $var wire 8 ' hex3 $end
-    $var wire 8 ( hex4 $end
-    $var wire 8 ) hex5 $end
-    $var wire 10 * ledr $end
-    $var wire 10 + sw $end
-    $var wire 4 , vga_b $end
-    $var wire 4 - vga_g $end
-    $var wire 1 . vga_hs $end
-    $var wire 4 / vga_r $end
-    $var wire 1 0 vga_vs $end
+    $var wire 13 " dram_addr $end
+    $var wire 2 # dram_ba $end
+    $var wire 1 $ dram_cas_n $end
+    $var wire 1 % dram_cke $end
+    $var wire 1 & dram_clk $end
+    $var wire 1 ' dram_cs_n $end
+    $var wire 16 ( dram_dq_o $end
+    $var wire 16 ) dram_dq_oe $end
+    $var wire 2 * dram_dqm $end
+    $var wire 1 + dram_ras_n $end
+    $var wire 1 , dram_we_n $end
+    $var wire 36 - gpio_o $end
+    $var wire 36 . gpio_oe $end
+    $var wire 8 / hex0 $end
+    $var wire 8 0 hex1 $end
+    $var wire 8 1 hex2 $end
+    $var wire 8 2 hex3 $end
+    $var wire 8 3 hex4 $end
+    $var wire 8 4 hex5 $end
+    $var wire 10 5 ledr $end
+    $var wire 10 6 sw $end
+    $var wire 4 7 vga_b $end
+    $var wire 4 8 vga_g $end
+    $var wire 1 9 vga_hs $end
+    $var wire 4 : vga_r $end
+    $var wire 1 ; vga_vs $end
 
     520 timestamps, 20000 ps apart, last at 5190000 ps
     |}]

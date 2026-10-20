@@ -271,3 +271,83 @@ set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to vga_hs
 set_location_assignment PIN_N1 -to vga_vs
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to vga_vs
 
+# sdram
+set_location_assignment PIN_U17 -to dram_addr[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_addr[0]
+set_location_assignment PIN_W19 -to dram_addr[1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_addr[1]
+set_location_assignment PIN_V18 -to dram_addr[2]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_addr[2]
+set_location_assignment PIN_U18 -to dram_addr[3]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_addr[3]
+set_location_assignment PIN_U19 -to dram_addr[4]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_addr[4]
+set_location_assignment PIN_T18 -to dram_addr[5]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_addr[5]
+set_location_assignment PIN_T19 -to dram_addr[6]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_addr[6]
+set_location_assignment PIN_R18 -to dram_addr[7]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_addr[7]
+set_location_assignment PIN_P18 -to dram_addr[8]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_addr[8]
+set_location_assignment PIN_P19 -to dram_addr[9]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_addr[9]
+set_location_assignment PIN_T20 -to dram_addr[10]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_addr[10]
+set_location_assignment PIN_P20 -to dram_addr[11]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_addr[11]
+set_location_assignment PIN_R20 -to dram_addr[12]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_addr[12]
+set_location_assignment PIN_T21 -to dram_ba[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_ba[0]
+set_location_assignment PIN_T22 -to dram_ba[1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_ba[1]
+set_location_assignment PIN_U21 -to dram_cas_n
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_cas_n
+set_location_assignment PIN_N22 -to dram_cke
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_cke
+set_location_assignment PIN_L14 -to dram_clk
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_clk
+set_location_assignment PIN_U20 -to dram_cs_n
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_cs_n
+set_location_assignment PIN_Y21 -to dram_dq[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dq[0]
+set_location_assignment PIN_Y20 -to dram_dq[1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dq[1]
+set_location_assignment PIN_AA22 -to dram_dq[2]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dq[2]
+set_location_assignment PIN_AA21 -to dram_dq[3]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dq[3]
+set_location_assignment PIN_Y22 -to dram_dq[4]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dq[4]
+set_location_assignment PIN_W22 -to dram_dq[5]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dq[5]
+set_location_assignment PIN_W20 -to dram_dq[6]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dq[6]
+set_location_assignment PIN_V21 -to dram_dq[7]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dq[7]
+set_location_assignment PIN_P21 -to dram_dq[8]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dq[8]
+set_location_assignment PIN_J22 -to dram_dq[9]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dq[9]
+set_location_assignment PIN_H21 -to dram_dq[10]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dq[10]
+set_location_assignment PIN_H22 -to dram_dq[11]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dq[11]
+set_location_assignment PIN_G22 -to dram_dq[12]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dq[12]
+set_location_assignment PIN_G20 -to dram_dq[13]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dq[13]
+set_location_assignment PIN_G19 -to dram_dq[14]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dq[14]
+set_location_assignment PIN_F22 -to dram_dq[15]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dq[15]
+set_location_assignment PIN_U22 -to dram_ras_n
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_ras_n
+set_location_assignment PIN_V22 -to dram_dqm[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dqm[0]
+set_location_assignment PIN_J21 -to dram_dqm[1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dqm[1]
+set_location_assignment PIN_V20 -to dram_we_n
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_we_n
+

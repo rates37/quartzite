@@ -4,8 +4,8 @@ open Quartzite
 
 (** The DE10-Lite's peripherals beyond the switches, keys, LEDs and displays.
 
-    The 2x20 GPIO header (JP1) and the VGA connector are wired up. SDRAM, the Arduino
-    header and the ADXL345 accelerometer are not yet.
+    The 2x20 GPIO header (JP1), the VGA connector and the SDRAM are functional. The
+    Arduino header and the ADXL345 accelerometer are not yet.
 
     A design drives them through [peripherals]:
 
@@ -35,8 +35,24 @@ module Vga : module type of Quartzite_drivers.Vga.Make (struct
     let pins = Pins.vga
   end)
 
+(** The 64 MB SDRAM. See [Quartzite_drivers.Sdram]. *)
+module Sdram : module type of Quartzite_drivers.Sdram.Make (struct
+    let data_bits = 16
+    let row_bits = 13
+    let column_bits = 10
+    let bank_bits = 2
+    let chips = 1
+    let cas_latency = 3
+    let chip = Quartzite_drivers.Sdram.Chip.is42s16320d_7
+    let pins = Pins.sdram
+  end)
+
 module I : sig
-  type 'a t = { gpio : 'a Gpio.I.t } [@@deriving sexp_of]
+  type 'a t =
+    { gpio : 'a Gpio.I.t
+    ; sdram : 'a Sdram.I.t
+    }
+  [@@deriving sexp_of]
 
   include Interface.S with type 'a t := 'a t
 end
@@ -45,6 +61,7 @@ module O : sig
   type 'a t =
     { gpio : 'a Gpio.O.t
     ; vga : 'a Vga.O.t
+    ; sdram : 'a Sdram.O.t
     }
   [@@deriving sexp_of]
 

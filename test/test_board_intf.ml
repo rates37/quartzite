@@ -494,8 +494,8 @@ let%expect_test "a board without switches has no switch port" =
   [%expect
     {|
     num_switches = 0
-    design inputs: clock clear clock_clk2 clock_adc buttons gpio_i
-    top-level inputs: clock_50 clock2_50 clock_adc_10 key gpio_i
+    design inputs: clock clear clock_clk2 clock_adc buttons gpio_i dram_dq_i
+    top-level inputs: clock_50 clock2_50 clock_adc_10 key gpio_i dram_dq_i
     ("This board has no such peripheral" (board "DE10-Lite without switches")
      (peripheral switches))
     SW                 LEDR  ○○○○○○○○○○

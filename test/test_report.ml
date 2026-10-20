@@ -587,8 +587,8 @@ let%expect_test "the pin-out file" =
 ;;
 
 (* A compile of the GPIO loopback example (made after the board gained its GPIO header but
-   before VGA was implemented, so its .pin file has no [vga] rows). The blinker's compile
-   predates the header so its .pin file has no [gpio] rows. *)
+   before VGA and SDRAM, so its .pin file has neither). The blinker's compile predates the
+   header so its .pin file has no [gpio] rows. *)
 let gpio_loopback =
   lazy
     (Report.of_strings
@@ -602,7 +602,7 @@ let%expect_test "[assert_pins_honoured] against the board's own table" =
   Report.assert_pins_honoured
     (force gpio_loopback)
     (List.filter Quartzite_de10_lite.De10_lite.Pins.all ~f:(fun pin ->
-       not (List.mem Quartzite_de10_lite.Pins.vga pin ~equal:Pin.equal)));
+       not (List.mem Quartzite_de10_lite.Pins.(vga @ sdram) pin ~equal:Pin.equal)));
   print_endline "every pin went where the board asked, the GPIO header's included";
   Report.assert_pins_honoured
     (force blinker)

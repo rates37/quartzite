@@ -61,6 +61,7 @@ let%expect_test "the generated top level's ports" =
     input clock2_50;
     input clock_50;
     input clock_adc_10;
+    input [15:0] dram_dq_i;
     input [35:0] gpio_i;
     input [1:0] key;
     output [9:0] ledr;
@@ -77,6 +78,17 @@ let%expect_test "the generated top level's ports" =
     output [3:0] vga_b;
     output vga_hs;
     output vga_vs;
+    output [12:0] dram_addr;
+    output [1:0] dram_ba;
+    output dram_cas_n;
+    output dram_cke;
+    output dram_clk;
+    output dram_cs_n;
+    output [15:0] dram_dq_o;
+    output [15:0] dram_dq_oe;
+    output [1:0] dram_dqm;
+    output dram_ras_n;
+    output dram_we_n;
     |}]
 ;;
 

@@ -296,7 +296,7 @@ let%expect_test "elaborating the same design twice gives the same inputs" =
     set_global_assignment -name VERILOG_FILE de10_lite_top_pads.v
     derive_pll_clocks
     file notes.txt: 10 bytes
-    file de10_lite_top_pads.v: 1019 bytes
+    file de10_lite_top_pads.v: 1624 bytes
     top: de10_lite_top_pads
     |}]
 ;;

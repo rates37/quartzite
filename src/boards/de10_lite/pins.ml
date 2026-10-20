@@ -184,9 +184,8 @@ let sdram =
         ; "PIN_G19"
         ; "PIN_F22"
         ]
-    ; [ Pin.scalar ~port:"dram_ldqm" ~io_standard:Lvttl_3v3 "PIN_V22" ]
     ; [ Pin.scalar ~port:"dram_ras_n" ~io_standard:Lvttl_3v3 "PIN_U22" ]
-    ; [ Pin.scalar ~port:"dram_udqm" ~io_standard:Lvttl_3v3 "PIN_J21" ]
+    ; Pin.bus ~port:"dram_dqm" ~io_standard:Lvttl_3v3 [ "PIN_V22"; "PIN_J21" ]
     ; [ Pin.scalar ~port:"dram_we_n" ~io_standard:Lvttl_3v3 "PIN_V20" ]
     ]
 ;;

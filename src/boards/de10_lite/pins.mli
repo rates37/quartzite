@@ -36,7 +36,9 @@ val seven_segment : Pin.t list
 (** The VGA connector: 4 bits per colour through a resistor ladder, plus hsync and vsync. *)
 val vga : Pin.t list
 
-(** The 64 MB ISSI SDRAM. *)
+(** The 64 MB SDRAM (ISSI IS42S16320D-7TL): 16 data bits, 13 row, 10 column and 2 bank
+    address bits. Terasic calls the byte masks DRAM_LDQM and DRAM_UDQM. Here they are
+    [dram_dqm\[0\]] and [dram_dqm\[1\]]. *)
 val sdram : Pin.t list
 
 (** The 36 I/O pins of the 40-pin GPIO header. *)
