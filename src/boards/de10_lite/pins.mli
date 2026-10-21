@@ -44,8 +44,14 @@ val sdram : Pin.t list
 (** The 36 I/O pins of the 40-pin GPIO header. *)
 val gpio : Pin.t list
 
-(** The Arduino Uno R3 header: 16 I/O pins and the reset line. *)
+(** The Arduino Uno R3 header: [arduino_io] then [arduino_reset_n]. *)
 val arduino : Pin.t list
+
+(** The header's 16 digital I/O pins: [arduino_io\[0\]] to [arduino_io\[15\]]. *)
+val arduino_io : Pin.t list
+
+(** The header's reset line (active low) *)
+val arduino_reset_n : Pin.t list
 
 (** The ADXL345 accelerometer's SPI pins. The schematic numbers its two interrupts from 1,
     and [g_sensor_int] numbers them from 0, as the port does: INT1 is bit 0. *)

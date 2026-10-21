@@ -44,6 +44,8 @@ let%expect_test "into a design wrapped in [hierarchical], with and without the d
   show_reads ~hierarchical:true ~database:false some_switches;
   [%expect
     {|
+    arduino_reset_n 0
+    arduino_io_i 0000000000000000
     g_sensor_int 00
     g_sensor_sdo 0
     dram_dq_i 0000000000000000
@@ -54,6 +56,8 @@ let%expect_test "into a design wrapped in [hierarchical], with and without the d
     clock2_50 0
     clock_50 1
     without the database:
+    arduino_reset_n 1
+    arduino_io_i 1111111111111111
     g_sensor_int 11
     g_sensor_sdo 1
     dram_dq_i 1111111111111111
@@ -115,7 +119,7 @@ let%expect_test "a design that reads one switch keeps that switch's pin" =
     {|
     inputs:  sw[0]
     others:  98
-    left off: 69
+    left off: 86
     set_false_path -from [get_ports {sw[*]}] -to [all_registers]
     |}]
 ;;
@@ -131,7 +135,7 @@ let%expect_test "a header pin that is read stays as an input" =
     {|
     inputs:  gpio[4]
     others:  98
-    left off: 69
+    left off: 86
     set_false_path -from [get_ports {gpio[*]}] -to [all_registers]
     |}]
 ;;

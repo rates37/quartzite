@@ -92,7 +92,9 @@ let%expect_test "the board's pin groups" =
     vga           14
     sdram         39
     accelerometer   6
-    TOTAL        168 of 185 transcribed
+    arduino_io    16
+    arduino_reset_n   1
+    TOTAL        185 of 185 transcribed
     |}]
 ;;
 

@@ -129,6 +129,8 @@ let%expect_test
       wire [35:0] gpio_oe;
       wire [15:0] dram_dq_o;
       wire [15:0] dram_dq_oe;
+      wire [15:0] arduino_io_o;
+      wire [15:0] arduino_io_oe;
 
       de10_lite_top core (
           .clock_50(clock_50),
@@ -140,6 +142,8 @@ let%expect_test
           .dram_dq_i(16'b0),
           .g_sensor_sdo(1'b0),
           .g_sensor_int(2'b0),
+          .arduino_io_i(16'b0),
+          .arduino_reset_n(1'b0),
           .ledr(ledr),
           .hex0(hex0),
           .hex1(hex1),
@@ -167,7 +171,9 @@ let%expect_test
           .gpio_o(gpio_o),
           .gpio_oe(gpio_oe),
           .dram_dq_o(dram_dq_o),
-          .dram_dq_oe(dram_dq_oe)
+          .dram_dq_oe(dram_dq_oe),
+          .arduino_io_o(arduino_io_o),
+          .arduino_io_oe(arduino_io_oe)
       );
 
     endmodule

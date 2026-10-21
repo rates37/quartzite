@@ -58,6 +58,8 @@ let%expect_test "the generated top level's ports" =
     {|
     module de10_lite_top (
     input [9:0] sw;
+    input [15:0] arduino_io_i;
+    input arduino_reset_n;
     input clock2_50;
     input clock_50;
     input clock_adc_10;
@@ -94,6 +96,8 @@ let%expect_test "the generated top level's ports" =
     output g_sensor_cs_n;
     output g_sensor_sclk;
     output g_sensor_sdi;
+    output [15:0] arduino_io_o;
+    output [15:0] arduino_io_oe;
     |}]
 ;;
 

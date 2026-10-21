@@ -67,7 +67,7 @@ let%expect_test "one pin at the wrong voltage in a bank of 3.3 V pins" =
   [%expect
     {|
     I/O bank 7 has pins requiring different supply voltages
-      3.3 V: sw[0] (PIN_C10), and 38 others
+      3.3 V: sw[0] (PIN_C10), and 39 others
       2.5 V: hex3[3] (PIN_C19)
     |}]
 ;;

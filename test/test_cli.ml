@@ -30,7 +30,7 @@ let%expect_test "boards" =
       device       10M50DAF484C7G, MAX 10
       counts       10 switches, 2 keys, 10 LEDs, 6 seven-segment displays
       clocks       clk50 50 MHz on clock_50 (primary), clk50_2 50 MHz on clock2_50, adc_clk 10 MHz on clock_adc_10
-      peripherals  gpio, vga, sdram, accelerometer
+      peripherals  gpio, vga, sdram, accelerometer, arduino_io, arduino_reset_n
       flash image  .pof, into the FPGA's own flash
       library      quartzite.de10_lite, module Quartzite_de10_lite.De10_lite
     de2_115: DE2-115
@@ -69,7 +69,7 @@ let%expect_test "pins, the first rows" =
   |> List.iter ~f:print_endline;
   [%expect
     {|
-    DE10-Lite pins (10M50DAF484C7G, 168 assigned)
+    DE10-Lite pins (10M50DAF484C7G, 185 assigned)
 
     core
       port             location  I/O standard           bank
@@ -97,7 +97,12 @@ let%expect_test "the pin table lists every assigned pin once, with its bank" =
       then print_s [%message "No bank for a pin the device has a map for" row]
     | rows ->
       print_s [%message "Expected one row" ~pin:(Pin.name pin) (rows : string list)]);
-  [%expect {| |}]
+  [%expect
+    {|
+    ("Expected one row" (pin arduino_reset_n)
+     (rows
+      (arduino_reset_n "  arduino_reset_n  PIN_F16   3.3-V LVTTL            7")))
+    |}]
 ;;
 
 let%expect_test "finding a board" =

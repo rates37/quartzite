@@ -26,7 +26,8 @@ let%expect_test "a run records what it drove, and only where it changed" =
     {|
     ((initial
       ((sw 0000000000) (key 11) (gpio_i 000000000000000000000000000000000000)
-       (dram_dq_i 0000000000000000) (g_sensor_sdo 0) (g_sensor_int 00)))
+       (dram_dq_i 0000000000000000) (g_sensor_sdo 0) (g_sensor_int 00)
+       (arduino_io_i 0000000000000000) (arduino_reset_n 0)))
      (changes
       (((cycle 256) (port sw) (value 0000000001))
        ((cycle 258) (port key) (value 10))
@@ -64,6 +65,8 @@ let%expect_test "the testbench" =
         reg [15:0] dram_dq_i;
         reg g_sensor_sdo;
         reg [1:0] g_sensor_int;
+        reg [15:0] arduino_io_i;
+        reg arduino_reset_n;
 
         wire [9:0] ledr;
         wire [7:0] hex0;
@@ -93,6 +96,8 @@ let%expect_test "the testbench" =
         wire g_sensor_cs_n;
         wire g_sensor_sclk;
         wire g_sensor_sdi;
+        wire [15:0] arduino_io_o;
+        wire [15:0] arduino_io_oe;
 
         de10_lite_top dut (
             .clock_50(clock_50),
@@ -104,6 +109,8 @@ let%expect_test "the testbench" =
             .dram_dq_i(dram_dq_i),
             .g_sensor_sdo(g_sensor_sdo),
             .g_sensor_int(g_sensor_int),
+            .arduino_io_i(arduino_io_i),
+            .arduino_reset_n(arduino_reset_n),
             .ledr(ledr),
             .hex0(hex0),
             .hex1(hex1),
@@ -131,7 +138,9 @@ let%expect_test "the testbench" =
             .dram_we_n(dram_we_n),
             .g_sensor_cs_n(g_sensor_cs_n),
             .g_sensor_sclk(g_sensor_sclk),
-            .g_sensor_sdi(g_sensor_sdi)
+            .g_sensor_sdi(g_sensor_sdi),
+            .arduino_io_o(arduino_io_o),
+            .arduino_io_oe(arduino_io_oe)
         );
 
         // An input changes on a falling edge of the primary clock, so it is settled at
@@ -143,6 +152,8 @@ let%expect_test "the testbench" =
             dram_dq_i = 16'b0000000000000000;
             g_sensor_sdo = 1'b0;
             g_sensor_int = 2'b00;
+            arduino_io_i = 16'b0000000000000000;
+            arduino_reset_n = 1'b0;
             #5120.000 sw = 10'b0000000001;  // cycle 256
             #40.000 key = 2'b10;  // cycle 258
             #20.000 sw = 10'b1000000000;  // cycle 259
@@ -220,7 +231,7 @@ let%expect_test "[emit] writes both files, named after the project" =
   Core_unix.rmdir dir;
   [%expect
     {|
-    example_tb.v: 3020 bytes
+    example_tb.v: 3368 bytes
     example.do: 1330 bytes
     |}]
 ;;

@@ -1,9 +1,5 @@
 open! Base
 
-(* TODO: Arduino header is not wired up.
-   Its pins are in [Pins]. It becomes one more field of [I] and [O] below, with its pins
-   and constraints added to the lists at the bottom. *)
-
 module Gpio = Quartzite_drivers.Gpio.Make (struct
     let pins = Pins.gpio
   end)
@@ -29,17 +25,22 @@ module Sdram = Quartzite_drivers.Sdram.Make (struct
     let pins = Pins.sdram
   end)
 
+module Arduino = Quartzite_drivers.Gpio.Make (struct
+    let pins = Pins.arduino_io
+  end)
+
 module Accelerometer = Quartzite_drivers.Adxl345.Make (struct
     let pins = Pins.accelerometer
   end)
 
-(* [Gpio], [Vga], [Sdram] and [Accelerometer] name their own ports after their pins so the
-   fields don't need [@rtlprefix]. *)
+(* Drivers name their own ports after their pins so the fields don't need [@rtlprefix]. *)
 module I = struct
   type 'a t =
     { gpio : 'a Gpio.I.t
     ; sdram : 'a Sdram.I.t
     ; accelerometer : 'a Accelerometer.I.t
+    ; arduino : 'a Arduino.I.t
+    ; arduino_reset_n : 'a [@rtlname "arduino_reset_n"]
     }
   [@@deriving sexp_of, hardcaml]
 end
@@ -50,13 +51,20 @@ module O = struct
     ; vga : 'a Vga.O.t
     ; sdram : 'a Sdram.O.t
     ; accelerometer : 'a Accelerometer.O.t
+    ; arduino : 'a Arduino.O.t
     }
   [@@deriving sexp_of, hardcaml]
 end
 
 let pin_groups =
   List.concat
-    [ Gpio.pin_groups; Vga.pin_groups; Sdram.pin_groups; Accelerometer.pin_groups ]
+    [ Gpio.pin_groups
+    ; Vga.pin_groups
+    ; Sdram.pin_groups
+    ; Accelerometer.pin_groups
+    ; Arduino.pin_groups
+    ; [ "arduino_reset_n", Pins.arduino_reset_n ]
+    ]
 ;;
 
 let sdc_constraints =
@@ -65,6 +73,8 @@ let sdc_constraints =
     ; Vga.sdc_constraints
     ; Sdram.sdc_constraints
     ; Accelerometer.sdc_constraints
+    ; Arduino.sdc_constraints
+    ; [ Quartzite.Sdc.false_path_from_pins Pins.arduino_reset_n ]
     ]
 ;;
 
@@ -74,5 +84,6 @@ let tristate_ports =
     ; Vga.tristate_ports
     ; Sdram.tristate_ports
     ; Accelerometer.tristate_ports
+    ; Arduino.tristate_ports
     ]
 ;;

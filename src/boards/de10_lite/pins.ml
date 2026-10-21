@@ -233,31 +233,34 @@ let gpio =
     ]
 ;;
 
-let arduino =
-  List.concat
-    [ Pin.bus
-        ~port:"arduino_io"
-        ~io_standard:Lvttl_3v3
-        [ "PIN_AB5"
-        ; "PIN_AB6"
-        ; "PIN_AB7"
-        ; "PIN_AB8"
-        ; "PIN_AB9"
-        ; "PIN_Y10"
-        ; "PIN_AA11"
-        ; "PIN_AA12"
-        ; "PIN_AB17"
-        ; "PIN_AA17"
-        ; "PIN_AB19"
-        ; "PIN_AA19"
-        ; "PIN_Y19"
-        ; "PIN_AB20"
-        ; "PIN_AB21"
-        ; "PIN_AA20"
-        ]
-    ; [ Pin.scalar ~port:"arduino_reset_n" ~io_standard:Lvttl_3v3 "PIN_F16" ]
+let arduino_io =
+  Pin.bus
+    ~port:"arduino_io"
+    ~io_standard:Lvttl_3v3
+    [ "PIN_AB5"
+    ; "PIN_AB6"
+    ; "PIN_AB7"
+    ; "PIN_AB8"
+    ; "PIN_AB9"
+    ; "PIN_Y10"
+    ; "PIN_AA11"
+    ; "PIN_AA12"
+    ; "PIN_AB17"
+    ; "PIN_AA17"
+    ; "PIN_AB19"
+    ; "PIN_AA19"
+    ; "PIN_Y19"
+    ; "PIN_AB20"
+    ; "PIN_AB21"
+    ; "PIN_AA20"
     ]
 ;;
+
+let arduino_reset_n =
+  [ Pin.scalar ~port:"arduino_reset_n" ~io_standard:Lvttl_3v3 "PIN_F16" ]
+;;
+
+let arduino = arduino_io @ arduino_reset_n
 
 let accelerometer =
   List.concat

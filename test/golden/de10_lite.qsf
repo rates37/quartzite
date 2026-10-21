@@ -365,3 +365,41 @@ set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to g_sensor_sdi
 set_location_assignment PIN_V12 -to g_sensor_sdo
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to g_sensor_sdo
 
+# arduino_io
+set_location_assignment PIN_AB5 -to arduino_io[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to arduino_io[0]
+set_location_assignment PIN_AB6 -to arduino_io[1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to arduino_io[1]
+set_location_assignment PIN_AB7 -to arduino_io[2]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to arduino_io[2]
+set_location_assignment PIN_AB8 -to arduino_io[3]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to arduino_io[3]
+set_location_assignment PIN_AB9 -to arduino_io[4]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to arduino_io[4]
+set_location_assignment PIN_Y10 -to arduino_io[5]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to arduino_io[5]
+set_location_assignment PIN_AA11 -to arduino_io[6]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to arduino_io[6]
+set_location_assignment PIN_AA12 -to arduino_io[7]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to arduino_io[7]
+set_location_assignment PIN_AB17 -to arduino_io[8]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to arduino_io[8]
+set_location_assignment PIN_AA17 -to arduino_io[9]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to arduino_io[9]
+set_location_assignment PIN_AB19 -to arduino_io[10]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to arduino_io[10]
+set_location_assignment PIN_AA19 -to arduino_io[11]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to arduino_io[11]
+set_location_assignment PIN_Y19 -to arduino_io[12]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to arduino_io[12]
+set_location_assignment PIN_AB20 -to arduino_io[13]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to arduino_io[13]
+set_location_assignment PIN_AB21 -to arduino_io[14]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to arduino_io[14]
+set_location_assignment PIN_AA20 -to arduino_io[15]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to arduino_io[15]
+
+# arduino_reset_n
+set_location_assignment PIN_F16 -to arduino_reset_n
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to arduino_reset_n
+
