@@ -1,0 +1,6 @@
+(library
+ (name arduino_loopback_test)
+ (inline_tests)
+ (libraries core hardcaml quartzite quartzite.drivers arduino_loopback)
+ (preprocess
+  (pps ppx_jane ppx_expect)))
