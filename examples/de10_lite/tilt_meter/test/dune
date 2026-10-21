@@ -1,0 +1,6 @@
+(library
+ (name tilt_meter_test)
+ (inline_tests)
+ (libraries core hardcaml quartzite quartzite.drivers tilt_meter)
+ (preprocess
+  (pps ppx_jane ppx_expect)))
