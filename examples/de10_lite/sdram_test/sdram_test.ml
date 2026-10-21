@@ -8,6 +8,9 @@
    - HEX1:HEX0 count the passes, in hex
    - HEX5:HEX4 show how far through the memory the current pass is
 
+   [backend] picks the SDRAM controller: [`Native], the default, is the one in Hardcaml, and
+   [`Intel] is Intel's IP. 'make compile BACKEND=intel' builds the second into build-intel.
+
    A pass writes and reads 32 million words, about 5 seconds at one word every 8 cycles of
    100 MHz. The memory is refreshed throughout, so a pass that reads back right after
    minutes of running shows the refresh keeps the data. *)
@@ -34,7 +37,7 @@ let pattern ~address ~pass =
 
 (* [words] (default every word) is how much of the memory each pass covers. A simulation
    passes fewer. *)
-let create ?(words = 1 lsl address_bits) scope (i : Signal.t I.t) =
+let create ?(words = 1 lsl address_bits) ?(backend = `Native) scope (i : Signal.t I.t) =
   let clocks =
     Quartzite_drivers.Sdram.Clock.create
       (module Device.Pll)
@@ -99,7 +102,18 @@ let create ?(words = 1 lsl address_bits) scope (i : Signal.t I.t) =
     ; byteenable = ones 2
     }
   in
-  let response', pins = Sdram.create clocks request ~dq:i.peripherals.sdram in
+  let response', pins =
+    match backend with
+    | `Native -> Sdram.create clocks request ~dq:i.peripherals.sdram
+    | `Intel ->
+      Sdram.Intel.create
+        ~family:Device.family
+        ~device
+        scope
+        clocks
+        request
+        ~dq:i.peripherals.sdram
+  in
   Sdram.Response.Of_signal.assign response response';
   let locked = ~:(domain.clear) in
   { empty_output with

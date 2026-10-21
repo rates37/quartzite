@@ -9,3 +9,10 @@
  (name main)
  (modules main)
  (libraries sdram_test))
+
+; The same design with Intel's SDRAM controller in place of the native one.
+
+(executable
+ (name main_intel)
+ (modules main_intel)
+ (libraries sdram_test))

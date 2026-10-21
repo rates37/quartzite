@@ -4,8 +4,8 @@ open Board
 
 (* The board with the chip model on its SDRAM pins. A pass over all 32 million words is
    too long to simulate, so these walk the first [words]. *)
-let run ~words ~passes =
-  let sim = Sim.create (create ~words) in
+let run ?backend ~words ~passes () =
+  let sim = Sim.create (create ~words ?backend) in
   let chip = Sdram.Model.create ~clock_hz:100_000_000 () in
   Sim.attach sim (fun o i -> Sdram.Model.model chip o.sdram i.sdram);
   Sim.release_reset sim;
@@ -31,7 +31,7 @@ let run ~words ~passes =
 ;;
 
 let%expect_test "two passes over the first 2048 words" =
-  let chip = run ~words:2048 ~passes:2 in
+  let chip = run ~words:2048 ~passes:2 () in
   List.iter (Sdram.Model.commands chip) ~f:(fun (name, n) ->
     if not (String.equal name "NOP") then printf "  %-10s %d\n" name n);
   [%expect
@@ -58,4 +58,11 @@ let%expect_test "a flipped data bit lights LEDR1" =
   Sim.cycles sim 30_000;
   printf "failed=%b\n" (Sim.leds sim).(1);
   [%expect {| failed=true |}]
+;;
+
+let%expect_test "with Intel's controller, the simulation runs the native one" =
+  (* Cyclesim cannot run the IP, so in the board simulator's flattened scope
+     [Sdram.Intel.create] is the native controller, against the same chip model. *)
+  ignore (run ~backend:`Intel ~words:512 ~passes:1 () : Sdram.Model.t);
+  [%expect {| 1 passes over 512 words in 28400 cycles: failed=false locked=true |}]
 ;;
