@@ -71,8 +71,10 @@ module Make (B : Board_intf.S) = struct
   let top_inputs = Top.I.(to_list port_names_and_widths)
   let top_outputs = Top.O.(to_list port_names_and_widths)
 
-  let make_wrapper ~read ~output_enable =
+  let make_wrapper ?instances ?core_ports ~read ~output_enable () =
     Tristate_wrapper.create
+      ?instances
+      ?core_ports
       ~name:wrapper_name
       ~core:top_name
       ~inputs:top_inputs
@@ -81,14 +83,15 @@ module Make (B : Board_intf.S) = struct
       ~pins:B.Pins.all
       ~read
       ~output_enable
+      ()
   ;;
 
   let pin_ports =
     Tristate_wrapper.ports
-      (make_wrapper ~read:(fun _ _ -> true) ~output_enable:(fun _ _ -> None))
+      (make_wrapper ~read:(fun _ _ -> true) ~output_enable:(fun _ _ -> None) ())
   ;;
 
-  let wrapper circuit scope =
+  let wrapper ?instances ?core_ports circuit scope =
     let constants =
       List.map B.Peripherals.tristate_ports ~f:(fun port ->
         ( port.output_enable
@@ -119,7 +122,7 @@ module Make (B : Board_intf.S) = struct
         ~default:false
         ~f:(fun bits -> bits.(bit))
     in
-    make_wrapper ~read ~output_enable
+    make_wrapper ?instances ?core_ports ~read ~output_enable ()
   ;;
 
   let wrapper_build_inputs wrapper =
@@ -219,17 +222,85 @@ module Make (B : Board_intf.S) = struct
     keep_instances top kept
   ;;
 
+  (* Every port of the core is the board's at the board's width. Or, one the design declared
+     with [Core_port] at its declared width. Hardcaml's own check would refuse the declared
+     ports so it is relaxed and this takes its place. *)
+  let check_ports circuit (declared : Core_port.declared list) =
+    let check ~direction ~board ports =
+      List.iter ports ~f:(fun port ->
+        let name = Signal.names port |> List.hd_exn in
+        let width = Signal.width port in
+        let expected =
+          match List.Assoc.find board name ~equal:String.equal with
+          | Some width -> Some width
+          | None ->
+            List.find_map declared ~f:(fun (d : Core_port.declared) ->
+              Option.some_if
+                (String.equal d.name name
+                 && Bool.equal (Option.is_some d.output) (String.equal direction "output")
+                )
+                d.width)
+        in
+        match expected with
+        | Some expected when expected = width -> ()
+        | Some expected ->
+          raise_s
+            [%message
+              "A top-level port has the wrong width"
+                ~port:(name : string)
+                (direction : string)
+                (width : int)
+                (expected : int)]
+        | None ->
+          raise_s
+            [%message
+              "The design made a top-level port that is neither the board's nor declared"
+                ~port:(name : string)
+                (direction : string)
+                ~hint:
+                  "a port beside the board's is declared with [Core_port.output] or \
+                   [Core_port.input]"])
+    in
+    check ~direction:"input" ~board:top_inputs (Circuit.inputs circuit);
+    check ~direction:"output" ~board:top_outputs (Circuit.outputs circuit)
+  ;;
+
   let circuit user_create =
     let module Circuit = Circuit.With_interface (Top.I) (Top.O) in
     let scope = Scope.create ~flatten_design:false () in
+    let declared = ref [] in
+    let config =
+      { Hardcaml.Circuit.Config.default with
+        port_checks = Relaxed
+      ; modify_outputs =
+          (fun outputs ->
+            outputs
+            @ List.filter_map !declared ~f:(fun (port : Core_port.declared) ->
+              Option.map port.output ~f:(fun signal -> Signal.output port.name signal)))
+      }
+    in
     let circuit, build_inputs =
       Build_inputs.collect (fun () ->
-        Circuit.create_exn ~name:top_name (create user_create scope))
+        Circuit.create_exn ~config ~name:top_name (fun i ->
+          let top, ports = Core_port.collect (fun () -> create user_create scope i) in
+          declared := ports;
+          top))
+    in
+    check_ports circuit !declared;
+    let core_ports =
+      List.map !declared ~f:(fun (port : Core_port.declared) -> port.name, port.width)
     in
     let build_inputs =
       match Build_inputs.top_level_entity_override build_inputs with
       | None ->
-        Build_inputs.combine build_inputs (wrapper_build_inputs (wrapper circuit scope))
+        Build_inputs.combine
+          build_inputs
+          (wrapper_build_inputs
+             (wrapper
+                ~instances:(Build_inputs.wrapper_instances build_inputs)
+                ~core_ports
+                circuit
+                scope))
       | Some entity ->
         if not (List.is_empty B.Peripherals.tristate_ports)
         then

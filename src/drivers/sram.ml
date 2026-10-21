@@ -258,8 +258,7 @@ struct
             , [ count <-- count.value +:. 1
               ; when_ (count.value ==:. write_cycles) [ we <-- gnd; state.set_next Hold ]
               ] )
-          ; ( Hold
-            , [ dq_oe <--. 0; lanes <--. 0; state.set_next Idle ] )
+          ; Hold, [ dq_oe <--. 0; lanes <--. 0; state.set_next Idle ]
           ]
       ];
     (* No clear so the register fits in the data pins' I/O cells. The data is captured

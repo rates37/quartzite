@@ -134,6 +134,11 @@ val leave_pins_off : string list -> t
     priority. *)
 val generated_file : name:string -> contents:string -> t
 
+(** A module for the generated pin wrapper to instantiate beside the core. See
+    [Wrapper_instance]. Two different instances with one [instance_name] raise if
+    combined. *)
+val wrapper_instance : Wrapper_instance.t -> t
+
 (** {1 What the project generator reads back} *)
 
 (** The name and value of each global assignment in contribution order. *)
@@ -160,6 +165,8 @@ val top_level_entity_override : t -> string option
 (** The board's pins the design's top level has no port for as the .qsf names them,
     e.g., [sw\[3\]]. *)
 val pins_left_off : t -> string list
+
+val wrapper_instances : t -> Wrapper_instance.t list
 
 (** Whether a .qsf can carry more than one line for this assignment name. True for the names
     that list files or search paths, where each line adds an entry. False for everything

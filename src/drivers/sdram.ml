@@ -150,6 +150,9 @@ let message_policy =
     ]
 ;;
 
+(* Each backend refreshes a little more often than the average the chip needs. *)
+let refresh_margin = 0.95
+
 let cycles ~clock_hz ns =
   Int.max 1 (Float.iround_up_exn (ns *. Int.to_float clock_hz /. 1e9))
 ;;
@@ -376,7 +379,8 @@ struct
     let power_up = cycles (chip.power_up_us *. 1e3) in
     (* A refresh a little more often than the average the chip needs. *)
     let refresh_interval =
-      cycles (chip.refresh_period_ms *. 1e6 /. Int.to_float chip.refresh_rows *. 0.95)
+      cycles
+        (chip.refresh_period_ms *. 1e6 /. Int.to_float chip.refresh_rows *. refresh_margin)
     in
     let counter_bits = num_bits_to_represent (Int.max power_up refresh_interval) in
     (* Registered pins *)
@@ -548,6 +552,185 @@ struct
       ; we_n = pin_of_command 0
       } )
   ;;
+
+  (* The speed grade is the last digit of an ordering code,e.g., 7 in 10M50DAF484C7G. *)
+  let speed_grade part =
+    match String.rfindi part ~f:(fun _ c -> Char.is_digit c) with
+    | Some i -> String.of_char part.[i]
+    | None ->
+      raise_s [%message "Cannot read a speed grade from this part" (part : string)]
+  ;;
+
+  module Intel = struct
+    let entity = "sdram_controller"
+    let instance_name = "sdram_ip"
+    let core_port name = "sdram_ip_" ^ name
+
+    (* A Platform Designer system holding a clock source and an
+       altera_avalon_new_sdram_controller, with the clock, reset, [s1] slave and the [wire]
+       conduit exported. Every timing parameter comes from [Config.chip]. *)
+    let qsys ~family ~part ~clock_hz =
+      let chip = Config.chip in
+      let family = Family.to_string family in
+      let speed_grade = speed_grade part in
+      let float f = Printf.sprintf "%.3f" f in
+      let tmrd = cycles ~clock_hz chip.t_mrd in
+      let refresh_us =
+        chip.refresh_period_ms *. 1e3 /. Int.to_float chip.refresh_rows *. refresh_margin
+      in
+      [%string
+        {|<?xml version="1.0" encoding="UTF-8"?>
+<system name="$${FILENAME}">
+ <component name="$${FILENAME}" displayName="$${FILENAME}" version="1.0" description="" tags="" categories="" />
+ <parameter name="device" value="%{part}" />
+ <parameter name="deviceFamily" value="%{family}" />
+ <parameter name="deviceSpeedGrade" value="%{speed_grade}" />
+ <parameter name="fabricMode" value="QSYS" />
+ <parameter name="generateLegacySim" value="false" />
+ <parameter name="generationId" value="0" />
+ <parameter name="globalResetBus" value="false" />
+ <parameter name="hdlLanguage" value="VERILOG" />
+ <parameter name="maxAdditionalLatency" value="1" />
+ <parameter name="sopcBorderPoints" value="false" />
+ <interface name="clk" internal="clk.clk_in" type="clock" dir="end" />
+ <interface name="reset" internal="clk.clk_in_reset" type="reset" dir="end" />
+ <interface name="s1" internal="sdram.s1" type="avalon" dir="end" />
+ <interface name="wire" internal="sdram.wire" type="conduit" dir="end" />
+ <module name="clk" kind="clock_source" version="18.1" enabled="1">
+  <parameter name="clockFrequency" value="%{clock_hz#Int}" />
+  <parameter name="clockFrequencyKnown" value="true" />
+  <parameter name="inputClockFrequency" value="0" />
+  <parameter name="resetSynchronousEdges" value="DEASSERT" />
+ </module>
+ <module name="sdram" kind="altera_avalon_new_sdram_controller" version="18.1" enabled="1">
+  <parameter name="TAC" value="%{float chip.t_ac}" />
+  <parameter name="TMRD" value="%{tmrd#Int}" />
+  <parameter name="TRCD" value="%{float chip.t_rcd}" />
+  <parameter name="TRFC" value="%{float chip.t_rc}" />
+  <parameter name="TRP" value="%{float chip.t_rp}" />
+  <parameter name="TWR" value="%{float chip.t_wr}" />
+  <parameter name="casLatency" value="%{Config.cas_latency#Int}" />
+  <parameter name="clockRate" value="%{clock_hz#Int}" />
+  <parameter name="columnWidth" value="%{Config.column_bits#Int}" />
+  <parameter name="dataWidth" value="%{Config.data_bits#Int}" />
+  <parameter name="generateSimulationModel" value="false" />
+  <parameter name="initNOPDelay" value="0.0" />
+  <parameter name="initRefreshCommands" value="%{chip.power_up_refreshes#Int}" />
+  <parameter name="masteredTristateBridgeSlave" value="0" />
+  <parameter name="model">custom</parameter>
+  <parameter name="numberOfBanks" value="%{(1 lsl Config.bank_bits)#Int}" />
+  <parameter name="numberOfChipSelects" value="1" />
+  <parameter name="pinsSharedViaTriState" value="false" />
+  <parameter name="powerUpDelay" value="%{float chip.power_up_us}" />
+  <parameter name="refreshPeriod" value="%{float refresh_us}" />
+  <parameter name="registerDataIn" value="true" />
+  <parameter name="rowWidth" value="%{Config.row_bits#Int}" />
+ </module>
+ <connection kind="clock" version="18.1" start="clk.clk" end="sdram.clk" />
+ <connection kind="reset" version="18.1" start="clk.clk_reset" end="sdram.reset" />
+ <interconnectRequirement for="$system" name="qsys_mm.clockCrossingAdapter" value="HANDSHAKE" />
+ <interconnectRequirement for="$system" name="qsys_mm.maxAdditionalLatency" value="1" />
+</system>
+|}]
+    ;;
+
+    let wrapper_instance =
+      let core name = Wrapper_instance.Core (core_port name) in
+      { Wrapper_instance.module_name = entity
+      ; instance_name
+      ; ports =
+          [ "clk_clk", core "clk"
+          ; "reset_reset_n", core "reset_n"
+          ; "s1_address", core "address"
+          ; "s1_byteenable_n", core "byteenable_n"
+          ; "s1_chipselect", core "chipselect"
+          ; "s1_writedata", core "writedata"
+          ; "s1_read_n", core "read_n"
+          ; "s1_write_n", core "write_n"
+          ; "s1_readdata", core "readdata"
+          ; "s1_readdatavalid", core "readdatavalid"
+          ; "s1_waitrequest", core "waitrequest"
+          ; "wire_addr", Pins_output "dram_addr"
+          ; "wire_ba", Pins_output "dram_ba"
+          ; "wire_cas_n", Pins_output "dram_cas_n"
+          ; "wire_cke", Pins_output "dram_cke"
+          ; "wire_cs_n", Pins_output "dram_cs_n"
+          ; "wire_dq", Pins_inout "dram_dq"
+          ; "wire_dqm", Pins_output "dram_dqm"
+          ; "wire_ras_n", Pins_output "dram_ras_n"
+          ; "wire_we_n", Pins_output "dram_we_n"
+          ]
+      }
+    ;;
+
+    let message_policy =
+      Message_policy.create
+        [ Message_policy.allow
+            10037
+            ~because:
+              "conditional expressions that evaluate to a constant, inside Intel's \
+               generated SDRAM controller"
+        ; Message_policy.allow
+            171167
+            ~because:"the I/O register placements under 176250 that the fitter ignores"
+        ; Message_policy.allow
+            176250
+            ~because:
+              "the IP's read register and its CKE and byte mask outputs have logic \
+               beside them, so the fitter keeps them out of the I/O cells. The timing \
+               report still checks every SDRAM pin against the chip's clock"
+        ; Message_policy.allow
+            176251
+            ~because:"the same placements, for the bits of the byte mask bus"
+        ]
+    ;;
+
+    let create ~family ~device scope (clocks : Clock.t) (request : Signal.t Request.t) ~dq
+      =
+      if Scope.flatten_design scope
+      then create clocks request ~dq
+      else
+        let open Signal in
+        Request.iter2 request Request.port_widths ~f:(fun signal expected ->
+          if width signal <> expected
+          then
+            raise_s
+              [%message
+                "An SDRAM request has the wrong widths"
+                  ~request:(Request.map request ~f:width : int Request.t)
+                  ~expected:(Request.port_widths : int Request.t)]);
+        let domain = clocks.domain in
+        constraints clocks;
+        Build_inputs.contribute
+          (Build_inputs.combine
+             (External_rtl.Source.to_build_inputs
+                (External_rtl.Source.generated
+                   ~name:(entity ^ ".qsys")
+                   ~contents:
+                     (qsys ~family ~part:device ~clock_hz:domain.spec.frequency_hz)))
+             (Build_inputs.wrapper_instance wrapper_instance));
+        let output name signal = Core_port.output (core_port name) signal in
+        let input name width = Core_port.input (core_port name) width in
+        let reading = request.valid &: ~:(request.write) in
+        let writing = request.valid &: request.write in
+        output "clk" domain.clock;
+        output "reset_n" ~:(domain.clear);
+        output "address" request.address;
+        output "byteenable_n" ~:(request.byteenable);
+        output "chipselect" request.valid;
+        output "writedata" request.writedata;
+        output "read_n" ~:reading;
+        output "write_n" ~:writing;
+        let readdata = input "readdata" Config.data_bits in
+        let readdatavalid = input "readdatavalid" 1 in
+        let waitrequest = input "waitrequest" 1 in
+        (* The pins the IP drives are the wrapper's. These ports stay on the core and the
+           wrapper leaves them unconnected, except the chip's clock which the IP does not
+           drive. *)
+        ( { Response.readdata; readdatavalid; ready = ~:waitrequest }
+        , { (O.map O.port_widths ~f:zero) with clk = clocks.chip_clock } )
+    ;;
+  end
 
   module Model = struct
     type bank =

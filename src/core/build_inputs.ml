@@ -35,6 +35,7 @@ type t =
   ; files : (string * File_origin.t) list
   ; top_level_entity : string option
   ; pins_left_off : string list
+  ; wrapper_instances : Wrapper_instance.t list
   }
 [@@deriving sexp_of, equal]
 
@@ -45,6 +46,7 @@ let empty =
   ; files = []
   ; top_level_entity = None
   ; pins_left_off = []
+  ; wrapper_instances = []
   }
 ;;
 
@@ -178,6 +180,24 @@ let combine left right =
   ; files
   ; top_level_entity
   ; pins_left_off = append_new left.pins_left_off right.pins_left_off ~equal:String.equal
+  ; wrapper_instances =
+      (let instances =
+         append_new
+           left.wrapper_instances
+           right.wrapper_instances
+           ~equal:Wrapper_instance.equal
+       in
+       (match
+          List.find_a_dup instances ~compare:(fun (a : Wrapper_instance.t) b ->
+            String.compare a.instance_name b.instance_name)
+        with
+        | Some instance ->
+          raise_s
+            [%message
+              "Two different wrapper instances share a name"
+                ~instance:(instance.instance_name : string)]
+        | None -> ());
+       instances)
   }
 ;;
 
@@ -253,6 +273,8 @@ let files_to_copy t =
 let top_level_entity_override t = t.top_level_entity
 let leave_pins_off pins = { empty with pins_left_off = pins }
 let pins_left_off t = t.pins_left_off
+let wrapper_instance instance = { empty with wrapper_instances = [ instance ] }
+let wrapper_instances t = t.wrapper_instances
 
 (* A stack instead of one accumulator, so a nested [collect] takes its own contributions and
    nothing else. *)

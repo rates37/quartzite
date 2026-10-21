@@ -56,11 +56,25 @@ type group =
       { tristate : Port.t
       ; bits : bit list
       }
+  | Claimed of
+      { port : string
+      ; bits : bit list
+      ; core : [ `Output of string | `Pad of Port.t ]
+        (** The core's own port for these pins which the wrapper leaves unconnected. *)
+      }
+(* Pins a [Wrapper_instance] drives in place of the core. *)
+
+type core_port =
+  { core_port : string
+  ; core_width : int
+  }
 
 type t =
   { name : string
   ; core : string
   ; groups : group list
+  ; core_ports : core_port list
+  ; instances : Wrapper_instance.t list
   }
 
 let pin_name ~pins ~port ~width index =
@@ -76,8 +90,47 @@ let pin_name ~pins ~port ~width index =
   | None -> if width = 1 then port else Printf.sprintf "%s[%d]" port index
 ;;
 
-let create ~name ~core ~inputs ~outputs ~tristates ~pins ~read ~output_enable =
+let create
+      ?(instances = [])
+      ?(core_ports = [])
+      ~name
+      ~core
+      ~inputs
+      ~outputs
+      ~tristates
+      ~pins
+      ~read
+      ~output_enable
+      ()
+  =
   List.iter tristates ~f:(check ~inputs ~outputs);
+  (* The direction each pin group an instance takes is declared with. *)
+  let claimed =
+    List.concat_map instances ~f:(fun (instance : Wrapper_instance.t) ->
+      List.filter_map instance.ports ~f:(fun (_, connection) ->
+        match connection with
+        | Pins_output port -> Some (port, Output)
+        | Pins_inout port -> Some (port, Inout)
+        | Core _ -> None))
+  in
+  (match List.find_a_dup claimed ~compare:(fun (a, _) (b, _) -> String.compare a b) with
+   | Some (port, _) ->
+     raise_s [%message "Two wrapper instance ports take one pin group" (port : string)]
+   | None -> ());
+  List.iter instances ~f:(fun instance ->
+    List.iter instance.ports ~f:(fun (_, connection) ->
+      match connection with
+      | Core port ->
+        if not (List.exists core_ports ~f:(fun (name, _) -> String.equal name port))
+        then
+          raise_s
+            [%message
+              "A wrapper instance names a core port the design did not add"
+                ~instance:instance.instance_name
+                ~(port : string)
+                ~hint:"declare it with [Core_port.output] or [Core_port.input]"]
+      | Pins_output _ | Pins_inout _ -> ()));
+  let claim group_port = List.Assoc.find claimed group_port ~equal:String.equal in
   let bits ~port ~width ~direction =
     List.init width ~f:(fun index ->
       { index; pin = pin_name ~pins ~port ~width index; direction = direction index })
@@ -92,6 +145,13 @@ let create ~name ~core ~inputs ~outputs ~tristates ~pins ~read ~output_enable =
   let input_groups =
     List.map inputs ~f:(fun (port, width) ->
       match tristate_of_input port with
+      | Some tristate when Option.is_some (claim tristate.pad) ->
+        let direction = Option.value_exn (claim tristate.pad) in
+        Claimed
+          { port = tristate.pad
+          ; bits = bits ~port:tristate.pad ~width ~direction:(fun _ -> Some direction)
+          ; core = `Pad tristate
+          }
       | Some tristate ->
         let direction index =
           let is_read = read tristate.input index in
@@ -111,19 +171,53 @@ let create ~name ~core ~inputs ~outputs ~tristates ~pins ~read ~output_enable =
   in
   let output_groups =
     List.filter_map outputs ~f:(fun (port, width) ->
-      Option.some_if
-        (not (is_tristate_output port))
-        (Plain_output { port; bits = bits ~port ~width ~direction:(fun _ -> Some Output) }))
+      if is_tristate_output port
+      then None
+      else (
+        match claim port with
+        | Some direction ->
+          Some
+            (Claimed
+               { port
+               ; bits = bits ~port ~width ~direction:(fun _ -> Some direction)
+               ; core = `Output port
+               })
+        | None ->
+          Some
+            (Plain_output
+               { port; bits = bits ~port ~width ~direction:(fun _ -> Some Output) })))
   in
-  { name; core; groups = input_groups @ output_groups }
+  let groups = input_groups @ output_groups in
+  List.iter claimed ~f:(fun (port, _) ->
+    if
+      not
+        (List.exists groups ~f:(function
+           | Claimed claimed -> String.equal claimed.port port
+           | Plain_input _ | Plain_output _ | Pad _ -> false))
+    then
+      raise_s
+        [%message
+          "A wrapper instance takes pins that are not an output or bidirectional group \
+           of the core"
+            (port : string)]);
+  { name
+  ; core
+  ; groups
+  ; core_ports =
+      List.map core_ports ~f:(fun (core_port, core_width) -> { core_port; core_width })
+  ; instances
+  }
 ;;
 
 let group_bits = function
-  | Plain_input { bits; _ } | Plain_output { bits; _ } | Pad { bits; _ } -> bits
+  | Plain_input { bits; _ }
+  | Plain_output { bits; _ }
+  | Pad { bits; _ }
+  | Claimed { bits; _ } -> bits
 ;;
 
 let group_name = function
-  | Plain_input { port; _ } | Plain_output { port; _ } -> port
+  | Plain_input { port; _ } | Plain_output { port; _ } | Claimed { port; _ } -> port
   | Pad { tristate; _ } -> tristate.pad
 ;;
 
@@ -232,6 +326,12 @@ let connections group =
   | Plain_output { port; _ } -> [ connect port port ]
   | Pad { tristate; _ } ->
     [ connect tristate.input (input_connection group ~is_read:is_read_direction) ]
+  | Claimed { core = `Output port; _ } -> [ connect port "" ]
+  | Claimed { core = `Pad tristate; _ } ->
+    [ connect tristate.input (Printf.sprintf "%d'b0" tristate.width)
+    ; connect tristate.output ""
+    ; connect tristate.output_enable ""
+    ]
 ;;
 
 let pad_outputs_connections = function
@@ -239,7 +339,7 @@ let pad_outputs_connections = function
     [ Printf.sprintf "      .%s(%s)" tristate.output tristate.output
     ; Printf.sprintf "      .%s(%s)" tristate.output_enable tristate.output_enable
     ]
-  | Plain_input _ | Plain_output _ -> []
+  | Plain_input _ | Plain_output _ | Claimed _ -> []
 ;;
 
 let wires = function
@@ -247,12 +347,12 @@ let wires = function
     [ Printf.sprintf "  wire %s%s;" (range tristate.width) tristate.output
     ; Printf.sprintf "  wire %s%s;" (range tristate.width) tristate.output_enable
     ]
-  | Plain_input _ | Plain_output _ -> []
+  | Plain_input _ | Plain_output _ | Claimed _ -> []
 ;;
 
 let buffers group =
   match group with
-  | Plain_input _ | Plain_output _ -> []
+  | Plain_input _ | Plain_output _ | Claimed _ -> []
   | Pad { tristate; bits } ->
     let width = List.length bits in
     (match whole group with
@@ -310,11 +410,32 @@ let buffers group =
                 (bit_of tristate.output bit.index))))
 ;;
 
+let instance_lines (instance : Wrapper_instance.t) =
+  [ ""
+  ; Printf.sprintf "  %s %s (" instance.module_name instance.instance_name
+  ; List.map instance.ports ~f:(fun (port, connection) ->
+      let value =
+        match connection with
+        | Pins_output pins | Pins_inout pins -> pins
+        | Core core_port -> core_port
+      in
+      Printf.sprintf "      .%s(%s)" port value)
+    |> String.concat ~sep:",\n"
+  ; "  );"
+  ]
+;;
+
 let verilog t =
   let declarations = List.concat_map t.groups ~f:declarations in
   let connections =
     List.concat_map t.groups ~f:connections
     @ List.concat_map t.groups ~f:pad_outputs_connections
+    @ List.map t.core_ports ~f:(fun { core_port; _ } ->
+      Printf.sprintf "      .%s(%s)" core_port core_port)
+  in
+  let core_port_wires =
+    List.map t.core_ports ~f:(fun { core_port; core_width } ->
+      Printf.sprintf "  wire %s%s;" (range core_width) core_port)
   in
   String.concat
     ~sep:"\n"
@@ -331,8 +452,11 @@ let verilog t =
          ; ""
          ]
        ; List.concat_map t.groups ~f:wires
+       ; core_port_wires
        ; [ ""; Printf.sprintf "  %s core (" t.core; String.concat ~sep:",\n" connections ]
-       ; [ "  );"; "" ]
+       ; [ "  );" ]
+       ; List.concat_map t.instances ~f:instance_lines
+       ; [ "" ]
        ; List.concat_map t.groups ~f:buffers
        ; [ "endmodule"; "" ]
        ])

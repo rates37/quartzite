@@ -132,8 +132,10 @@ let%expect_test "the simulated header: what each pin reads" =
 ;;
 
 (* A top level with a clock, a 4-bit switch bus, a 4-bit pad, a 1-bit pad and an LED. *)
-let small_wrapper ?(tristates_width = 4) ~read ~output_enable () =
+let small_wrapper ?(tristates_width = 4) ?instances ?core_ports ~read ~output_enable () =
   Tristate_wrapper.create
+    ?instances
+    ?core_ports
     ~name:"top_pads"
     ~core:"top"
     ~inputs:[ "clock", 1; "sw", 4; "bus_i", 4; "line_i", 1 ]
@@ -156,6 +158,7 @@ let small_wrapper ?(tristates_width = 4) ~read ~output_enable () =
     ~pins:[]
     ~read
     ~output_enable
+    ()
 ;;
 
 let show_wrapper wrapper =

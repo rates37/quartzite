@@ -31,6 +31,14 @@ open! Base
     Verilog escaped identifier, e.g., [input \\sw\[0\] ]. Quartus names that port
     [sw\[0\]], so the .qsf and the .sdc address it as they would one bit of the bus.
 
+    {2 Instances beside the core}
+
+    A [Wrapper_instance.t] is a module such as a vendor IP that the wrapper instantiates
+    beside the core. Each pin group it takes is declared whole, as an [output] or an
+    [inout], and connected to the instance. The core's own port for those pins is left
+    unconnected, and its input from them reads 0. The ports a design added to the core
+    with [Core_port] become wires between the core and the instance.
+
     The wrapper becomes Quartus's top-level entity, so its port names are the ones the
     .qsf assigns pins to. [Rtl_generator] contributes it through [Build_inputs]. A
     simulation runs the top level inside the wrapper (where every port is still there). *)
@@ -71,10 +79,16 @@ type t
     every pin. [pins] names each pin, so a bit kept on its own is named after its pin. A
     bit with no pin in [pins] is named [port\[bit\]].
 
-    Raises if a [Port.t] names a port [core] does not have, or one of a different
-    width. *)
+    [instances] are modules to instantiate beside [core], and [core_ports] the ports the
+    design added to [core], with their widths to connect to them.
+
+    Raises if a [Port.t] names a port [core] does not have, one of a different width, if
+    an instance takes a pin group that is not an output or bidirectional group of [core],
+    if two take one group, or if an instance names a core port not in [core_ports]. *)
 val create
-  :  name:string
+  :  ?instances:Wrapper_instance.t list
+  -> ?core_ports:(string * int) list
+  -> name:string
   -> core:string
   -> inputs:(string * int) list
   -> outputs:(string * int) list
@@ -82,6 +96,7 @@ val create
   -> pins:Pin.t list
   -> read:(string -> int -> bool)
   -> output_enable:(string -> int -> bool option)
+  -> unit
   -> t
 
 (** Each pin the wrapper has, as the .qsf names it (e.g., [sw\[0\]] or [clock_50]), with
