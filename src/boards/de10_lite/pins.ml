@@ -262,11 +262,7 @@ let arduino =
 let accelerometer =
   List.concat
     [ [ Pin.scalar ~port:"g_sensor_cs_n" ~io_standard:Lvttl_3v3 "PIN_AB16" ]
-    ; Pin.bus
-        ~port:"g_sensor_int"
-        ~io_standard:Lvttl_3v3
-        ~first_index:1
-        [ "PIN_Y14"; "PIN_Y13" ]
+    ; Pin.bus ~port:"g_sensor_int" ~io_standard:Lvttl_3v3 [ "PIN_Y14"; "PIN_Y13" ]
     ; [ Pin.scalar ~port:"g_sensor_sclk" ~io_standard:Lvttl_3v3 "PIN_AB15" ]
     ; [ Pin.scalar ~port:"g_sensor_sdi" ~io_standard:Lvttl_3v3 "PIN_V11" ]
     ; [ Pin.scalar ~port:"g_sensor_sdo" ~io_standard:Lvttl_3v3 "PIN_V12" ]

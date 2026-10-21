@@ -52,5 +52,13 @@ module Difference : sig
 end
 
 (** Compares a board's pin table against [t] by location and I/O standard. Empty when the
-    two agree. *)
-val diff : t -> Pin.t list -> Difference.t list
+    two agree.
+
+    [reference_first_index] lists buses the reference numbers from somewhere other than 0,
+    e.g., [("g_sensor_int", 1)] for a reference that follows a schematic's INT1 and INT2.
+    A port is always numbered from 0, so the board's table cannot match it. *)
+val diff
+  :  ?reference_first_index:(string * int) list
+  -> t
+  -> Pin.t list
+  -> Difference.t list

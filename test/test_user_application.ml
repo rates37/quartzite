@@ -20,6 +20,8 @@ let%expect_test "the inputs a design receives" =
     buttons                 2
     gpio_i                 36
     dram_dq_i              16
+    g_sensor_sdo            1
+    g_sensor_int            2
     |}]
 ;;
 
@@ -58,6 +60,9 @@ let%expect_test "the outputs a design drives" =
     dram_dqm                2
     dram_ras_n              1
     dram_we_n               1
+    g_sensor_cs_n           1
+    g_sensor_sclk           1
+    g_sensor_sdi            1
     |}]
 ;;
 
@@ -122,6 +127,8 @@ let%expect_test "a design elaborates to RTL" =
         clock_adc,
         clock_clk2,
         dram_dq_i,
+        g_sensor_int,
+        g_sensor_sdo,
         gpio_i,
         leds,
         hex_segments0,
@@ -153,7 +160,10 @@ let%expect_test "a design elaborates to RTL" =
         dram_dq_oe,
         dram_dqm,
         dram_ras_n,
-        dram_we_n
+        dram_we_n,
+        g_sensor_cs_n,
+        g_sensor_sclk,
+        g_sensor_sdi
     );
 
         input [9:0] switches;
@@ -163,6 +173,8 @@ let%expect_test "a design elaborates to RTL" =
         input clock_adc;
         input clock_clk2;
         input [15:0] dram_dq_i;
+        input [1:0] g_sensor_int;
+        input g_sensor_sdo;
         input [35:0] gpio_i;
         output [9:0] leds;
         output [6:0] hex_segments0;
@@ -195,54 +207,60 @@ let%expect_test "a design elaborates to RTL" =
         output [1:0] dram_dqm;
         output dram_ras_n;
         output dram_we_n;
+        output g_sensor_cs_n;
+        output g_sensor_sclk;
+        output g_sensor_sdi;
 
-        wire _34;
-        wire [1:0] _36;
-        wire [15:0] _37;
-        wire [12:0] _44;
-        wire [3:0] _47;
-        wire [35:0] _50;
-        wire [6:0] _53;
-        wire [9:0] _32;
-        assign _34 = 1'b0;
-        assign _36 = 2'b00;
-        assign _37 = 16'b0000000000000000;
-        assign _44 = 13'b0000000000000;
-        assign _47 = 4'b0000;
-        assign _50 = 36'b000000000000000000000000000000000000;
-        assign _53 = 7'b0000000;
-        assign _32 = switches;
-        assign leds = _32;
-        assign hex_segments0 = _53;
-        assign hex_dp0 = _34;
-        assign hex_segments1 = _53;
-        assign hex_dp1 = _34;
-        assign hex_segments2 = _53;
-        assign hex_dp2 = _34;
-        assign hex_segments3 = _53;
-        assign hex_dp3 = _34;
-        assign hex_segments4 = _53;
-        assign hex_dp4 = _34;
-        assign hex_segments5 = _53;
-        assign hex_dp5 = _34;
-        assign gpio_o = _50;
-        assign gpio_oe = _50;
-        assign vga_r = _47;
-        assign vga_g = _47;
-        assign vga_b = _47;
-        assign vga_hs = _34;
-        assign vga_vs = _34;
-        assign dram_addr = _44;
-        assign dram_ba = _36;
-        assign dram_cas_n = _34;
-        assign dram_cke = _34;
-        assign dram_clk = _34;
-        assign dram_cs_n = _34;
-        assign dram_dq_o = _37;
-        assign dram_dq_oe = _37;
-        assign dram_dqm = _36;
-        assign dram_ras_n = _34;
-        assign dram_we_n = _34;
+        wire _37;
+        wire [1:0] _42;
+        wire [15:0] _43;
+        wire [12:0] _50;
+        wire [3:0] _53;
+        wire [35:0] _56;
+        wire [6:0] _59;
+        wire [9:0] _35;
+        assign _37 = 1'b0;
+        assign _42 = 2'b00;
+        assign _43 = 16'b0000000000000000;
+        assign _50 = 13'b0000000000000;
+        assign _53 = 4'b0000;
+        assign _56 = 36'b000000000000000000000000000000000000;
+        assign _59 = 7'b0000000;
+        assign _35 = switches;
+        assign leds = _35;
+        assign hex_segments0 = _59;
+        assign hex_dp0 = _37;
+        assign hex_segments1 = _59;
+        assign hex_dp1 = _37;
+        assign hex_segments2 = _59;
+        assign hex_dp2 = _37;
+        assign hex_segments3 = _59;
+        assign hex_dp3 = _37;
+        assign hex_segments4 = _59;
+        assign hex_dp4 = _37;
+        assign hex_segments5 = _59;
+        assign hex_dp5 = _37;
+        assign gpio_o = _56;
+        assign gpio_oe = _56;
+        assign vga_r = _53;
+        assign vga_g = _53;
+        assign vga_b = _53;
+        assign vga_hs = _37;
+        assign vga_vs = _37;
+        assign dram_addr = _50;
+        assign dram_ba = _42;
+        assign dram_cas_n = _37;
+        assign dram_cke = _37;
+        assign dram_clk = _37;
+        assign dram_cs_n = _37;
+        assign dram_dq_o = _43;
+        assign dram_dq_oe = _43;
+        assign dram_dqm = _42;
+        assign dram_ras_n = _37;
+        assign dram_we_n = _37;
+        assign g_sensor_cs_n = _37;
+        assign g_sensor_sclk = _37;
+        assign g_sensor_sdi = _37;
 
     endmodule
     |}]

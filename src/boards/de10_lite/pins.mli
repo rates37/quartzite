@@ -47,7 +47,8 @@ val gpio : Pin.t list
 (** The Arduino Uno R3 header: 16 I/O pins and the reset line. *)
 val arduino : Pin.t list
 
-(** The ADXL345 accelerometer's SPI pins. Its two interrupts are numbered from 1. *)
+(** The ADXL345 accelerometer's SPI pins. The schematic numbers its two interrupts from 1,
+    and [g_sensor_int] numbers them from 0, as the port does: INT1 is bit 0. *)
 val accelerometer : Pin.t list
 
 (** Every group above, named, in .qsf order. [De10_lite.Pins.core] is the first five. The

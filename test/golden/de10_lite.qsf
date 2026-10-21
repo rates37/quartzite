@@ -351,3 +351,17 @@ set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_dqm[1]
 set_location_assignment PIN_V20 -to dram_we_n
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to dram_we_n
 
+# accelerometer
+set_location_assignment PIN_AB16 -to g_sensor_cs_n
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to g_sensor_cs_n
+set_location_assignment PIN_Y14 -to g_sensor_int[0]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to g_sensor_int[0]
+set_location_assignment PIN_Y13 -to g_sensor_int[1]
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to g_sensor_int[1]
+set_location_assignment PIN_AB15 -to g_sensor_sclk
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to g_sensor_sclk
+set_location_assignment PIN_V11 -to g_sensor_sdi
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to g_sensor_sdi
+set_location_assignment PIN_V12 -to g_sensor_sdo
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to g_sensor_sdo
+

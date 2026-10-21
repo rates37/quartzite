@@ -119,7 +119,10 @@ let%expect_test
         output dram_cs_n,
         output [1:0] dram_dqm,
         output dram_ras_n,
-        output dram_we_n
+        output dram_we_n,
+        output g_sensor_cs_n,
+        output g_sensor_sclk,
+        output g_sensor_sdi
     );
 
       wire [35:0] gpio_o;
@@ -135,6 +138,8 @@ let%expect_test
           .key(2'b0),
           .gpio_i(36'b0),
           .dram_dq_i(16'b0),
+          .g_sensor_sdo(1'b0),
+          .g_sensor_int(2'b0),
           .ledr(ledr),
           .hex0(hex0),
           .hex1(hex1),
@@ -156,6 +161,9 @@ let%expect_test
           .dram_dqm(dram_dqm),
           .dram_ras_n(dram_ras_n),
           .dram_we_n(dram_we_n),
+          .g_sensor_cs_n(g_sensor_cs_n),
+          .g_sensor_sclk(g_sensor_sclk),
+          .g_sensor_sdi(g_sensor_sdi),
           .gpio_o(gpio_o),
           .gpio_oe(gpio_oe),
           .dram_dq_o(dram_dq_o),

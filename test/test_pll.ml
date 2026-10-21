@@ -326,6 +326,7 @@ let%expect_test "and it reaches the .sdc in the right order" =
     derive_clock_uncertainty
 
     set_false_path -from * -to [get_ports {ledr[*] hex0[*] hex1[*] hex2[*] hex3[*] hex4[*] hex5[*]}]
+    set_false_path -from * -to [get_ports {g_sensor_cs_n g_sensor_sclk g_sensor_sdi}]
     |}]
 ;;
 

@@ -91,7 +91,8 @@ let%expect_test "the board's pin groups" =
     gpio          36
     vga           14
     sdram         39
-    TOTAL        162 of 185 transcribed
+    accelerometer   6
+    TOTAL        168 of 185 transcribed
     |}]
 ;;
 

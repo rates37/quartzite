@@ -30,7 +30,7 @@ let%expect_test "boards" =
       device       10M50DAF484C7G, MAX 10
       counts       10 switches, 2 keys, 10 LEDs, 6 seven-segment displays
       clocks       clk50 50 MHz on clock_50 (primary), clk50_2 50 MHz on clock2_50, adc_clk 10 MHz on clock_adc_10
-      peripherals  gpio, vga, sdram
+      peripherals  gpio, vga, sdram, accelerometer
       flash image  .pof, into the FPGA's own flash
       library      quartzite.de10_lite, module Quartzite_de10_lite.De10_lite
     de2_115: DE2-115
@@ -69,16 +69,16 @@ let%expect_test "pins, the first rows" =
   |> List.iter ~f:print_endline;
   [%expect
     {|
-    DE10-Lite pins (10M50DAF484C7G, 162 assigned)
+    DE10-Lite pins (10M50DAF484C7G, 168 assigned)
 
     core
-      port           location  I/O standard           bank
-      clock_50       PIN_P11   3.3-V LVTTL            3
-      clock2_50      PIN_N14   3.3-V LVTTL            6
-      clock_adc_10   PIN_N5    3.3-V LVTTL            2
-      sw[0]          PIN_C10   3.3-V LVTTL            7
-      sw[1]          PIN_C11   3.3-V LVTTL            7
-      sw[2]          PIN_D12   3.3-V LVTTL            7
+      port             location  I/O standard           bank
+      clock_50         PIN_P11   3.3-V LVTTL            3
+      clock2_50        PIN_N14   3.3-V LVTTL            6
+      clock_adc_10     PIN_N5    3.3-V LVTTL            2
+      sw[0]            PIN_C10   3.3-V LVTTL            7
+      sw[1]            PIN_C11   3.3-V LVTTL            7
+      sw[2]            PIN_D12   3.3-V LVTTL            7
     |}]
 ;;
 
@@ -463,7 +463,8 @@ let%expect_test "[-pins-honoured] compares only the pins the project's .qsf assi
     {|
     exit 1  no .qsf, so the whole table
       ("Quartus did not honour every pin assignment"
-    exit 0  a .qsf without the header, VGA or SDRAM
+    exit 1  a .qsf without the header, VGA or SDRAM
+      ("Quartus did not honour every pin assignment"
     |}]
 ;;
 

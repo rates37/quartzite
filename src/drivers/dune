@@ -4,10 +4,15 @@
 ; Note: Seven_segment is in src/core, not here, because User_application refers to it and
 ; core can't depend on a library downstream of it.
 
+; internal/ holds modules only the drivers use.
+
+(include_subdirs unqualified)
+
 (library
  (public_name quartzite.drivers)
  (name quartzite_drivers)
  (libraries base stdio hardcaml quartzite)
+ (private_modules spi_master)
  (preprocess
   (pps ppx_hardcaml ppx_jane)))
 

@@ -62,6 +62,8 @@ let%expect_test "the generated top level's ports" =
     input clock_50;
     input clock_adc_10;
     input [15:0] dram_dq_i;
+    input [1:0] g_sensor_int;
+    input g_sensor_sdo;
     input [35:0] gpio_i;
     input [1:0] key;
     output [9:0] ledr;
@@ -89,6 +91,9 @@ let%expect_test "the generated top level's ports" =
     output [1:0] dram_dqm;
     output dram_ras_n;
     output dram_we_n;
+    output g_sensor_cs_n;
+    output g_sensor_sclk;
+    output g_sensor_sdi;
     |}]
 ;;
 
