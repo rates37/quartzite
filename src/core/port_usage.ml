@@ -23,7 +23,13 @@ let output_exn circuit name =
           ~outputs:(List.map (Circuit.outputs circuit) ~f:port_name : string list)]
 ;;
 
-let rec read_bits ?database ?(ignore_output = fun _ _ -> false) circuit =
+let rec read_bits
+          ?database
+          ?(ignore_output = fun _ _ -> false)
+          ?(on_walk = ignore)
+          circuit
+  =
+  on_walk circuit;
   (* The bits of each signal some output depends on, by uid. A bit is pushed onto [work]
      the first time it is marked, so each bit of each signal is visited once. *)
   let marked = Hashtbl.create (module Int) in
@@ -46,6 +52,22 @@ let rec read_bits ?database ?(ignore_output = fun _ _ -> false) circuit =
         Stack.push work (signal, added))
   in
   let all signal = Array.create ~len:(Type.width signal) true in
+  (* Instances with a sub-circuit in [database] that some marked bit reaches, by uid. *)
+  let pending = Hashtbl.create (module Int) in
+  (* Into an instance: its inputs matter as far as the sub-circuit's marked outputs depend
+     on them. *)
+  let descend (signal, (instantiation : Type.instantiation), sub_circuit) =
+    let wanted = Hashtbl.find_exn marked (key signal) in
+    let ignore_output name bit =
+      match List.Assoc.find instantiation.inst_outputs name ~equal:String.equal with
+      | Some (_, low) -> not wanted.(low + bit)
+      | None -> false
+    in
+    let reads = read_bits ?database ~ignore_output ~on_walk sub_circuit in
+    List.iter instantiation.inst_inputs ~f:(fun (name, input) ->
+      (* The sub-circuit lists only the inputs it reads. *)
+      Option.iter (List.Assoc.find reads name ~equal:String.equal) ~f:(mark input))
+  in
   let propagate (signal, bits) =
     match (signal : Type.t) with
     | Empty | Const _ -> ()
@@ -77,19 +99,9 @@ let rec read_bits ?database ?(ignore_output = fun _ _ -> false) circuit =
        with
        | None -> Type.Deps.iter signal ~f:(fun dep -> mark dep (all dep))
        | Some sub_circuit ->
-         (* Into the instance: its inputs matter as far as the sub-circuit's marked
-            outputs depend on them. [marked] holds every bit marked so far so a later
-            visit with more bits repeats the search over all of them. *)
-         let wanted = Hashtbl.find_exn marked (key signal) in
-         let ignore_output name bit =
-           match List.Assoc.find instantiation.inst_outputs name ~equal:String.equal with
-           | Some (_, low) -> not wanted.(low + bit)
-           | None -> false
-         in
-         let reads = read_bits ?database ~ignore_output sub_circuit in
-         List.iter instantiation.inst_inputs ~f:(fun (name, input) ->
-           (* The sub-circuit lists only the inputs it reads. *)
-           Option.iter (List.Assoc.find reads name ~equal:String.equal) ~f:(mark input)))
+         (* Walked once the work list is empty, so the walk covers every bit wanted from
+            the instance by then, however many paths reach it. *)
+         Hashtbl.set pending ~key:(key signal) ~data:(signal, instantiation, sub_circuit))
     | _ -> Type.Deps.iter signal ~f:(fun dep -> mark dep (all dep))
   in
   List.iter (Circuit.outputs circuit) ~f:(fun output ->
@@ -97,9 +109,20 @@ let rec read_bits ?database ?(ignore_output = fun _ _ -> false) circuit =
     mark
       output
       (Array.init (Type.width output) ~f:(fun bit -> not (ignore_output name bit))));
-  while not (Stack.is_empty work) do
-    propagate (Stack.pop_exn work)
-  done;
+  (* An instance walked here can mark more bits, and those can reach an instance again
+     with bits it was not walked for, so this repeats until nothing new is marked. *)
+  let rec search () =
+    while not (Stack.is_empty work) do
+      propagate (Stack.pop_exn work)
+    done;
+    if not (Hashtbl.is_empty pending)
+    then (
+      let instances = Hashtbl.data pending in
+      Hashtbl.clear pending;
+      List.iter instances ~f:descend;
+      search ())
+  in
+  search ();
   List.map (Circuit.inputs circuit) ~f:(fun input ->
     ( port_name input
     , Option.value_map

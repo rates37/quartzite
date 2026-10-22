@@ -24,10 +24,14 @@ open Hardcaml
 
     With [database], the search follows an instance into the sub-circuit it names. Without
     it, or for an instance of a module the database does not hold, every input of the
-    instance counts as read. *)
+    instance counts as read.
+
+    [on_walk] is called with [circuit] and with each sub-circuit each time the search
+    walks it, so a test can count the walks. *)
 val read_bits
   :  ?database:Circuit_database.t
   -> ?ignore_output:(string -> int -> bool)
+  -> ?on_walk:(Circuit.t -> unit)
   -> Circuit.t
   -> (string * bool array) list
 

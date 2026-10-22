@@ -139,3 +139,38 @@ let%expect_test "a header pin that is read stays as an input" =
     set_false_path -from [get_ports {gpio[*]}] -to [all_registers]
     |}]
 ;;
+
+(* Two outputs of the hierarchical instance, each through its own select, so the search
+   reaches the instance by two paths. *)
+let two_paths _scope (i : Signal.t I.t) =
+  let open Signal in
+  { empty_output with
+    leds = uresize (concat_msb [ i.switches.:(5); i.switches.:(0) ]) num_leds
+  ; seven_segment =
+      List.init num_seven_segment ~f:(fun _ ->
+        Seven_segment.of_hex_nibble i.switches.:[9, 6])
+  }
+;;
+
+let%expect_test "an instance reached by two paths is walked once" =
+  let circuit, scope, _ =
+    Rtl_generator.circuit (User_application.hierarchical two_paths)
+  in
+  let walks = Hashtbl.create (module String) in
+  let reads =
+    Port_usage.read_bits
+      ~database:(Scope.circuit_database scope)
+      ~on_walk:(fun walked -> Hashtbl.incr walks (Circuit.name walked))
+      circuit
+  in
+  List.iter
+    (Hashtbl.to_alist walks |> List.sort ~compare:[%compare: string * int])
+    ~f:(fun (name, n) -> printf "%s walked %d times\n" name n);
+  printf "sw %s\n" (bits (List.Assoc.find_exn reads "sw" ~equal:String.equal));
+  [%expect
+    {|
+    de10_lite_top walked 1 times
+    user_application walked 1 times
+    sw 1111100001
+    |}]
+;;
