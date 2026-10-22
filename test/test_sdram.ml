@@ -303,3 +303,27 @@ let%expect_test "the model raises on a command the controller does not send" =
       (details ((cs_n false) (ras_n true) (cas_n true) (we_n false))))
     |}]
 ;;
+
+let%expect_test "a request of the wrong widths raises" =
+  let domain =
+    Domain.create
+      ~clock:(Signal.input "clock" 1)
+      ~clear:(Signal.input "clear" 1)
+      ~spec:{ Clock.name = "sdram"; port = "clock"; frequency_hz = clock_hz }
+  in
+  (* 32-bit write data where the chip has 16 data bits. *)
+  let request =
+    { (Tiny.Request.Of_signal.inputs ()) with writedata = Signal.input "wide_data" 32 }
+  in
+  (match
+     Tiny.create (Sdram.Clock.of_domain domain) request ~dq:(Tiny.I.Of_signal.inputs ())
+   with
+   | (_ : Signal.t Tiny.Response.t * Signal.t Tiny.O.t) -> print_endline "no error"
+   | exception exn -> print_s (Exn.sexp_of_t exn));
+  [%expect
+    {|
+    ("An SDRAM request has the wrong widths"
+     (widths ((valid 1) (write 1) (address 9) (writedata 32) (byteenable 2)))
+     (expected ((valid 1) (write 1) (address 9) (writedata 16) (byteenable 2))))
+    |}]
+;;

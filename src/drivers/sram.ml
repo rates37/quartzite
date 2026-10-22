@@ -168,16 +168,14 @@ struct
                    Build_inputs.instance_assignment ~name ~value:"ON" ~to_:port))))
   ;;
 
+  let check_request =
+    let module Widths = Width_check.Make (Request) in
+    Widths.check ~what:"An SRAM request"
+  ;;
+
   let create (domain : Domain.t) (request : Signal.t Request.t) ~(dq : Signal.t I.t) =
     let open Signal in
-    Request.iter2 request Request.port_widths ~f:(fun signal expected ->
-      if width signal <> expected
-      then
-        raise_s
-          [%message
-            "An SRAM request has the wrong widths"
-              ~request:(Request.map request ~f:width : int Request.t)
-              ~expected:(Request.port_widths : int Request.t)]);
+    check_request request;
     let clock_hz = domain.spec.frequency_hz in
     (* Each pin path is constrained to its budget and each starts or ends at a register
        on this clock, so a budget longer than the period can't be met. *)

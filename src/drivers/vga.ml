@@ -218,20 +218,18 @@ struct
     |> Pin.port_patterns
   ;;
 
+  let check_colour =
+    let module Widths = Width_check.Make (Rgb) in
+    Widths.check ~what:"A VGA pixel colour"
+  ;;
+
   let create ?(latency = 0) pixel_clock ~pixel =
     let open Signal in
     let domain = Pixel_clock.domain pixel_clock in
     let timing = Pixel_clock.timing pixel_clock in
     let raster = raster ~clock:domain.clock ~clear:domain.clear timing in
     let colour = pixel ~x:raster.x ~y:raster.y in
-    Rgb.iter2 colour Rgb.port_widths ~f:(fun signal expected ->
-      if width signal <> expected
-      then
-        raise_s
-          [%message
-            "A VGA pixel colour has the wrong width"
-              ~colour:(Rgb.map colour ~f:width : int Rgb.t)
-              ~expected:(Rgb.port_widths : int Rgb.t)]);
+    check_colour colour;
     let spec = Domain.reg_spec domain in
     if latency < 0
     then raise_s [%message "A VGA pixel latency is 0 or more" (latency : int)];

@@ -338,16 +338,14 @@ struct
                        Build_inputs.instance_assignment ~name ~value:"ON" ~to_:port)))))
   ;;
 
+  let check_request =
+    let module Widths = Width_check.Make (Request) in
+    Widths.check ~what:"An SDRAM request"
+  ;;
+
   let create (clocks : Clock.t) (request : Signal.t Request.t) ~(dq : Signal.t I.t) =
     let open Signal in
-    Request.iter2 request Request.port_widths ~f:(fun signal expected ->
-      if width signal <> expected
-      then
-        raise_s
-          [%message
-            "An SDRAM request has the wrong widths"
-              ~request:(Request.map request ~f:width : int Request.t)
-              ~expected:(Request.port_widths : int Request.t)]);
+    check_request request;
     let domain = clocks.domain in
     let clock_hz = domain.spec.frequency_hz in
     let chip = Config.chip in
@@ -677,14 +675,7 @@ struct
       then create clocks request ~dq
       else
         let open Signal in
-        Request.iter2 request Request.port_widths ~f:(fun signal expected ->
-          if width signal <> expected
-          then
-            raise_s
-              [%message
-                "An SDRAM request has the wrong widths"
-                  ~request:(Request.map request ~f:width : int Request.t)
-                  ~expected:(Request.port_widths : int Request.t)]);
+        check_request request;
         let domain = clocks.domain in
         constraints clocks;
         Build_inputs.contribute

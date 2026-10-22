@@ -196,7 +196,7 @@ let%expect_test "a pixel colour of the wrong width raises" =
    | exception exn -> print_endline (Exn.to_string exn));
   [%expect
     {|
-    ("A VGA pixel colour has the wrong width" (colour ((r 8) (g 8) (b 8)))
+    ("A VGA pixel colour has the wrong widths" (widths ((r 8) (g 8) (b 8)))
       (expected ((r 4) (g 4) (b 4))))
     |}]
 ;;

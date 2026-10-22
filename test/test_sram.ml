@@ -249,3 +249,25 @@ let%expect_test "the model raises on data set up for less than tSD" =
       (details ((cycles 1) (needs 2))))
     |}]
 ;;
+
+let%expect_test "a request of the wrong widths raises" =
+  let domain =
+    Domain.create
+      ~clock:(Signal.input "clock" 1)
+      ~clear:(Signal.input "clear" 1)
+      ~spec:{ Clock.name = "clk50"; port = "clock"; frequency_hz = clock_hz }
+  in
+  (* A 16-bit address where the chip has 8 address bits. *)
+  let request =
+    { (Tiny.Request.Of_signal.inputs ()) with address = Signal.input "wide_address" 16 }
+  in
+  (match Tiny.create domain request ~dq:(Tiny.I.Of_signal.inputs ()) with
+   | (_ : Signal.t Tiny.Response.t * Signal.t Tiny.O.t) -> print_endline "no error"
+   | exception exn -> print_s (Exn.sexp_of_t exn));
+  [%expect
+    {|
+    ("An SRAM request has the wrong widths"
+     (widths ((valid 1) (write 1) (address 16) (writedata 16) (byteenable 2)))
+     (expected ((valid 1) (write 1) (address 8) (writedata 16) (byteenable 2))))
+    |}]
+;;
