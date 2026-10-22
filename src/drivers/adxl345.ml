@@ -93,28 +93,8 @@ struct
     [@@deriving sexp_of, hardcaml]
   end
 
-  let () =
-    let widths = I.to_list I.port_names_and_widths @ O.to_list O.port_names_and_widths in
-    List.iter widths ~f:(fun (port, width) ->
-      let pins =
-        List.count Config.pins ~f:(fun (pin : Pin.t) -> String.equal pin.port port)
-      in
-      if pins <> width
-      then
-        raise_s
-          [%message
-            "The ADXL345 pins do not match the ports"
-              (port : string)
-              (width : int)
-              (pins : int)]);
-    List.iter Config.pins ~f:(fun (pin : Pin.t) ->
-      if not (List.Assoc.mem widths pin.port ~equal:String.equal)
-      then raise_s [%message "An ADXL345 pin is on no port" (pin : Pin.t)])
-  ;;
-
   let pin_of name =
-    List.filter Config.pins ~f:(fun (pin : Pin.t) ->
-      String.is_prefix pin.port ~prefix:name)
+    List.filter Config.pins ~f:(fun (pin : Pin.t) -> String.equal pin.port name)
   ;;
 
   let pin_groups = [ "accelerometer", Config.pins ]
@@ -128,6 +108,16 @@ struct
   ;;
 
   let tristate_ports = []
+
+  let () =
+    Pin_check.check
+      ~driver:"ADXL345"
+      ~ports:
+        (Pin_check.pads
+           ~ports:(I.to_list I.port_names_and_widths @ O.to_list O.port_names_and_widths)
+           ~tristates:tristate_ports)
+      ~pins:Config.pins
+  ;;
 
   let create ?(range = Range.G2) ?(data_rate = Data_rate.Hz_100) (domain : Domain.t) ~pins
     =

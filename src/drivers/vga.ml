@@ -193,29 +193,20 @@ struct
     [@@deriving sexp_of, hardcaml]
   end
 
-  (* Every port has one pin per bit and every pin is on a port. *)
-  let () =
-    let ports = O.to_list O.port_names_and_widths in
-    List.iter ports ~f:(fun (port, width) ->
-      let pins =
-        List.count Config.pins ~f:(fun (pin : Pin.t) -> String.equal pin.port port)
-      in
-      if pins <> width
-      then
-        raise_s
-          [%message
-            "The VGA pins do not match the ports"
-              (port : string)
-              (width : int)
-              (pins : int)]);
-    List.iter Config.pins ~f:(fun (pin : Pin.t) ->
-      if not (List.Assoc.mem ports pin.port ~equal:String.equal)
-      then raise_s [%message "A VGA pin is on no port" (pin : Pin.t)])
-  ;;
-
   let pin_groups = [ "vga", Config.pins ]
   let sdc_constraints = []
   let tristate_ports = []
+
+  let () =
+    Pin_check.check
+      ~driver:"VGA"
+      ~ports:
+        (Pin_check.pads
+           ~ports:(O.to_list O.port_names_and_widths)
+           ~tristates:tristate_ports)
+      ~pins:Config.pins
+  ;;
+
   let off = O.map O.port_widths ~f:Signal.zero
 
   let video_ports =

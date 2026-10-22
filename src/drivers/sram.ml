@@ -89,30 +89,6 @@ struct
     [@@deriving sexp_of, hardcaml]
   end
 
-  (* The ports the pins are on: [O]'s with the three data ports as one. *)
-  let () =
-    let widths =
-      ("sram_dq", data_bits)
-      :: List.filter (O.to_list O.port_names_and_widths) ~f:(fun (port, _) ->
-        not (String.is_prefix port ~prefix:"sram_dq_"))
-    in
-    List.iter widths ~f:(fun (port, width) ->
-      let pins =
-        List.count Config.pins ~f:(fun (pin : Pin.t) -> String.equal pin.port port)
-      in
-      if pins <> width
-      then
-        raise_s
-          [%message
-            "The SRAM pins do not match the ports"
-              (port : string)
-              (width : int)
-              (pins : int)]);
-    List.iter Config.pins ~f:(fun (pin : Pin.t) ->
-      if not (List.Assoc.mem widths pin.port ~equal:String.equal)
-      then raise_s [%message "An SRAM pin is on no port" (pin : Pin.t)])
-  ;;
-
   let pin_groups = [ "sram", Config.pins ]
   let sdc_constraints = []
 
@@ -124,6 +100,16 @@ struct
       ; output_enable = "sram_dq_oe"
       }
     ]
+  ;;
+
+  let () =
+    Pin_check.check
+      ~driver:"SRAM"
+      ~ports:
+        (Pin_check.pads
+           ~ports:(I.to_list I.port_names_and_widths @ O.to_list O.port_names_and_widths)
+           ~tristates:tristate_ports)
+      ~pins:Config.pins
   ;;
 
   let ports_of names =
