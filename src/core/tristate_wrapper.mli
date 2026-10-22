@@ -57,9 +57,16 @@ module Port : sig
   [@@deriving sexp_of, equal]
 end
 
-(** Raises unless [port]'s input is among [inputs] and its output and output enable are
-    among [outputs], each [width] bits wide. [create] runs it on every port, and
-    [Board.Make] runs it against a board's peripherals. *)
+(** An error unless [port]'s input is among [inputs] and its output and output enable are
+    among [outputs], each [width] bits wide. [Board.Make] runs it against a board's
+    peripherals. *)
+val check_or_error
+  :  inputs:(string * int) list
+  -> outputs:(string * int) list
+  -> Port.t
+  -> unit Or_error.t
+
+(** [check_or_error], raising its error. [create] runs it on every port. *)
 val check : inputs:(string * int) list -> outputs:(string * int) list -> Port.t -> unit
 
 (** The direction of one pin on the wrapper. *)

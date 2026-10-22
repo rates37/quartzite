@@ -211,13 +211,14 @@ let check_tristate_ports (module B : Board_intf.Basic) ~pins =
             ~pad:(port.pad : string)
             ~_:(problem : Sexp.t)]
     in
-    (try
-       Tristate_wrapper.check
+    (match
+       Tristate_wrapper.check_or_error
          ~inputs:B.Peripherals.I.(to_list port_names_and_widths)
          ~outputs:B.Peripherals.O.(to_list port_names_and_widths)
          port
      with
-     | exn -> fail (Exn.sexp_of_t exn));
+     | Ok () -> ()
+     | Error error -> fail (Error.sexp_of_t error));
     let pad_pins = List.count pins ~f:(fun pin -> String.equal pin.Pin.port port.pad) in
     if pad_pins <> port.width
     then

@@ -11,12 +11,13 @@ module Port = struct
   [@@deriving sexp_of, equal]
 end
 
-let check ~inputs ~outputs (port : Port.t) =
+let check_or_error ~inputs ~outputs (port : Port.t) =
+  let open Or_error.Let_syntax in
   let expect ~direction ~ports name =
     match List.Assoc.find ports name ~equal:String.equal with
-    | Some width when width = port.width -> ()
+    | Some width when width = port.width -> Ok ()
     | found ->
-      raise_s
+      Or_error.error_s
         [%message
           "A tristate port names a top-level port that is missing or of another width"
             ~pad:port.pad
@@ -25,10 +26,12 @@ let check ~inputs ~outputs (port : Port.t) =
             ~expected_width:(port.width : int)
             ~found_width:(found : int option)]
   in
-  expect ~direction:"input" ~ports:inputs port.input;
-  expect ~direction:"output" ~ports:outputs port.output;
+  let%bind () = expect ~direction:"input" ~ports:inputs port.input in
+  let%bind () = expect ~direction:"output" ~ports:outputs port.output in
   expect ~direction:"output" ~ports:outputs port.output_enable
 ;;
+
+let check ~inputs ~outputs port = Or_error.ok_exn (check_or_error ~inputs ~outputs port)
 
 type direction =
   | Input
