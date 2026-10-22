@@ -23,29 +23,37 @@ module Gpio : module type of Quartzite_drivers.Gpio.Make (struct
     let pins = Pins.gpio
   end)
 
+(** The arguments [Vga] is applied to, so a design can read them, e.g.,
+    [Vga_config.red_bits]. *)
+module Vga_config : sig
+  val red_bits : int
+  val green_bits : int
+  val blue_bits : int
+
+  module Dac = Quartzite_drivers.Vga.Resistor_ladder
+
+  val pins : Pin.t list
+end
+
 (** The VGA connector: 4 bits per colour. See
     [Quartzite_drivers.Vga]. *)
-module Vga : module type of Quartzite_drivers.Vga.Make (struct
-    let red_bits = 4
-    let green_bits = 4
-    let blue_bits = 4
+module Vga : module type of Quartzite_drivers.Vga.Make (Vga_config)
 
-    module Dac = Quartzite_drivers.Vga.Resistor_ladder
-
-    let pins = Pins.vga
-  end)
+(** The arguments [Sdram] is applied to, so a design can read them, e.g.,
+    [Sdram_config.data_bits]. *)
+module Sdram_config : sig
+  val data_bits : int
+  val row_bits : int
+  val column_bits : int
+  val bank_bits : int
+  val chips : int
+  val cas_latency : int
+  val chip : Quartzite_drivers.Sdram.Chip.t
+  val pins : Pin.t list
+end
 
 (** The 64 MB SDRAM. See [Quartzite_drivers.Sdram]. *)
-module Sdram : module type of Quartzite_drivers.Sdram.Make (struct
-    let data_bits = 16
-    let row_bits = 13
-    let column_bits = 10
-    let bank_bits = 2
-    let chips = 1
-    let cas_latency = 3
-    let chip = Quartzite_drivers.Sdram.Chip.is42s16320d_7
-    let pins = Pins.sdram
-  end)
+module Sdram : module type of Quartzite_drivers.Sdram.Make (Sdram_config)
 
 (** The ADXL345 accelerometer. See [Quartzite_drivers.Adxl345]. *)
 module Accelerometer : module type of Quartzite_drivers.Adxl345.Make (struct

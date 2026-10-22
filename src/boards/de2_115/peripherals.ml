@@ -25,32 +25,38 @@ module Gpio = Quartzite_drivers.Gpio.Make (struct
     let pins = Pins.gpio
   end)
 
-module Vga = Quartzite_drivers.Vga.Make (struct
-    let red_bits = 8
-    let green_bits = 8
-    let blue_bits = 8
+module Vga_config = struct
+  let red_bits = 8
+  let green_bits = 8
+  let blue_bits = 8
 
-    module Dac = Quartzite_drivers.Vga.Adv7123
+  module Dac = Quartzite_drivers.Vga.Adv7123
 
-    let pins = Pins.vga
-  end)
+  let pins = Pins.vga
+end
 
-module Sram = Quartzite_drivers.Sram.Make (struct
-    let address_bits = 20
-    let chip = Quartzite_drivers.Sram.Chip.is61wv102416bll_10
-    let pins = Pins.sram
-  end)
+module Vga = Quartzite_drivers.Vga.Make (Vga_config)
 
-module Sdram = Quartzite_drivers.Sdram.Make (struct
-    let data_bits = 32
-    let row_bits = 13
-    let column_bits = 10
-    let bank_bits = 2
-    let chips = 2
-    let cas_latency = 3
-    let chip = Quartzite_drivers.Sdram.Chip.is42s16320d_7
-    let pins = Pins.sdram
-  end)
+module Sram_config = struct
+  let address_bits = 20
+  let chip = Quartzite_drivers.Sram.Chip.is61wv102416bll_10
+  let pins = Pins.sram
+end
+
+module Sram = Quartzite_drivers.Sram.Make (Sram_config)
+
+module Sdram_config = struct
+  let data_bits = 32
+  let row_bits = 13
+  let column_bits = 10
+  let bank_bits = 2
+  let chips = 2
+  let cas_latency = 3
+  let chip = Quartzite_drivers.Sdram.Chip.is42s16320d_7
+  let pins = Pins.sdram
+end
+
+module Sdram = Quartzite_drivers.Sdram.Make (Sdram_config)
 
 (* [Gpio], [Vga], [Sram] and [Sdram] name their own ports after their pins, so the fields don't
    need [@rtlprefix]. *)

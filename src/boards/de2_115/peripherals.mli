@@ -44,36 +44,48 @@ module Gpio : module type of Quartzite_drivers.Gpio.Make (struct
     let pins = Pins.gpio
   end)
 
+(** The arguments [Vga] is applied to, so a design can read them, e.g.,
+    [Vga_config.red_bits]. *)
+module Vga_config : sig
+  val red_bits : int
+  val green_bits : int
+  val blue_bits : int
+
+  module Dac = Quartzite_drivers.Vga.Adv7123
+
+  val pins : Pin.t list
+end
+
 (** The VGA connector: 8 bits per colour through an ADV7123 DAC. See
     [Quartzite_drivers.Vga]. *)
-module Vga : module type of Quartzite_drivers.Vga.Make (struct
-    let red_bits = 8
-    let green_bits = 8
-    let blue_bits = 8
+module Vga : module type of Quartzite_drivers.Vga.Make (Vga_config)
 
-    module Dac = Quartzite_drivers.Vga.Adv7123
-
-    let pins = Pins.vga
-  end)
+(** The arguments [Sram] is applied to, so a design can read them, e.g.,
+    [Sram_config.address_bits]. *)
+module Sram_config : sig
+  val address_bits : int
+  val chip : Quartzite_drivers.Sram.Chip.t
+  val pins : Pin.t list
+end
 
 (** 2 MB SRAM. See [Quartzite_drivers.Sram]. *)
-module Sram : module type of Quartzite_drivers.Sram.Make (struct
-    let address_bits = 20
-    let chip = Quartzite_drivers.Sram.Chip.is61wv102416bll_10
-    let pins = Pins.sram
-  end)
+module Sram : module type of Quartzite_drivers.Sram.Make (Sram_config)
+
+(** The arguments [Sdram] is applied to, so a design can read them, e.g.,
+    [Sdram_config.data_bits]. *)
+module Sdram_config : sig
+  val data_bits : int
+  val row_bits : int
+  val column_bits : int
+  val bank_bits : int
+  val chips : int
+  val cas_latency : int
+  val chip : Quartzite_drivers.Sdram.Chip.t
+  val pins : Pin.t list
+end
 
 (** 128 MB SDRAM, two chips on one 32-bit bus. See [Quartzite_drivers.Sdram]. *)
-module Sdram : module type of Quartzite_drivers.Sdram.Make (struct
-    let data_bits = 32
-    let row_bits = 13
-    let column_bits = 10
-    let bank_bits = 2
-    let chips = 2
-    let cas_latency = 3
-    let chip = Quartzite_drivers.Sdram.Chip.is42s16320d_7
-    let pins = Pins.sdram
-  end)
+module Sdram : module type of Quartzite_drivers.Sdram.Make (Sdram_config)
 
 module I : sig
   type 'a t =
