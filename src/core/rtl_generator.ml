@@ -226,9 +226,9 @@ module Make (B : Board_intf.S) = struct
      declared with [Core_port], at its declared width. Hardcaml's own port check rejects the
      declared ports, so it is relaxed and this check replaces it. *)
   let check_ports circuit (declared : Core_port.declared list) =
-    let check ~direction ~board ports =
+    let check ~(direction : [ `Input | `Output ]) ~board ports =
       List.iter ports ~f:(fun port ->
-        let name = Signal.names port |> List.hd_exn in
+        let name = Port_usage.port_name port in
         let width = Signal.width port in
         let expected =
           match List.Assoc.find board name ~equal:String.equal with
@@ -237,8 +237,10 @@ module Make (B : Board_intf.S) = struct
             List.find_map declared ~f:(fun (d : Core_port.declared) ->
               Option.some_if
                 (String.equal d.name name
-                 && Bool.equal (Option.is_some d.output) (String.equal direction "output")
-                )
+                 &&
+                 match direction with
+                 | `Output -> Option.is_some d.output
+                 | `Input -> Option.is_none d.output)
                 d.width)
         in
         match expected with
@@ -248,7 +250,7 @@ module Make (B : Board_intf.S) = struct
             [%message
               "A top-level port has the wrong width"
                 ~port:(name : string)
-                (direction : string)
+                (direction : [ `Input | `Output ])
                 (width : int)
                 (expected : int)]
         | None ->
@@ -256,13 +258,13 @@ module Make (B : Board_intf.S) = struct
             [%message
               "The design made a top-level port that is neither the board's nor declared"
                 ~port:(name : string)
-                (direction : string)
+                (direction : [ `Input | `Output ])
                 ~hint:
                   "a port beside the board's is declared with [Core_port.output] or \
                    [Core_port.input]"])
     in
-    check ~direction:"input" ~board:top_inputs (Circuit.inputs circuit);
-    check ~direction:"output" ~board:top_outputs (Circuit.outputs circuit)
+    check ~direction:`Input ~board:top_inputs (Circuit.inputs circuit);
+    check ~direction:`Output ~board:top_outputs (Circuit.outputs circuit)
   ;;
 
   let circuit user_create =

@@ -35,5 +35,9 @@ val read_bits
     bit that depends on anything else. *)
 val constant_bits : Signal.t -> bool option array
 
+(** The name of a circuit's input or output port. Raises, naming its uid, for a signal
+    with no name. *)
+val port_name : Signal.t -> string
+
 (** The output port named [name]. Raises if [circuit] has none. *)
 val output_exn : Circuit.t -> string -> Signal.t

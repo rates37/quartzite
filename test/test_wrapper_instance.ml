@@ -144,7 +144,7 @@ let%expect_test "a port that is neither the board's nor declared" =
   [%expect
     {|
     ("The design made a top-level port that is neither the board's nor declared"
-     (port stray) (direction input)
+     (port stray) (direction Input)
      (hint
       "a port beside the board's is declared with [Core_port.output] or [Core_port.input]"))
     ("A core port was declared twice" (name twice))
