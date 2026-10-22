@@ -136,3 +136,26 @@ let%expect_test "the model raises when both sides drive the data pins" =
       (details ()))
     |}]
 ;;
+
+let%expect_test "a clock too fast for the I/O budgets raises" =
+  let domain =
+    Domain.create
+      ~clock:(Signal.input "clock" 1)
+      ~clear:(Signal.input "clear" 1)
+      ~spec:{ Clock.name = "clk100"; port = "clock"; frequency_hz = 100_000_000 }
+  in
+  (match
+     Tiny.create
+       domain
+       (Tiny.Request.Of_signal.inputs ())
+       ~dq:(Tiny.I.Of_signal.inputs ())
+   with
+   | (_ : Signal.t Tiny.Response.t * Signal.t Tiny.O.t) -> print_endline "no error"
+   | exception exn -> print_s (Exn.sexp_of_t exn));
+  [%expect {|
+    ("The SRAM controller's clock is too fast for its I/O budgets"
+     (clock_hz 100000000) (period_ns 10) (output_max_ns 12) (input_max_ns 12)
+     (hint
+      "run the controller from a clock with a period of at least the budgets"))
+    |}]
+;;

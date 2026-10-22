@@ -193,6 +193,19 @@ struct
               ~request:(Request.map request ~f:width : int Request.t)
               ~expected:(Request.port_widths : int Request.t)]);
     let clock_hz = domain.spec.frequency_hz in
+    (* Each pin path is constrained to its budget and each starts or ends at a register
+       on this clock, so a budget longer than the period can't be met. *)
+    let period_ns = period_ns ~clock_hz in
+    if Float.( < ) period_ns (Float.max output_max_ns input_max_ns)
+    then
+      raise_s
+        [%message
+          "The SRAM controller's clock is too fast for its I/O budgets"
+            (clock_hz : int)
+            (period_ns : float)
+            (output_max_ns : float)
+            (input_max_ns : float)
+            ~hint:"run the controller from a clock with a period of at least the budgets"];
     let read_cycles = read_cycles ~clock_hz in
     let write_cycles = write_cycles ~clock_hz in
     constraints ();

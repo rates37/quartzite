@@ -127,8 +127,8 @@ module Make (_ : sig
   val write_cycles : clock_hz:int -> int
 
   (** The controller in [domain]. [dq] is the data pins' input, from the board's
-      peripheral inputs. Raises if the request has the wrong widths, or if the clock is
-      too fast for the I/O budgets to fit a cycle. *)
+      peripheral inputs. Raises if the request has the wrong widths or if the clock's
+      period is shorter than the 12 ns I/O budgets, i.e. faster than about 83 MHz. *)
   val create
     :  Domain.t
     -> Signal.t Request.t
