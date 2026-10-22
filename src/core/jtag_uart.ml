@@ -374,6 +374,15 @@ module Host = struct
     raw.c_vmin <- 1;
     raw.c_vtime <- 0;
     Core_unix.Terminal_io.tcsetattr raw ~mode:TCSANOW Core_unix.stdin;
+    (* nios2-terminal can exit between [wait_nohang] and a write to its pipe. Without
+       this, the write raises SIGPIPE, which kills this process before [Exn.protect]
+       restores the terminal. With it, the write fails with EPIPE, and the next
+       [wait_nohang] returns the exit status. *)
+    let saved_sigpipe = Core.Signal.Expert.signal Core.Signal.pipe `Ignore in
+    let pass_on keys ~len =
+      try ignore (Core_unix.write_substring write_end ~buf:keys ~pos:0 ~len : int) with
+      | Core_unix.Unix_error (EPIPE, _, _) -> ()
+    in
     let buffer = Bytes.create 64 in
     let rec loop () =
       match Core_unix.wait_nohang (`Pid pid) with
@@ -391,26 +400,31 @@ module Host = struct
          | _ ->
            let count = Core_unix.read Core_unix.stdin ~buf:buffer in
            let keys = Bytes.To_string.sub buffer ~pos:0 ~len:count in
-           (match
-              String.lfindi keys ~f:(fun _ c -> List.mem quit_keys c ~equal:Char.equal)
-            with
+           let quit_at =
+             (* End of file, e.g., the terminal closed, quits like a quit key. Without
+                this, [select] reports stdin readable on every pass and the loop spins. *)
+             if count = 0
+             then Some 0
+             else
+               String.lfindi keys ~f:(fun _ c -> List.mem quit_keys c ~equal:Char.equal)
+           in
+           (match quit_at with
             | Some position ->
-              if position > 0
-              then
-                ignore
-                  (Core_unix.write_substring write_end ~buf:keys ~pos:0 ~len:position
-                   : int);
+              if position > 0 then pass_on keys ~len:position;
               Signal_unix.send_i Core.Signal.term (`Pid pid);
               None
             | None ->
-              if count > 0
-              then ignore (Core_unix.write_substring write_end ~buf:keys : int);
+              pass_on keys ~len:count;
               loop ()))
     in
     let finished =
       Exn.protect ~f:loop ~finally:(fun () ->
-        Core_unix.Terminal_io.tcsetattr saved ~mode:TCSANOW Core_unix.stdin;
-        Core_unix.close write_end)
+        (* A terminal that has hung up, e.g., its window closed, fails with EIO and has
+           no settings left to restore. *)
+        (try Core_unix.Terminal_io.tcsetattr saved ~mode:TCSANOW Core_unix.stdin with
+         | Core_unix.Unix_error (EIO, _, _) -> ());
+        Core_unix.close write_end;
+        Core.Signal.Expert.set Core.Signal.pipe saved_sigpipe)
     in
     match finished with
     | Some result -> of_exit result
