@@ -241,10 +241,12 @@ module Make (_ : sig
           Sim.attach sim (fun o i -> Sdram.Model.model chip o.sdram i.sdram)
         ]}
 
-        Raises on a command the chip's timing or state does not allow, and on the first
-        cycle a refresh is overdue, whether or not one comes later. A read's data is on the data pins for the one cycle the
-        controller's input register takes it. Every other cycle the pins carry the
-        complement of the last word driven, so a capture on the wrong cycle reads a
+        Raises on a command the chip's timing or state does not allow, on a pin pattern
+        the controller never sends (e.g., BURST TERMINATE), on the FPGA driving the data
+        pins in the cycle read data arrives, and on the first cycle a refresh is overdue,
+        whether or not one comes later. A read's data is on the data pins for the one
+        cycle the controller's input register takes it. Every other cycle the pins carry
+        the complement of the last word driven, so a capture on the wrong cycle reads a
         wrong value. *)
     val model : t -> Bits.t ref O.t -> Bits.t ref I.t -> unit
 

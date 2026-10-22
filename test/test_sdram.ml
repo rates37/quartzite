@@ -47,7 +47,8 @@ type harness =
   ; mutable cycles : int
   }
 
-let harness ?chip () =
+(* [dq_oe_stuck_on] shows the model a controller that never releases the data pins. *)
+let harness ?chip ?(dq_oe_stuck_on = false) () =
   let clock = Signal.input "clock" 1 in
   let clear = Signal.input "clear" 1 in
   let domain =
@@ -68,6 +69,7 @@ let harness ?chip () =
   let sim = Cyclesim.create circuit in
   let chip = Tiny.Model.create ?chip ~clock_hz () in
   let o = Tiny.O.map Tiny.O.port_names ~f:(Cyclesim.out_port sim) in
+  let o = if dq_oe_stuck_on then { o with dq_oe = ref (Bits.ones 16) } else o in
   let i = Tiny.I.map Tiny.I.port_names ~f:(Cyclesim.in_port sim) in
   let t =
     { sim
@@ -266,5 +268,38 @@ let%expect_test "the model raises when the refreshes stop, on the cycle the limi
     ("The SDRAM model saw a command the chip does not allow"
       (rule "refresh too late") (cycle 27079)
       (details ((cycles_since_last 7033) (limit 7032))))
+    |}]
+;;
+
+let%expect_test "the model raises when the FPGA drives the data pins as read data arrives"
+  =
+  let h = harness ~dq_oe_stuck_on:true () in
+  (match access h ~write:false ~address:0 ~data:0 () with
+   | _ -> print_endline "no exception"
+   | exception exn -> print_endline (Exn.to_string exn));
+  [%expect
+    {|
+    ("The SDRAM model saw a command the chip does not allow"
+      (rule "the chip and the FPGA both drive the data pins") (cycle 20061)
+      (details (dq_oe 1111111111111111)))
+    |}]
+;;
+
+let%expect_test "the model raises on a command the controller does not send" =
+  let chip = Tiny.Model.create ~clock_hz () in
+  let o = Tiny.O.map Tiny.O.port_widths ~f:(fun width -> ref (Bits.zero width)) in
+  let i = Tiny.I.map Tiny.I.port_widths ~f:(fun width -> ref (Bits.zero width)) in
+  (* BURST TERMINATE: CS low, RAS and CAS high, WE low. *)
+  o.cke := Bits.vdd;
+  o.ras_n := Bits.vdd;
+  o.cas_n := Bits.vdd;
+  (match Tiny.Model.model chip o i with
+   | () -> print_endline "no exception"
+   | exception exn -> print_endline (Exn.to_string exn));
+  [%expect
+    {|
+    ("The SDRAM model saw a command the chip does not allow"
+      (rule "a command the controller does not send") (cycle 0)
+      (details ((cs_n false) (ras_n true) (cas_n true) (we_n false))))
     |}]
 ;;

@@ -122,16 +122,15 @@ module Command = struct
     | Load_mode -> 0b0000
   ;;
 
+  (* [None] for a pattern the controller never sends, e.g., BURST TERMINATE. *)
   let of_pins ~cs_n ~ras_n ~cas_n ~we_n =
     if cs_n
-    then Nop
+    then Some Nop
     else (
       let bits =
         (Bool.to_int ras_n lsl 2) lor (Bool.to_int cas_n lsl 1) lor Bool.to_int we_n
       in
-      match List.find all ~f:(fun command -> pins command land 0b0111 = bits) with
-      | Some command -> command
-      | None -> Nop)
+      List.find all ~f:(fun command -> pins command land 0b0111 = bits))
   ;;
 
   let name t = Sexp.to_string (sexp_of_t t) |> String.uppercase
@@ -813,6 +812,11 @@ struct
       (match Queue.peek t.reads with
        | Some (due, data) when due = now ->
          ignore (Queue.dequeue_exn t.reads : int * int);
+         if Bits.to_int !(o.dq_oe) <> 0
+         then
+           fail
+             "the chip and the FPGA both drive the data pins"
+             [%message "" ~dq_oe:(Bits.to_bstr !(o.dq_oe) : string)];
          t.last_driven <- data;
          i.dq := Bits.of_int ~width:Config.data_bits data
        | _ ->
@@ -842,6 +846,17 @@ struct
             ~ras_n:(bit o.ras_n)
             ~cas_n:(bit o.cas_n)
             ~we_n:(bit o.we_n)
+          |> function
+          | Some command -> command
+          | None ->
+            fail
+              "a command the controller does not send"
+              [%message
+                ""
+                  ~cs_n:(bit o.cs_n : bool)
+                  ~ras_n:(bit o.ras_n : bool)
+                  ~cas_n:(bit o.cas_n : bool)
+                  ~we_n:(bit o.we_n : bool)]
         in
         Hashtbl.update t.counts (Command.name command) ~f:(fun n ->
           1 + Option.value n ~default:0);
