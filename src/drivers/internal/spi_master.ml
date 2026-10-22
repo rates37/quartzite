@@ -31,6 +31,9 @@ type t =
 let create spec ~half_period ~gap ~start ~last ~tx ~miso =
   if half_period < 4
   then raise_s [%message "The SPI half period is too short" (half_period : int)];
+  (* [Gap] waits for [count] to reach [gap - 1], which a count from 0 never meets for a
+     [gap] of 0. *)
+  if gap < 1 then raise_s [%message "The SPI gap is at least one cycle" (gap : int)];
   let open Always in
   let count_width = num_bits_to_represent (Int.max half_period gap) in
   let count = Variable.reg spec ~width:count_width in

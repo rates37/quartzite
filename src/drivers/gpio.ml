@@ -20,6 +20,21 @@ struct
         [%message "A GPIO header's pins must share one port name" ~(ports : string list)]
   ;;
 
+  (* Bit [n] of the ports is the [n]th pin, so pin [n] has to be the one the .qsf calls
+     [pad\[n\]]. *)
+  let () =
+    List.iteri Config.pins ~f:(fun position (pin : Board_pin.t) ->
+      let index = Option.value pin.index ~default:0 in
+      if index <> position
+      then
+        raise_s
+          [%message
+            "A GPIO header's pins must be in index order, bit 0 first"
+              ~pad
+              (position : int)
+              ~pin:(Board_pin.name pin : string)])
+  ;;
+
   let input_port = pad ^ "_i"
   let output_port = pad ^ "_o"
   let output_enable_port = pad ^ "_oe"

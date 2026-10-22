@@ -223,6 +223,70 @@ let%expect_test "a read captured a cycle late gets a wrong value" =
 
 (* The same chip, but the controller is told the rows need refreshing every 64 s, not every
    64 ms, so it refreshes about once every 7.8 ms. *)
+(* Runs a controller built from [Tiny_config] with no requests, against [chip] (the real
+   chip by default), and prints how it ended and which commands it sent. *)
+module Run_idle (M : sig
+    module Request : Interface.S
+    module Response : Interface.S
+    module I : Interface.S
+    module O : Interface.S
+
+    val create
+      :  Sdram.Clock.t
+      -> Signal.t Request.t
+      -> dq:Signal.t I.t
+      -> Signal.t Response.t * Signal.t O.t
+
+    module Model : sig
+      type t
+
+      val create : ?chip:Sdram.Chip.t -> clock_hz:int -> unit -> t
+      val model : t -> Bits.t ref O.t -> Bits.t ref I.t -> unit
+      val commands : t -> (string * int) list
+    end
+  end) =
+struct
+  let run ?(chip = Sdram.Chip.is42s16320d_7) ~cycles () =
+    let clock = Signal.input "clock" 1 in
+    let clear = Signal.input "clear" 1 in
+    let domain =
+      Domain.create
+        ~clock
+        ~clear
+        ~spec:{ Clock.name = "sdram"; port = "clock"; frequency_hz = clock_hz }
+    in
+    let response, pins =
+      M.create
+        (Sdram.Clock.of_domain domain)
+        (M.Request.Of_signal.inputs ())
+        ~dq:(M.I.Of_signal.inputs ())
+    in
+    let sim =
+      Cyclesim.create
+        (Circuit.create_exn
+           ~name:"sdram"
+           (M.Response.to_list (M.Response.Of_signal.outputs response)
+            @ M.O.to_list (M.O.Of_signal.outputs pins)))
+    in
+    let model = M.Model.create ~chip ~clock_hz () in
+    let o = M.O.map M.O.port_names ~f:(Cyclesim.out_port sim) in
+    let i = M.I.map M.I.port_names ~f:(Cyclesim.in_port sim) in
+    (match
+       for _ = 1 to cycles do
+         M.Model.model model o i;
+         Cyclesim.cycle sim
+       done
+     with
+     | () -> print_endline "no exception"
+     | exception exn -> print_endline (Exn.to_string exn));
+    List.iter (M.Model.commands model) ~f:(fun (name, n) ->
+      if List.mem [ "REFRESH"; "LOAD_MODE" ] name ~equal:String.equal
+      then printf "  %-10s %d\n" name n)
+  ;;
+end
+
+(* The same chip, but the controller is told the rows need refreshing every 64 s, not every
+   64 ms, so it refreshes about once every 7.8 ms. *)
 module Lazy_refresh = Sdram.Make (struct
     include Tiny_config
 
@@ -230,44 +294,37 @@ module Lazy_refresh = Sdram.Make (struct
   end)
 
 let%expect_test "the model raises when the refreshes stop, on the cycle the limit passes" =
-  let clock = Signal.input "clock" 1 in
-  let clear = Signal.input "clear" 1 in
-  let domain =
-    Domain.create
-      ~clock
-      ~clear
-      ~spec:{ Clock.name = "sdram"; port = "clock"; frequency_hz = clock_hz }
-  in
-  let response, pins =
-    Lazy_refresh.create
-      (Sdram.Clock.of_domain domain)
-      (Lazy_refresh.Request.Of_signal.inputs ())
-      ~dq:(Lazy_refresh.I.Of_signal.inputs ())
-  in
-  let sim =
-    Cyclesim.create
-      (Circuit.create_exn
-         ~name:"sdram"
-         (Lazy_refresh.Response.to_list (Lazy_refresh.Response.Of_signal.outputs response)
-          @ Lazy_refresh.O.to_list (Lazy_refresh.O.Of_signal.outputs pins)))
-  in
   (* The model has the real chip's 64 ms. *)
-  let chip = Lazy_refresh.Model.create ~chip:Sdram.Chip.is42s16320d_7 ~clock_hz () in
-  let o = Lazy_refresh.O.map Lazy_refresh.O.port_names ~f:(Cyclesim.out_port sim) in
-  let i = Lazy_refresh.I.map Lazy_refresh.I.port_names ~f:(Cyclesim.in_port sim) in
-  (match
-     for _ = 1 to 100_000 do
-       Lazy_refresh.Model.model chip o i;
-       Cyclesim.cycle sim
-     done
-   with
-   | () -> print_endline "no exception"
-   | exception exn -> print_endline (Exn.to_string exn));
+  let module Run = Run_idle (Lazy_refresh) in
+  Run.run ~cycles:100_000 ();
   [%expect
     {|
     ("The SDRAM model saw a command the chip does not allow"
       (rule "refresh too late") (cycle 27079)
       (details ((cycles_since_last 7033) (limit 7032))))
+      LOAD_MODE  1
+      REFRESH    8
+    |}]
+;;
+
+(* A chip that asks for 300 refreshes at power-up, more than an 8-bit counter holds. *)
+let many_refreshes = { Sdram.Chip.is42s16320d_7 with power_up_refreshes = 300 }
+
+module Many_refreshes = Sdram.Make (struct
+    include Tiny_config
+
+    let chip = many_refreshes
+  end)
+
+let%expect_test "a power-up sequence of more than 255 refreshes" =
+  let module Run = Run_idle (Many_refreshes) in
+  (* 200 us of power-up wait and 300 refreshes of 6 cycles, then the mode register. *)
+  Run.run ~chip:many_refreshes ~cycles:23_000 ();
+  [%expect
+    {|
+    no exception
+      LOAD_MODE  1
+      REFRESH    301
     |}]
 ;;
 

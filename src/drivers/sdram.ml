@@ -379,7 +379,9 @@ struct
     let cke = Always.Variable.reg spec ~width:1 in
     (* The controller *)
     let wait = Always.Variable.reg spec ~width:counter_bits in
-    let refreshes_left = Always.Variable.reg spec ~width:8 in
+    let refreshes_left =
+      Always.Variable.reg spec ~width:(num_bits_to_represent chip.power_up_refreshes)
+    in
     let since_refresh = Always.Variable.reg spec ~width:counter_bits in
     let refresh_due = since_refresh.value >=:. refresh_interval in
     let latched = Request.Of_always.reg spec in

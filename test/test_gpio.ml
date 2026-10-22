@@ -332,3 +332,17 @@ let%expect_test "[Board.check_tristate_ports]" =
      ("the pad needs one pin per bit" (width 36) (pins_with_that_port 35)))
     |}]
 ;;
+
+let%expect_test "a header's pins out of index order raise" =
+  print_exn (fun () ->
+    let module _ = Quartzite_drivers.Gpio.Make (struct
+        let pins = List.rev Quartzite_de10_lite.Pins.gpio
+      end)
+    in
+    ());
+  [%expect
+    {|
+    ("A GPIO header's pins must be in index order, bit 0 first" (pad gpio)
+     (position 0) (pin gpio[35]))
+    |}]
+;;
