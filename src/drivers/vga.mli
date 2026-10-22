@@ -223,8 +223,11 @@ module Make (Config : sig
     type t
 
     (** A monitor for [timing]. It finds each frame from the sync pulses, as a real
-        monitor does, so a design whose sync timing is wrong shows the picture in the
-        wrong place, or no complete frame at all. *)
+        monitor does. It also measures each pulse: the cycles between horizontal pulses
+        and in each one, and the lines between vertical pulses and in each one. [model]
+        raises on the first measurement that differs from [timing], so a porch a pixel
+        too long or a sync of the wrong polarity fails. A pulse already under way on the
+        monitor's first sample is not measured. *)
     val monitor : Timing.t -> t
 
     (** The per-cycle function to pass to [Board_sim.Make(B).attach], given the VGA

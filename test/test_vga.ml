@@ -70,14 +70,17 @@ let%expect_test "the raster of a small mode, one character per pixel" =
 module Ladder = Quartzite_de10_lite.Peripherals.Vga
 module Dac = Quartzite_de2_115.Peripherals.Vga
 
-(* The DE10-Lite's VGA pins as a circuit of their own on [tiny], with a monitor on its
-   outputs. Runs [cycles] cycles and returns the monitor. *)
-let monitor_tiny ?(monitor_timing = tiny) ~cycles pixel =
+(* The DE10-Lite's VGA pins as a circuit of their own on [design_timing], with a monitor
+   for [monitor_timing] on its outputs. Both default to [tiny]. Runs [cycles] cycles and
+   returns the monitor. *)
+let monitor_tiny ?latency ?(design_timing = tiny) ?(monitor_timing = tiny) ~cycles pixel =
   let clock = Signal.input "clock" 1 in
   let clear = Signal.input "clear" 1 in
   let spec = Clock.{ name = "pixel"; port = "clock"; frequency_hz = 1_000_000 } in
-  let pixel_clock = Vga.Pixel_clock.of_domain (Domain.create ~clock ~clear ~spec) tiny in
-  let o = Ladder.create pixel_clock ~pixel in
+  let pixel_clock =
+    Vga.Pixel_clock.of_domain (Domain.create ~clock ~clear ~spec) design_timing
+  in
+  let o = Ladder.create ?latency pixel_clock ~pixel in
   let circuit =
     Circuit.create_exn
       ~name:"vga"
@@ -129,21 +132,57 @@ let%expect_test "the monitor finds each pixel from the sync pulses" =
     |}]
 ;;
 
-let%expect_test "with the wrong horizontal sync polarity, the picture is out of place" =
-  (* The monitor takes the end of each pulse for its start, two pixels late. *)
-  let monitor =
+(* Runs a design on [design_timing] against a monitor for [tiny] for three frames, and
+   prints what the monitor raises. *)
+let print_sync_error design_timing =
+  match
     monitor_tiny
-      ~monitor_timing:{ tiny with h_sync_positive = true }
+      ~design_timing
       ~cycles:(3 * Timing.h_total tiny * Timing.v_total tiny)
       numbered
-  in
-  print_frame monitor 0;
+  with
+  | (_ : Ladder.Sim.t) -> print_endline "no exception"
+  | exception exn -> print_endline (Exn.to_string exn)
+;;
+
+let%expect_test "with the wrong horizontal sync polarity, the pulses are the wrong width" =
+  (* The monitor takes the gaps between pulses for the pulses. *)
+  print_sync_error { tiny with h_sync_positive = true };
   [%expect
     {|
-    2300
-    6700
-    ab00
+    ("The VGA sync timing differs from the mode"
+      (what "cycles in a horizontal pulse") (measured 6) (expected 2) (cycle 9))
     |}]
+;;
+
+let%expect_test "a back porch a pixel too long makes each line a pixel too long" =
+  print_sync_error { tiny with h_back = tiny.h_back + 1 };
+  [%expect
+    {|
+    ("The VGA sync timing differs from the mode"
+      (what "cycles between horizontal pulses") (measured 9) (expected 8)
+      (cycle 10))
+    |}]
+;;
+
+let%expect_test "a back porch a line too long makes each frame a line too long" =
+  print_sync_error { tiny with v_back = tiny.v_back + 1 };
+  [%expect
+    {|
+    ("The VGA sync timing differs from the mode"
+      (what "lines between vertical pulses") (measured 7) (expected 6)
+      (cycle 57))
+    |}]
+;;
+
+let%expect_test "with a pixel latency, the first pulse after reset is still the mode's" =
+  (* The sync pins pass through [latency] more registers. If those cleared to 0, the
+     horizontal pins would show an active pulse for two cycles after reset, run on into
+     the first real one, and the monitor would raise. *)
+  let frame = Timing.h_total tiny * Timing.v_total tiny in
+  let monitor = monitor_tiny ~latency:2 ~cycles:(3 * frame) numbered in
+  printf "frames: %d\n" (Ladder.Sim.num_frames monitor);
+  [%expect {| frames: 3 |}]
 ;;
 
 let%expect_test "a pixel colour of the wrong width raises" =

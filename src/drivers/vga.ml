@@ -329,6 +329,12 @@ struct
       ; frame : int array
       ; mutable captured : int
       ; frames : int array Queue.t
+      ; mutable cycle : int
+      ; mutable h_start : int option
+        (** The cycle the last horizontal pulse started, or [None] before the first. *)
+      ; mutable hsyncs : int (** Horizontal pulses started so far. *)
+      ; mutable v_start : int option
+        (** [hsyncs] when the last vertical pulse started, or [None] before the first. *)
       }
 
     let monitor (timing : Timing.t) =
@@ -340,6 +346,10 @@ struct
       ; frame = Array.create ~len:(timing.h_visible * timing.v_visible) 0
       ; captured = 0
       ; frames = Queue.create ()
+      ; cycle = 0
+      ; h_start = None
+      ; hsyncs = 0
+      ; v_start = None
       }
     ;;
 
@@ -349,10 +359,66 @@ struct
       ((Bits.to_int bits * 255) + (max / 2)) / max
     ;;
 
+    (* Checks each pulse's period and width against the mode, horizontal ones in cycles and
+       vertical ones in horizontal pulses. A measurement needs the start of the pulse it
+       counts from. A pin active on the first sample is a pulse already under way, e.g., a
+       sync register at its power-up value of 0 before its clear sets the idle level, so
+       it starts no measurement. *)
+    let check_sync t ~hs ~vs =
+      let timing = t.timing in
+      let first = t.cycle = 0 in
+      let check what ~measured ~expected =
+        if measured <> expected
+        then
+          raise_s
+            [%message
+              "The VGA sync timing differs from the mode"
+                (what : string)
+                (measured : int)
+                (expected : int)
+                ~cycle:(t.cycle : int)]
+      in
+      if hs && (not t.last_hs) && not first
+      then (
+        Option.iter t.h_start ~f:(fun start ->
+          check
+            "cycles between horizontal pulses"
+            ~measured:(t.cycle - start)
+            ~expected:(Timing.h_total timing));
+        t.h_start <- Some t.cycle;
+        t.hsyncs <- t.hsyncs + 1);
+      if t.last_hs && not hs
+      then
+        Option.iter t.h_start ~f:(fun start ->
+          check
+            "cycles in a horizontal pulse"
+            ~measured:(t.cycle - start)
+            ~expected:timing.h_sync);
+      (* A vertical pulse starts and ends where a horizontal one starts, so [hsyncs] already
+         counts the pulse starting on this cycle. *)
+      if vs && (not t.last_vs) && not first
+      then (
+        Option.iter t.v_start ~f:(fun start ->
+          check
+            "lines between vertical pulses"
+            ~measured:(t.hsyncs - start)
+            ~expected:(Timing.v_total timing));
+        t.v_start <- Some t.hsyncs);
+      if t.last_vs && not vs
+      then
+        Option.iter t.v_start ~f:(fun start ->
+          check
+            "lines in a vertical pulse"
+            ~measured:(t.hsyncs - start)
+            ~expected:timing.v_sync)
+    ;;
+
     let model t (o : Bits.t ref O.t) =
       let timing = t.timing in
       let hs = Bool.equal (Bits.to_bool !(o.hs)) timing.h_sync_positive in
       let vs = Bool.equal (Bits.to_bool !(o.vs)) timing.v_sync_positive in
+      check_sync t ~hs ~vs;
+      t.cycle <- t.cycle + 1;
       if vs && not t.last_vs
       then (
         (* The line counter steps to 0 at the next horizontal pulse, which in a VESA mode
