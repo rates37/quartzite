@@ -244,16 +244,30 @@ struct
     let spec = Domain.reg_spec domain in
     if latency < 0
     then raise_s [%message "A VGA pixel latency is 0 or more" (latency : int)];
+    (* A sync pin and every register before it clear to the pin's idle level, so it carries
+       no pulse while the pixel clock is in reset, and none in the cycles after, while the
+       registers below still hold their clear values. *)
+    let idle ~positive = if positive then gnd else vdd in
     (* The raster's other outputs are delayed by [latency] cycles to line up with the colour
        from [pixel]. *)
-    let raster =
-      Raster.map raster ~f:(fun signal ->
-        if latency = 0 then signal else pipeline spec ~n:latency signal)
+    let delay ?clear_to signal =
+      if latency = 0
+      then signal
+      else (
+        let spec =
+          Option.value_map clear_to ~default:spec ~f:(fun clear_to ->
+            Reg_spec.override spec ~clear_to)
+        in
+        pipeline spec ~n:latency signal)
     in
-    (* A sync pin clears to its idle level, so it carries no pulse while the pixel clock is
-       in reset. *)
+    let raster =
+      { (Raster.map raster ~f:delay) with
+        hs = delay ~clear_to:(idle ~positive:timing.h_sync_positive) raster.hs
+      ; vs = delay ~clear_to:(idle ~positive:timing.v_sync_positive) raster.vs
+      }
+    in
     let sync ~positive level =
-      reg (Reg_spec.override spec ~clear_to:(if positive then gnd else vdd)) level
+      reg (Reg_spec.override spec ~clear_to:(idle ~positive)) level
     in
     let blank channel = mux2 raster.active channel (zero (width channel)) in
     let active = reg spec raster.active in
