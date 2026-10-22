@@ -242,7 +242,10 @@ module Make (_ : sig
         ]}
 
         Raises on a command the chip's timing or state does not allow, and on a refresh
-        that comes too late. *)
+        that comes too late. A read's data is on the data pins for the one cycle the
+        controller's input register takes it. Every other cycle the pins carry the
+        complement of the last word driven, so a capture on the wrong cycle reads a
+        wrong value. *)
     val model : t -> Bits.t ref O.t -> Bits.t ref I.t -> unit
 
     (** The number of each command received, by name, e.g., [("REFRESH", 3)]. *)

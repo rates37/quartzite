@@ -304,6 +304,7 @@ struct
       ; mutable cycle : int
       ; mutable reads : int
       ; mutable writes : int
+      ; mutable last_driven : int
       }
 
     let create ~clock_hz () =
@@ -319,6 +320,7 @@ struct
       ; cycle = 0
       ; reads = 0
       ; writes = 0
+      ; last_driven = 0
       }
     ;;
 
@@ -402,7 +404,12 @@ struct
           else lnot (unwritten address) land 0xffff
         in
         if ready && t.oe_low = cycles chip.t_doe then t.reads <- t.reads + 1;
+        t.last_driven <- word;
         i.dq := Bits.of_int ~width:data_bits word)
+      else
+        (* The chip drives nothing. The pins carry the complement of the last word driven,
+           so a capture after OE has risen reads a wrong value. *)
+        i.dq := Bits.of_int ~width:data_bits (lnot t.last_driven land 0xffff)
     ;;
   end
 end

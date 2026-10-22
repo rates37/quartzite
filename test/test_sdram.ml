@@ -89,8 +89,10 @@ let harness ?chip () =
 
 let bits width value = Bits.of_int ~width value
 
-(* Waits for [ready], then makes one request. Returns the data of a read. *)
-let access (t, cycle) ?(byteenable = 0b11) ~write ~address ~data () =
+(* Waits for [ready], then makes one request. Returns the data of a read. [late] reads
+   [readdata] a cycle after [readdatavalid], as a controller whose read latency is one too
+   long would. *)
+let access (t, cycle) ?(late = false) ?(byteenable = 0b11) ~write ~address ~data () =
   while not (Bits.to_bool !(t.response.ready)) do
     cycle ()
   done;
@@ -107,6 +109,7 @@ let access (t, cycle) ?(byteenable = 0b11) ~write ~address ~data () =
     while not (Bits.to_bool !(t.response.readdatavalid)) do
       cycle ()
     done;
+    if late then cycle ();
     Some (Bits.to_int !(t.response.readdata)))
 ;;
 
@@ -195,5 +198,21 @@ let%expect_test "the model raises on a command the chip's timing does not allow"
     {|
     ("The SDRAM model saw a command the chip does not allow" (rule tRCD)
       (cycle 20058) (details ((cycles 2) (needs 3))))
+    |}]
+;;
+
+let%expect_test "a read captured a cycle late gets a wrong value" =
+  let h = harness () in
+  List.iter [ 1; 2; 3 ] ~f:(fun address ->
+    ignore (access h ~write:true ~address ~data:(0x1100 * address) () : int option));
+  List.iter [ 1; 2; 3 ] ~f:(fun address ->
+    let on_time = access h ~write:false ~address ~data:0 () |> Option.value_exn in
+    let late = access h ~late:true ~write:false ~address ~data:0 () |> Option.value_exn in
+    printf "%d: on time %04x, late %04x\n" address on_time late);
+  [%expect
+    {|
+    1: on time 1100, late eeff
+    2: on time 2200, late ddff
+    3: on time 3300, late ccff
     |}]
 ;;

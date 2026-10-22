@@ -752,6 +752,7 @@ struct
       ; banks : bank array
       ; memory : (int, int) Hashtbl.t
       ; reads : (int * int) Queue.t (* the cycle to drive and the data *)
+      ; mutable last_driven : int
       ; counts : (string, int) Hashtbl.t
       }
 
@@ -774,6 +775,7 @@ struct
             })
       ; memory = Hashtbl.create (module Int)
       ; reads = Queue.create ()
+      ; last_driven = 0
       ; counts = Hashtbl.create (module String)
       }
     ;;
@@ -805,12 +807,19 @@ struct
         then fail rule [%message "" ~cycles:(now - since : int) ~needs:(cycles ns : int)]
       in
       let bit field = Bits.to_bool !field in
-      (* Read data drives the pins on the cycle the controller's input register takes it. *)
+      (* Read data drives the pins on the cycle the controller's input register takes it,
+         and on no other. Every other cycle the pins carry the complement of the last word
+         driven, so a capture a cycle early or late reads a wrong value. *)
       (match Queue.peek t.reads with
        | Some (due, data) when due = now ->
          ignore (Queue.dequeue_exn t.reads : int * int);
+         t.last_driven <- data;
          i.dq := Bits.of_int ~width:Config.data_bits data
-       | _ -> ());
+       | _ ->
+         i.dq
+         := Bits.of_int
+              ~width:Config.data_bits
+              (lnot t.last_driven land ((1 lsl Config.data_bits) - 1)));
       if not (bit o.cke)
       then t.cke_since <- None
       else (

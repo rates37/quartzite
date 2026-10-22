@@ -61,7 +61,9 @@ let harness () =
   Cyclesim.in_port sim "clear" := Bits.vdd;
   Cyclesim.cycle sim;
   Cyclesim.in_port sim "clear" := Bits.gnd;
-  let access ?(byteenable = 0b11) ~write ~address ~data () =
+  (* [late] reads [readdata] a cycle after [readdatavalid], as a controller whose read
+     latency is one too long would. *)
+  let access ?(late = false) ?(byteenable = 0b11) ~write ~address ~data () =
     while not (Bits.to_bool !(response.ready)) do
       cycle ()
     done;
@@ -78,6 +80,7 @@ let harness () =
       while not (Bits.to_bool !(response.readdatavalid)) do
         cycle ()
       done;
+      if late then cycle ();
       Some (Bits.to_int !(response.readdata)))
   in
   chip, access, cycles
@@ -158,5 +161,21 @@ let%expect_test "a clock too fast for the I/O budgets raises" =
      (clock_hz 100000000) (period_ns 10) (output_max_ns 12) (input_max_ns 12)
      (hint
       "run the controller from a clock with a period of at least the budgets"))
+    |}]
+;;
+
+let%expect_test "a read captured a cycle late gets a wrong value" =
+  let _, access, _ = harness () in
+  List.iter [ 1; 2; 3 ] ~f:(fun address ->
+    ignore (access ~write:true ~address ~data:(0x1100 * address) () : int option));
+  List.iter [ 1; 2; 3 ] ~f:(fun address ->
+    let on_time = Option.value_exn (access ~write:false ~address ~data:0 ()) in
+    let late = Option.value_exn (access ~late:true ~write:false ~address ~data:0 ()) in
+    printf "%d: on time %04x, late %04x\n" address on_time late);
+  [%expect
+    {|
+    1: on time 1100, late eeff
+    2: on time 2200, late ddff
+    3: on time 3300, late ccff
     |}]
 ;;

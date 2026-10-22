@@ -146,7 +146,9 @@ module Make (_ : sig
         and the FPGA drive the data pins at once, if WE is low for less than [t_pwe], or
         if the address or data change while WE is low. While OE is low it drives the
         word at the address once the address has been steady for [t_aa] and OE low for
-        [t_doe]. Before then it drives a placeholder value derived from the address. *)
+        [t_doe]. Before then it drives a placeholder value derived from the address.
+        While the chip drives nothing, the pins carry the complement of the last word
+        driven, so a capture after OE rises reads a wrong value. *)
     val model : t -> Bits.t ref O.t -> Bits.t ref I.t -> unit
 
     (** The number of reads and writes completed. *)
