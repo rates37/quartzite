@@ -1,0 +1,8 @@
+; The walk the memory-test examples share: write a pattern to every word, read every word
+; back and compare, and repeat with the next pass's pattern.
+
+(library
+ (name memory_walk)
+ (libraries base hardcaml)
+ (preprocess
+  (pps ppx_hardcaml ppx_jane)))

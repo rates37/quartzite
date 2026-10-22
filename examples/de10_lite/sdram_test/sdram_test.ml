@@ -22,6 +22,7 @@ open Quartzite
 module Board = Design.Make (Quartzite_de10_lite.De10_lite)
 module Sdram = Quartzite_de10_lite.Peripherals.Sdram
 open Board
+module Walk = Memory_walk.Make (Sdram)
 
 let address_bits = Sdram.address_bits
 
@@ -46,84 +47,30 @@ let create ?(words = 1 lsl address_bits) ?(backend = `Native) scope (i : Signal.
   in
   let domain = Quartzite_drivers.Sdram.Clock.domain clocks in
   let spec = Domain.reg_spec domain in
-  let open Always in
-  let address = Variable.reg spec ~width:address_bits in
-  let pass = Variable.reg spec ~width:8 in
-  let failed = Variable.reg spec ~width:1 in
-  let toggle = Variable.reg spec ~width:1 in
-  let valid = Variable.wire ~default:gnd in
-  let write = Variable.wire ~default:gnd in
-  let module State = struct
-    type t =
-      | Writing
-      | Reading
-      | Awaiting
-    [@@deriving sexp_of, compare, enumerate]
-  end
-  in
-  let state = State_machine.create (module State) spec in
   let response = Sdram.Response.Of_signal.wires () in
-  let last = address.value ==:. words - 1 in
-  let expected = pattern ~address:address.value ~pass:pass.value in
-  compile
-    [ state.switch
-        [ ( Writing
-          , [ valid <-- vdd
-            ; write <-- vdd
-            ; when_
-                response.ready
-                [ address <-- address.value +:. 1
-                ; when_ last [ address <--. 0; state.set_next Reading ]
-                ]
-            ] )
-        ; Reading, [ valid <-- vdd; when_ response.ready [ state.set_next Awaiting ] ]
-        ; ( Awaiting
-          , [ when_
-                response.readdatavalid
-                [ when_ (response.readdata <>: expected) [ failed <-- vdd ]
-                ; address <-- address.value +:. 1
-                ; state.set_next Reading
-                ; when_
-                    last
-                    [ address <--. 0
-                    ; pass <-- pass.value +:. 1
-                    ; toggle <-- ~:(toggle.value)
-                    ; state.set_next Writing
-                    ]
-                ]
-            ] )
-        ]
-    ];
-  let request =
-    { Sdram.Request.valid = valid.value
-    ; write = write.value
-    ; address = address.value
-    ; writedata = expected
-    ; byteenable = ones 2
-    }
-  in
+  let walk = Walk.create spec ~words ~pattern ~response in
   let response', pins =
     match backend with
-    | `Native -> Sdram.create clocks request ~dq:i.peripherals.sdram
+    | `Native -> Sdram.create clocks walk.request ~dq:i.peripherals.sdram
     | `Intel ->
       Sdram.Intel.create
         ~family:Device.family
         ~device
         scope
         clocks
-        request
+        walk.request
         ~dq:i.peripherals.sdram
   in
   Sdram.Response.Of_signal.assign response response';
   let locked = ~:(domain.clear) in
   { empty_output with
-    leds = concat_msb [ locked; zero (num_leds - 3); failed.value; toggle.value ]
+    leds = concat_msb [ locked; zero (num_leds - 3); walk.failed; walk.toggle ]
   ; seven_segment =
       Displays.of_alist
         (module Signal)
         ~count:num_seven_segment
-        [ 0, Seven_segment.display_hex ~digits:2 pass.value
-        ; 4, Seven_segment.display_hex ~digits:2 (sel_top address.value 8)
+        [ 0, Seven_segment.display_hex ~digits:2 walk.pass
+        ; 4, Seven_segment.display_hex ~digits:2 (sel_top walk.address 8)
         ]
   }
   |> O.update_peripherals ~f:(fun p -> { p with sdram = pins })

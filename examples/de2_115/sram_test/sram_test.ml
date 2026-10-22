@@ -16,6 +16,7 @@ open Quartzite
 module Board = Design.Make (Quartzite_de2_115.De2_115)
 module Sram = Quartzite_de2_115.Peripherals.Sram
 open Board
+module Walk = Memory_walk.Make (Sram)
 
 let address_bits = 20
 
@@ -33,74 +34,18 @@ let pattern ~address ~pass =
 let create ?(words = 1 lsl address_bits) (i : Signal.t I.t) =
   let domain = primary_domain i in
   let spec = Domain.reg_spec domain in
-  let open Always in
-  let address = Variable.reg spec ~width:address_bits in
-  let pass = Variable.reg spec ~width:8 in
-  let failed = Variable.reg spec ~width:1 in
-  let toggle = Variable.reg spec ~width:1 in
-  let valid = Variable.wire ~default:gnd in
-  let write = Variable.wire ~default:gnd in
-  let module State = struct
-    type t =
-      | Writing
-      | Reading
-      | Awaiting
-    [@@deriving sexp_of, compare, enumerate]
-  end
-  in
-  let state = State_machine.create (module State) spec in
   let response = Sram.Response.Of_signal.wires () in
-  let last = address.value ==:. words - 1 in
-  let expected = pattern ~address:address.value ~pass:pass.value in
-  compile
-    [ state.switch
-        [ ( Writing
-          , [ valid <-- vdd
-            ; write <-- vdd
-            ; when_
-                response.ready
-                [ address <-- address.value +:. 1
-                ; when_ last [ address <--. 0; state.set_next Reading ]
-                ]
-            ] )
-        ; Reading, [ valid <-- vdd; when_ response.ready [ state.set_next Awaiting ] ]
-        ; ( Awaiting
-          , [ when_
-                response.readdatavalid
-                [ when_ (response.readdata <>: expected) [ failed <-- vdd ]
-                ; address <-- address.value +:. 1
-                ; state.set_next Reading
-                ; when_
-                    last
-                    [ address <--. 0
-                    ; pass <-- pass.value +:. 1
-                    ; toggle <-- ~:(toggle.value)
-                    ; state.set_next Writing
-                    ]
-                ]
-            ] )
-        ]
-    ];
-  let response', pins =
-    Sram.create
-      domain
-      { Sram.Request.valid = valid.value
-      ; write = write.value
-      ; address = address.value
-      ; writedata = expected
-      ; byteenable = ones 2
-      }
-      ~dq:i.peripherals.sram
-  in
+  let walk = Walk.create spec ~words ~pattern ~response in
+  let response', pins = Sram.create domain walk.request ~dq:i.peripherals.sram in
   Sram.Response.Of_signal.assign response response';
   { empty_output with
-    leds = uresize (concat_msb [ failed.value; toggle.value ]) num_leds
+    leds = uresize (concat_msb [ walk.failed; walk.toggle ]) num_leds
   ; seven_segment =
       Displays.of_alist
         (module Signal)
         ~count:num_seven_segment
-        [ 0, Seven_segment.display_hex ~digits:2 pass.value
-        ; 4, Seven_segment.display_hex ~digits:2 (sel_top address.value 8)
+        [ 0, Seven_segment.display_hex ~digits:2 walk.pass
+        ; 4, Seven_segment.display_hex ~digits:2 (sel_top walk.address 8)
         ]
   }
   |> O.update_peripherals ~f:(fun p -> { p with sram = pins })
