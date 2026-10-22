@@ -179,3 +179,73 @@ let%expect_test "a read captured a cycle late gets a wrong value" =
     3: on time 3300, late ccff
     |}]
 ;;
+
+(* Drives the pins by hand one cycle per step and prints what the model raises. *)
+let drive_pins ?chip steps =
+  let model = Tiny.Model.create ?chip ~clock_hz () in
+  let o = Tiny.O.map Tiny.O.port_widths ~f:(fun width -> ref (Bits.zero width)) in
+  let i = Tiny.I.map Tiny.I.port_widths ~f:(fun width -> ref (Bits.zero width)) in
+  match
+    List.iter steps ~f:(fun step ->
+      step o;
+      Tiny.Model.model model o i)
+  with
+  | () -> print_endline "no exception"
+  | exception exn -> print_endline (Exn.to_string exn)
+;;
+
+(* One cycle of the pins: OE and WE each low or high, the FPGA driving [data] or not. Both
+   byte lanes on and CE low throughout. *)
+let pins ~oe ~we ?data ~address (o : Bits.t ref Tiny.O.t) =
+  o.addr := Bits.of_int ~width:8 address;
+  o.oe_n := Bits.of_bool (not oe);
+  o.we_n := Bits.of_bool (not we);
+  o.dq := Bits.of_int ~width:16 (Option.value data ~default:0);
+  o.dq_oe := if Option.is_some data then Bits.ones 16 else Bits.zero 16
+;;
+
+let%expect_test "the model raises when the FPGA drives as OE rises" =
+  drive_pins
+    [ pins ~oe:true ~we:false ~address:1
+    ; pins ~oe:true ~we:false ~address:1
+    ; pins ~oe:false ~we:false ~data:0x1234 ~address:1
+    ];
+  [%expect
+    {|
+    ("The SRAM model saw the pins do what the chip does not allow"
+      (rule "the FPGA drove the data pins within tHZOE of OE rising") (cycle 2)
+      (details ((cycles 0) (needs 1))))
+    |}]
+;;
+
+let%expect_test "the model raises on an address set up for less than tAW" =
+  (* tAW of 30 ns is 2 cycles at 50 MHz. The address changes as WE falls. *)
+  drive_pins
+    ~chip:{ Sram.Chip.is61wv102416bll_10 with t_aw = 30. }
+    [ pins ~oe:false ~we:false ~data:0x1234 ~address:1
+    ; pins ~oe:false ~we:true ~data:0x1234 ~address:2
+    ; pins ~oe:false ~we:false ~data:0x1234 ~address:2
+    ];
+  [%expect
+    {|
+    ("The SRAM model saw the pins do what the chip does not allow"
+      (rule "the address was set up for less than tAW before WE rose") (cycle 2)
+      (details ((cycles 1) (needs 2))))
+    |}]
+;;
+
+let%expect_test "the model raises on data set up for less than tSD" =
+  (* tSD of 30 ns is 2 cycles at 50 MHz. The data changes as WE falls. *)
+  drive_pins
+    ~chip:{ Sram.Chip.is61wv102416bll_10 with t_sd = 30. }
+    [ pins ~oe:false ~we:false ~data:0x1111 ~address:2
+    ; pins ~oe:false ~we:true ~data:0x1234 ~address:2
+    ; pins ~oe:false ~we:false ~data:0x1234 ~address:2
+    ];
+  [%expect
+    {|
+    ("The SRAM model saw the pins do what the chip does not allow"
+      (rule "the data was set up for less than tSD before WE rose") (cycle 2)
+      (details ((cycles 1) (needs 2))))
+    |}]
+;;

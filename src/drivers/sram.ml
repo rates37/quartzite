@@ -293,30 +293,44 @@ struct
   module Model = struct
     type t =
       { clock_hz : int
+      ; chip : Chip.t
       ; memory : (int, int) Hashtbl.t
       ; mutable last_address : int
       ; mutable address_steady : int (* cycles the address has held *)
+      ; mutable last_data : int
+      ; mutable data_steady : int (* cycles [o.dq] has held *)
+      ; mutable released : int (* the last cycle the chip stopped driving the data pins *)
       ; mutable oe_low : int
       ; mutable we_low : int
       ; mutable write_address : int
       ; mutable write_data : int
       ; mutable write_lanes : int
+      ; mutable write_address_steady : int (* as of the last cycle WE was low *)
+      ; mutable write_data_steady : int
+      ; mutable read_counted : bool (* this read's word has been counted *)
       ; mutable cycle : int
       ; mutable reads : int
       ; mutable writes : int
       ; mutable last_driven : int
       }
 
-    let create ~clock_hz () =
+    let create ?(chip = Config.chip) ~clock_hz () =
       { clock_hz
+      ; chip
       ; memory = Hashtbl.create (module Int)
       ; last_address = -1
       ; address_steady = 0
+      ; last_data = -1
+      ; data_steady = 0
+      ; released = Int.min_value / 2
       ; oe_low = 0
       ; we_low = 0
       ; write_address = 0
       ; write_data = 0
       ; write_lanes = 0
+      ; write_address_steady = 0
+      ; write_data_steady = 0
+      ; read_counted = false
       ; cycle = 0
       ; reads = 0
       ; writes = 0
@@ -329,7 +343,7 @@ struct
     let unwritten address = address * 0x9E37 lxor (address lsr 5) land 0xffff
 
     let model t (o : Bits.t ref O.t) (i : Bits.t ref I.t) =
-      let chip = Config.chip in
+      let chip = t.chip in
       let cycles ns = cycles ~clock_hz:t.clock_hz ns in
       let now = t.cycle in
       t.cycle <- t.cycle + 1;
@@ -349,6 +363,12 @@ struct
       else (
         t.address_steady <- 1;
         t.last_address <- address);
+      let data = Bits.to_int !(o.dq) in
+      if data = t.last_data
+      then t.data_steady <- t.data_steady + 1
+      else (
+        t.data_steady <- 1;
+        t.last_data <- data);
       (* One bit set per selected byte lane. *)
       let lanes = (if bit o.lb_n then 0 else 0b01) lor if bit o.ub_n then 0 else 0b10 in
       let fpga_drives = Bits.to_int !(o.dq_oe) <> 0 in
@@ -356,6 +376,14 @@ struct
       let writing = selected && (not (bit o.we_n)) && lanes <> 0 in
       if reading && fpga_drives
       then fail "the chip and the FPGA both drive the data pins" [%message ""];
+      if t.oe_low > 0 && not reading then t.released <- now;
+      (* The chip's outputs take up to tHZOE to release after OE rises, so must
+         not drive within that time. *)
+      if (not reading) && fpga_drives && now - t.released < cycles chip.t_hzoe
+      then
+        fail
+          "the FPGA drove the data pins within tHZOE of OE rising"
+          [%message "" ~cycles:(now - t.released : int) ~needs:(cycles chip.t_hzoe : int)];
       (* Writes: the chip takes the word when WE rises. *)
       if writing
       then (
@@ -363,13 +391,14 @@ struct
         then fail "the address changed while WE was low" [%message ""];
         if Bits.to_int !(o.dq_oe) <> 0xffff
         then fail "WE low without the FPGA driving every data pin" [%message ""];
-        let data = Bits.to_int !(o.dq) in
         if t.we_low > 0 && (data <> t.write_data || lanes <> t.write_lanes)
         then fail "the data or the byte lanes changed while WE was low" [%message ""];
         t.we_low <- t.we_low + 1;
         t.write_address <- address;
         t.write_data <- data;
-        t.write_lanes <- lanes)
+        t.write_lanes <- lanes;
+        t.write_address_steady <- t.address_steady;
+        t.write_data_steady <- t.data_steady)
       else if t.we_low > 0
       then (
         if t.we_low < cycles chip.t_pwe
@@ -377,6 +406,19 @@ struct
           fail
             "WE low for less than tWE"
             [%message "" ~cycles:(t.we_low : int) ~needs:(cycles chip.t_pwe : int)];
+        (* Setup to the end of the write which is WE rising. *)
+        if t.write_address_steady < cycles chip.t_aw
+        then
+          fail
+            "the address was set up for less than tAW before WE rose"
+            [%message
+              "" ~cycles:(t.write_address_steady : int) ~needs:(cycles chip.t_aw : int)];
+        if t.write_data_steady < cycles chip.t_sd
+        then
+          fail
+            "the data was set up for less than tSD before WE rose"
+            [%message
+              "" ~cycles:(t.write_data_steady : int) ~needs:(cycles chip.t_sd : int)];
         let old =
           Hashtbl.find t.memory t.write_address
           |> Option.value ~default:(unwritten t.write_address)
@@ -393,6 +435,7 @@ struct
         t.we_low <- 0);
       (* Reads: the word once the address and OE have been steady long enough. *)
       t.oe_low <- (if reading then t.oe_low + 1 else 0);
+      if (not reading) || t.address_steady = 1 then t.read_counted <- false;
       if reading
       then (
         let ready =
@@ -403,7 +446,10 @@ struct
           then Hashtbl.find t.memory address |> Option.value ~default:(unwritten address)
           else lnot (unwritten address) land 0xffff
         in
-        if ready && t.oe_low = cycles chip.t_doe then t.reads <- t.reads + 1;
+        if ready && not t.read_counted
+        then (
+          t.reads <- t.reads + 1;
+          t.read_counted <- true);
         t.last_driven <- word;
         i.dq := Bits.of_int ~width:data_bits word)
       else

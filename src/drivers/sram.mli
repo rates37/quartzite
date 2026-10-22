@@ -139,19 +139,28 @@ module Make (_ : sig
   module Model : sig
     type t
 
-    (** [clock_hz] is the controller's clock. *)
-    val create : clock_hz:int -> unit -> t
+    (** [clock_hz] is the controller's clock. [chip] defaults to the [chip] the
+        controller was made with. A test passes another to check that the model catches
+        a timing the controller breaks. *)
+    val create : ?chip:Chip.t -> clock_hz:int -> unit -> t
 
-    (** The per-cycle function to pass to [Board_sim.Make(B).attach]. Raises if the chip
-        and the FPGA drive the data pins at once, if WE is low for less than [t_pwe], or
-        if the address or data change while WE is low. While OE is low it drives the
+    (** The per-cycle function to pass to [Board_sim.Make(B).attach]. Raises if:
+        - the chip and the FPGA drive the data pins at once;
+        - the FPGA drives the data pins within [t_hzoe] of OE rising;
+        - WE is low for less than [t_pwe];
+        - the address or data change while WE is low;
+        - the address is set up for less than [t_aw] or the data for less than [t_sd],
+          before WE rises.
+
+        While OE is low it drives the
         word at the address once the address has been steady for [t_aa] and OE low for
         [t_doe]. Before then it drives a placeholder value derived from the address.
         While the chip drives nothing, the pins carry the complement of the last word
         driven, so a capture after OE rises reads a wrong value. *)
     val model : t -> Bits.t ref O.t -> Bits.t ref I.t -> unit
 
-    (** The number of reads and writes completed. *)
+    (** The number of reads and writes completed. A read counts once, on the first
+        cycle its word is on the pins. *)
     val reads : t -> int
 
     val writes : t -> int
