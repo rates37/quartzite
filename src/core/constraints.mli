@@ -61,7 +61,9 @@ module Make (_ : Board_intf.S) : sig
 
       The pins in [Build_inputs.pins_left_off] take the rest of the .sdc with them:
       [Sdc.without_ports] drops a constraint whose port or clock collection names only
-      those, and drops a clock from every group that lists it.
+      those, and drops a clock from every group that lists it. A clock whose creating
+      constraint is dropped, e.g., a generated clock on a port left off, is gone too, so
+      the constraints that name only it are dropped as well.
 
       The board's [related_clock_groups] becomes one set_clock_groups -asynchronous
       covering every clock: one group per list, and a group of its own for every clock in

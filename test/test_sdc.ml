@@ -309,3 +309,46 @@ let%expect_test "[without_ports] takes out what a design's top level does not ha
     set_false_path -from [get_ports {sw[*]}]
     |}]
 ;;
+
+let%expect_test "a generated clock on a port left off takes its constraints with it" =
+  let module Constraints = Constraints.Make (Quartzite_de10_lite.De10_lite) in
+  (* A clock forwarded out of [vga_hs], and an output delay on [vga_vs] against it. *)
+  let forwarded =
+    Build_inputs.sdc
+      [ Create_generated_clock
+          { name = "forwarded"
+          ; source = Clocks [ "clk50" ]
+          ; target = Ports [ "vga_hs" ]
+          ; multiply_by = None
+          ; divide_by = None
+          ; phase_degrees = None
+          ; invert = false
+          }
+      ; Output_delay
+          { clock = "forwarded"
+          ; min_ns = 0.
+          ; max_ns = 1.
+          ; ports = [ "vga_vs" ]
+          ; add_delay = false
+          }
+      ]
+  in
+  let show build_inputs =
+    Constraints.sdc ~build_inputs ()
+    |> String.split_lines
+    |> List.filter ~f:(String.is_substring ~substring:"forwarded")
+    |> List.iter ~f:print_endline
+  in
+  print_endline "vga_hs on the top level:";
+  show forwarded;
+  print_endline "vga_hs left off:";
+  show (Build_inputs.combine forwarded (Build_inputs.leave_pins_off [ "vga_hs" ]));
+  [%expect
+    {|
+    vga_hs on the top level:
+    create_generated_clock -name forwarded -source [get_clocks {clk50}] [get_ports {vga_hs}]
+    set_output_delay -clock forwarded -min 0.000 [get_ports {vga_vs}]
+    set_output_delay -clock forwarded -max 1.000 [get_ports {vga_vs}]
+    vga_hs left off:
+    |}]
+;;

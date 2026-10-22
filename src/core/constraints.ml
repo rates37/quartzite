@@ -137,7 +137,22 @@ module Make (B : Board_intf.S) = struct
         ; B.Peripherals.sdc_constraints
         ; Build_inputs.sdc_constraints build_inputs
         ]
-      |> List.filter_map ~f:(Sdc.without_ports ~ports_gone ~clocks_gone)
+    in
+    (* Dropping a constraint that creates a clock, e.g., a generated clock on a port left
+       off, takes that clock away too. A second pass drops what names only those. *)
+    let created constraints =
+      List.filter_map constraints ~f:Sdc.created_clock |> Set.of_list (module String)
+    in
+    let first =
+      List.filter_map constraints ~f:(Sdc.without_ports ~ports_gone ~clocks_gone)
+    in
+    let dropped = Set.diff (created constraints) (created first) in
+    let constraints =
+      List.filter_map
+        first
+        ~f:
+          (Sdc.without_ports ~ports_gone ~clocks_gone:(fun name ->
+             clocks_gone name || Set.mem dropped name))
       |> Sdc.sort
     in
     (* Groups are separated by one blank line. A group with no lines (e.g. a false path

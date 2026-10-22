@@ -264,6 +264,22 @@ let sort constraints =
   List.stable_sort constraints ~compare:(Comparable.lift [%compare: int * int] ~f:rank)
 ;;
 
+let created_clock = function
+  | Create_clock clock -> Some clock.name
+  | Create_virtual_clock { name; _ } | Create_generated_clock { name; _ } -> Some name
+  | Derive_pll_clocks
+  | Derive_clock_uncertainty
+  | Input_delay _
+  | Output_delay _
+  | False_path _
+  | Multicycle _
+  | Max_delay _
+  | Min_delay _
+  | Asynchronous_clock_groups _
+  | Exclusive_clock_groups _
+  | Raw _ -> None
+;;
+
 let without_ports t ~ports_gone ~clocks_gone =
   let open Option.Let_syntax in
   (* [None] when a collection named something and every name has gone. *)

@@ -175,6 +175,10 @@ val false_path_to_pins : Pin.t list -> t
     have, or naming one twice. *)
 val asynchronous_clock_groups : clocks:Clock.t list -> related:Clock.t list list -> t
 
+(** The name of the clock [t] creates, for [Create_clock], [Create_virtual_clock] and
+    [Create_generated_clock]. [None] for every other constraint. *)
+val created_clock : t -> string option
+
 (** [t] with the ports and clocks a design's top level does not have taken out of it, or
     [None] when it would then constrain nothing.
 
