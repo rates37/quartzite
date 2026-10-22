@@ -765,7 +765,9 @@ struct
 
     (* The value a word that was never written reads as. *)
     let unwritten address =
-      address * 0x9E3779B1 lxor (address lsr 7) land ((1 lsl Config.data_bits) - 1)
+      Int.bit_and
+        (Int.bit_xor (address * 0x9E3779B1) (address lsr 7))
+        ((1 lsl Config.data_bits) - 1)
     ;;
 
     let model t (o : Bits.t ref O.t) (i : Bits.t ref I.t) =
@@ -924,7 +926,7 @@ struct
                     then word
                     else (
                       let mask = 0xff lsl (8 * byte) in
-                      word land lnot mask lor (data land mask)))
+                      Int.bit_or (word land lnot mask) (data land mask)))
                 in
                 Hashtbl.set t.memory ~key:address ~data:merged;
                 b.written <- now

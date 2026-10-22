@@ -225,7 +225,7 @@ module Console = struct
                 [ take <-- vdd
                 ; after_carriage_return <-- is '\r'
                 ; if_
-                    (character >=:. 0x20 &: (character <=:. 0x7e))
+                    (reduce ~f:( &: ) [ character >=:. 0x20; character <=:. 0x7e ])
                     [ write_enable <-- vdd
                     ; write_column <-- column.value
                     ; write_character <-- character
@@ -238,7 +238,9 @@ module Console = struct
                        (is '\r' |: (is '\n' &: ~:(after_carriage_return.value)))
                        new_line
                   @@ elif
-                       (is '\b' |: (character ==:. 0x7f) &: (column.value <>:. 0))
+                       (reduce
+                          ~f:( &: )
+                          [ is '\b' |: (character ==:. 0x7f); column.value <>:. 0 ])
                        [ column <-- column.value -:. 1
                        ; write_enable <-- vdd
                        ; write_column <-- column.value -:. 1

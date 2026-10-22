@@ -198,7 +198,7 @@ let finish t =
 ;;
 
 let rising t ~sdi =
-  t.shift_in <- (t.shift_in lsl 1) lor Bool.to_int sdi land 0xFF;
+  t.shift_in <- Int.bit_and (Int.bit_or (t.shift_in lsl 1) (Bool.to_int sdi)) 0xFF;
   t.bits <- t.bits + 1;
   if t.bits % 8 = 0
   then (

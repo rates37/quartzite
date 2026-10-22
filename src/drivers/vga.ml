@@ -40,21 +40,24 @@ let raster ~clock ~clear (timing : Timing.t) =
         (Reg_spec.override spec ~clear_to:(of_int ~width:y_bits v_sync_start))
         ~enable:end_of_line
         (mux2 (y ==:. v_total - 1) (zero y_bits) (y +:. 1));
-  let in_h_sync = x >=:. h_sync_start &: (x <:. h_sync_start + timing.h_sync) in
+  let in_h_sync =
+    reduce ~f:( &: ) [ x >=:. h_sync_start; x <:. h_sync_start + timing.h_sync ]
+  in
   (* The vertical pulse starts and ends where a horizontal one starts. *)
   let v_sync_end = v_sync_start + timing.v_sync in
   let in_v_sync =
-    y
-    ==:. v_sync_start
-    &: (x >=:. h_sync_start)
-    |: (y >:. v_sync_start &: (y <:. v_sync_end))
-    |: (y ==:. v_sync_end &: (x <:. h_sync_start))
+    let from_first_pulse =
+      reduce ~f:( &: ) [ y ==:. v_sync_start; x >=:. h_sync_start ]
+    in
+    let lines_between = reduce ~f:( &: ) [ y >:. v_sync_start; y <:. v_sync_end ] in
+    let to_last_pulse = reduce ~f:( &: ) [ y ==:. v_sync_end; x <:. h_sync_start ] in
+    reduce ~f:( |: ) [ from_first_pulse; lines_between; to_last_pulse ]
   in
   let level ~positive pulse = if positive then pulse else ~:pulse in
   let start_of_line = x ==:. 0 in
   { Raster.x
   ; y
-  ; active = x <:. timing.h_visible &: (y <:. timing.v_visible)
+  ; active = reduce ~f:( &: ) [ x <:. timing.h_visible; y <:. timing.v_visible ]
   ; hs = level ~positive:timing.h_sync_positive in_h_sync
   ; vs = level ~positive:timing.v_sync_positive in_v_sync
   ; start_of_frame = start_of_line &: (y ==:. 0)

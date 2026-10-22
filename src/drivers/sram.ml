@@ -324,7 +324,10 @@ struct
 
     let reads t = t.reads
     let writes t = t.writes
-    let unwritten address = address * 0x9E37 lxor (address lsr 5) land 0xffff
+
+    let unwritten address =
+      Int.bit_and (Int.bit_xor (address * 0x9E37) (address lsr 5)) 0xffff
+    ;;
 
     let model t (o : Bits.t ref O.t) (i : Bits.t ref I.t) =
       let chip = t.chip in
@@ -414,7 +417,7 @@ struct
         Hashtbl.set
           t.memory
           ~key:t.write_address
-          ~data:(old land keep lor (t.write_data land lnot keep land 0xffff));
+          ~data:(Int.bit_or (old land keep) (t.write_data land lnot keep land 0xffff));
         t.writes <- t.writes + 1;
         t.we_low <- 0);
       (* Reads: the word once the address and OE have been steady long enough. *)
