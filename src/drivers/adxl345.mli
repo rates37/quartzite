@@ -33,13 +33,13 @@ open Quartzite
       G16     13     -4096 to 4095      256
     v}
 
-    Datasheet's typical sensitivity is 256 counts per g, and each part varies by a few
-    percent from it.
+    256 counts per g is the datasheet's typical sensitivity. Each part varies from it by a
+    few percent.
 
     {2 Pins}
 
     The chip's SDI is the FPGA's output and SDO its input. Each pin changes at most once
-    per half SCLK period (250 ns) so the pins get false paths rather than delay budgets.
+    per half SCLK period (250 ns), so the pins get false paths, not delay budgets.
     SDO and INT1 pass through two registers each before use. *)
 
 module Axes : sig
@@ -60,7 +60,7 @@ module Range : sig
     | G16
   [@@deriving sexp_of, compare, enumerate]
 
-  (** The bits of each axis the range uses from 10 at [G2] to 13 at [G16]. *)
+  (** The bits of each axis the range uses, from 10 at [G2] to 13 at [G16]. *)
   val significant_bits : t -> int
 end
 
@@ -76,7 +76,7 @@ module Data_rate : sig
   [@@deriving sexp_of, compare, enumerate]
 end
 
-(** The register writes [create] makes (as (address, value)) in order. *)
+(** The register writes [create] makes, in order, as (address, value) pairs. *)
 val init_writes : range:Range.t -> data_rate:Data_rate.t -> (int * int) list
 
 module Make (_ : sig

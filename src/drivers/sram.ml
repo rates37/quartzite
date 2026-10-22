@@ -132,7 +132,7 @@ struct
     |> Pin.port_patterns
   ;;
 
-  (* [sram_ce_n] is held low so it has no register and no path. *)
+  (* [sram_ce_n] is held low, so it has no register and no path. *)
   let output_ports =
     ports_of
       [ "sram_addr"; "sram_dq"; "sram_oe_n"; "sram_we_n"; "sram_ub_n"; "sram_lb_n" ]
@@ -151,9 +151,9 @@ struct
       (cycles ~clock_hz (through chip.t_aa -. period_ns ~clock_hz))
   ;;
 
-  (* WE low long enough for the pulse width and for the data, which changes with the WE
-     signal's falling edge, to be set up at its rising edge, whatever the skew between
-     the two within the output budgets. *)
+  (* WE stays low long enough for the pulse width, and for the data to be set up at WE's
+     rising edge, whatever the skew between the two within the output budgets. The data
+     changes with WE's falling edge. *)
   let write_cycles ~clock_hz =
     let chip = Config.chip in
     let skew = output_max_ns -. output_min_ns in
@@ -261,7 +261,7 @@ struct
           ; Hold, [ dq_oe <--. 0; lanes <--. 0; state.set_next Idle ]
           ]
       ];
-    (* No clear so the register fits in the data pins' I/O cells. The data is captured
+    (* The register has no clear, so it fits in the data pins' I/O cells. The data is captured
        on the clock edge that ends the last OE cycle. *)
     let captured = reg (Reg_spec.create () ~clock:domain.clock) dq.dq in
     let readdatavalid = reg spec issue_read.value in
@@ -334,7 +334,7 @@ struct
       else (
         t.address_steady <- 1;
         t.last_address <- address);
-      (* Bit set for each byte lane selected. *)
+      (* One bit set per selected byte lane. *)
       let lanes = (if bit o.lb_n then 0 else 0b01) lor if bit o.ub_n then 0 else 0b10 in
       let fpga_drives = Bits.to_int !(o.dq_oe) <> 0 in
       let reading = selected && (not (bit o.oe_n)) && bit o.we_n && lanes <> 0 in

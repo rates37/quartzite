@@ -101,8 +101,8 @@ module Make (B : Board_intf.S) = struct
       Option.bind (List.Assoc.find constants port ~equal:String.equal) ~f:(fun bits ->
         bits.(bit))
     in
-    (* The value driven onto a pin that never drives, or an output enable that is a
-       constant reach no real pin so neither keeps an input in use. *)
+    (* The value for a pin that never drives, and an output enable that is a constant,
+       reach no real pin, so neither keeps an input in use. *)
     let ignore_output port bit =
       List.exists B.Peripherals.tristate_ports ~f:(fun tristate ->
         (String.equal port tristate.output
@@ -222,9 +222,9 @@ module Make (B : Board_intf.S) = struct
     keep_instances top kept
   ;;
 
-  (* Every port of the core is the board's at the board's width. Or, one the design declared
-     with [Core_port] at its declared width. Hardcaml's own check would refuse the declared
-     ports so it is relaxed and this takes its place. *)
+  (* Every port of the core is either the board's, at the board's width, or one the design
+     declared with [Core_port], at its declared width. Hardcaml's own port check rejects the
+     declared ports, so it is relaxed and this check replaces it. *)
   let check_ports circuit (declared : Core_port.declared list) =
     let check ~direction ~board ports =
       List.iter ports ~f:(fun port ->

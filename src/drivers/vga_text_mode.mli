@@ -10,7 +10,7 @@ open Quartzite
     dual-port memory with one port on each clock.
 
     A board applies [Make] in [Vga.Make], as [Peripherals.Vga.Text_mode]. [Console] turns a
-    stream of bytes like [Jtag_uart]'s, into writes and scrolling.
+    stream of bytes, such as [Jtag_uart]'s, into writes and scrolling.
 
     {2 Scrolling}
 
@@ -20,8 +20,8 @@ open Quartzite
     ago, so the writer clears it first. [Console] does.
 
     [scroll] crosses to the pixel clock as a Gray code, so each bit can pass through its own
-    synchronizer. That only holds while [scroll] changes by at most 1 at a time, and stays
-    for a few pixel clock cycles. *)
+    synchronizer. This works only while [scroll] changes by at most 1 at a time and then
+    holds for a few pixel clock cycles. *)
 
 (** The number of columns of [timing]'s visible area: [h_visible / 8]. *)
 val columns : Vga_timing.t -> int
@@ -48,12 +48,12 @@ module Write : sig
   include Interface.S with type 'a t := 'a t
 end
 
-(** What [Make] makes given the board's VGA output type [video]. *)
+(** The result of [Make], given the board's VGA output type [video]. *)
 module type S = sig
   type video
 
   (** The VGA pins showing the character buffer written through [write] on
-      [write_clock]. Characters are [foreground] on [background]. Both 24-bit colours and
+      [write_clock]. Characters are [foreground] on [background], both 24-bit colours,
       white on black by default.
 
       [device] is a design's [Device]: the buffer and the font each take block RAM, and
@@ -89,7 +89,8 @@ module Make (Video : sig
     val of_rgb24 : int -> Signal.t Rgb.t
   end) : S with type video := Video.video
 
-(** A text console: bytes in -> characters on the screen, and scrolling once at the bottom.
+(** A text console: bytes in, characters on the screen, and scrolling once the cursor
+    reaches the bottom.
 
     A printable byte (0x20 to 0x7E) is written at the cursor, which then moves right and
     to the next line past the last column. A carriage return or a line feed moves the
@@ -109,8 +110,7 @@ module Console : sig
   (** 64. *)
   val fifo_depth : int
 
-  (** A console for [timing]'s screen, in [domain] which is the clock passed to
-      [create]'s [write_clock]. [byte] is valid for one cycle per byte as
-      [Jtag_uart.O.rx] is. *)
+  (** A console for [timing]'s screen, in [domain], whose clock is [create]'s
+      [write_clock]. [byte] is valid for one cycle per byte, as [Jtag_uart.O.rx] is. *)
   val create : Domain.t -> Vga_timing.t -> byte:Signal.t With_valid.t -> t
 end

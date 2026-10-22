@@ -152,9 +152,9 @@ let gate_flags =
   }
 ;;
 
-(* The board's pins that the project's .qsf assigns. A design's top level excludes ports/
-   pins it does not use, and the .qsf doesn't assign a location to it, so those are the pins
-   to compare the placement against. With no .qsf to read, the whole table. *)
+(* The board's pins that the project's .qsf assigns. A design's top level has no port for a
+   pin it does not use, and the .qsf assigns that pin no location, so only the assigned pins
+   are compared against the placement. With no .qsf to read, the whole table. *)
 let pins_to_check (module B : Board_intf.S) ~qsf =
   match qsf with
   | Some file when Stdlib.Sys.file_exists file ->

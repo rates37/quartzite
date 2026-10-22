@@ -55,7 +55,7 @@ module Basic = struct
   ;;
 
   (* The other pin groups (VGA, SDRAM, GPIO, Arduino, accelerometer) reach the .qsf through
-     peripherals once each is wired up. *)
+     [Peripherals]. *)
   module Pins = struct
     let core =
       List.concat

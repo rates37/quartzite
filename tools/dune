@@ -1,4 +1,5 @@
-; Generators for committed device data.
+; extract_banks generates committed device data. gen_font generates the drivers' font
+; module at build time.
 
 (executable
  (name extract_banks)

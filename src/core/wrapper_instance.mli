@@ -9,7 +9,7 @@ open! Base
       The wrapper declares the whole group as an [output] or [inout] pin and connects it
       to the module, not to the core. The core's own port for those pins is left
       unconnected, so the board's peripheral for them does nothing.
-    - a port the design added to the core with [Core_port] by name.
+    - a port the design added to the core with [Core_port], by name.
 
     A design contributes one through [Build_inputs.wrapper_instance], with the source of
     the module, e.g., a [.qsys] through [External_rtl.Source]. *)
@@ -27,5 +27,5 @@ type t =
   }
 [@@deriving sexp_of, equal]
 
-(** The pin groups the instance taken by port name. *)
+(** The pin groups the instance takes, by port name. *)
 val pin_ports : t -> string list

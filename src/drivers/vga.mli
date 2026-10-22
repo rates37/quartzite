@@ -32,8 +32,8 @@ open Quartzite
     asynchronous groups, so a path between them is not analysed as if the two were
     related. Cross between them through a synchronizer or a dual-port memory.
 
-    [create] adds an output delay on every colour and sync port against the pixel clock.
-    From the DAC's own numbers. See [Resistor_ladder] and [Adv7123]. *)
+    [create] adds an output delay on every colour and sync port against the pixel clock,
+    from the DAC's own numbers. See [Resistor_ladder] and [Adv7123]. *)
 
 module Timing = Vga_timing
 
@@ -88,11 +88,11 @@ end
 (** Resistors from each colour pin to the connector, as on the DE10-Lite. No pins
     besides colour and sync.
 
-    A resistor ladder has no clock and a monitor samples the analog level at a phase of
-    its own.No setup and hold numbers exist to constrain against. What does matter is
-    the skew between the pins. Consider a colour bit that reaches the connector late. It
-    will show as a fringe of the wrong colour at an edge. The constraint asks every colour
-    and sync pin to settle within half a pixel of the pixel clock edge that launched it. *)
+    A resistor ladder has no clock, and a monitor samples the analog level at a phase of
+    its own, so no setup and hold numbers exist to constrain against. The skew between the
+    pins still counts: a colour bit that reaches the connector late shows as a fringe of
+    the wrong colour at an edge. The constraint requires every colour and sync pin to
+    settle within half a pixel of the pixel clock edge that launched it. *)
 module Resistor_ladder : Dac with module O = Interface.Empty
 
 (** An Analog Devices ADV7123 triple 10-bit DAC (as on the DE2-115). It samples colour,
@@ -141,7 +141,7 @@ module Make (Config : sig
         [vga_vs] and the [Dac]'s ports. *)
     val pins : Pin.t list
   end) : sig
-  (** A colour as the DAC input expects. *)
+  (** A colour at the widths of the DAC's inputs. *)
   module Rgb : sig
     type 'a t =
       { r : 'a
@@ -170,10 +170,10 @@ module Make (Config : sig
     include Interface.S with type 'a t := 'a t
   end
 
-  (** One group, named ["vga"] holding [Config.pins]. *)
+  (** One group, named ["vga"], holding [Config.pins]. *)
   val pin_groups : (string * Pin.t list) list
 
-  (** Empty. The constraints need the pixel clock's name so [create] contributes them. *)
+  (** Empty. The constraints need the pixel clock's name, so [create] contributes them. *)
   val sdc_constraints : Sdc.t list
 
   (** Empty. *)
@@ -185,8 +185,8 @@ module Make (Config : sig
 
   (** The VGA pins for a picture whose colour at each pixel is [pixel ~x ~y], with [x] and
       [y] as in [Raster]. [pixel]'s colour appears [latency] cycles after the position it
-      was given which defaults to 0. A [pixel] that reads a memory (as [Text_mode] and
-      [Framebuffer] do), passes the memory's read latency, and [create] delays the sync
+      was given. [latency] defaults to 0. A [pixel] that reads a memory, as [Text_mode] and
+      [Framebuffer] do, passes the memory's read latency, and [create] delays the sync
       pulses and the blanking by the same number of cycles.
 
       Every pin passes through one register on the pixel clock, so the pins change
@@ -202,7 +202,7 @@ module Make (Config : sig
     -> Signal.t O.t
 
   (** A 24-bit colour, 0xRRGGBB, as the DAC takes it. A channel narrower than 8 bits keeps
-      the top bits of the colour. A design can write its colours in 24 bits andshow them
+      the top bits of the colour. A design can write its colours in 24 bits and show them
       at full depth where the DAC has 8 bits per channel and at the nearest level where it
       has fewer. *)
   val of_rgb24 : int -> Signal.t Rgb.t
@@ -234,8 +234,8 @@ module Make (Config : sig
           Sim.attach sim (fun o _ -> Vga.Sim.model monitor o.vga)
         ]}
 
-        It samples the pins once per cycle so the design's pixel clock is taken to be
-        the simulation's clock. *)
+        It samples the pins once per cycle, so the simulation's clock stands in for the
+        pixel clock. *)
     val model : t -> Bits.t ref O.t -> unit
 
     (** The number of complete frames seen so far. A frame is complete once every visible

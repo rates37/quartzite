@@ -44,11 +44,11 @@ module Transaction : sig
   [@@deriving sexp_of]
 end
 
-(** Every transaction so far ordered oldest first. *)
+(** Every transaction so far, oldest first. *)
 val transactions : t -> Transaction.t list
 
 (** A register's value. *)
 val register : t -> int -> int
 
-(** The samples made so far. *)
+(** The number of samples made so far. *)
 val samples : t -> int

@@ -13,10 +13,10 @@ open Quartzite
 
     {2 Memory}
 
-    The memory is [width * height * bpp] bits, and the device's block RAM decides what
-    fits. [create] checks with [Memory.check_fits] and returns the error, naming the part.
+    The memory is [width * height * bpp] bits, and it must fit the device's block RAM.
+    [create] checks with [Memory.check_fits] and returns the error, naming the part.
     A 640x480 framebuffer at 8 bits per pixel is 2,457,600 bits: it fits the DE2-115's
-    Cyclone IV E and but not the DE10-Lite's MAX 10. *)
+    Cyclone IV E but not the DE10-Lite's MAX 10. *)
 
 (** One write into the framebuffer. [address] is [y * width + x]. [data] is [bpp] bits. *)
 module Write : sig

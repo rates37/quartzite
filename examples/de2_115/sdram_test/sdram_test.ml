@@ -9,8 +9,8 @@
    - HEX5:HEX4 show how far through the memory the current pass is
 
    A pass writes and reads 32 million words of 32 bits, about 5 seconds at one word every
-   8 cycles of 100 MHz. The memory is refreshed throughout, so a pass that reads back right after
-   minutes of running shows the refresh keeps the data. *)
+   8 cycles of 100 MHz. The memory is refreshed throughout, so a pass that reads back
+   correctly after minutes of running shows the refresh keeps the data. *)
 
 open! Base
 open Hardcaml

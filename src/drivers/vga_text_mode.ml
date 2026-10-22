@@ -102,11 +102,11 @@ struct
             ~expected:(row_bits : int)
             ~scroll:(width scroll : int)
             ~row:(width write.row : int)];
-    (* [scroll] as a Gray code registered on the write clock then synchronized onto the pixel clock. *)
+    (* [scroll] as a Gray code, registered on the write clock, then synchronized onto the
+       pixel clock bit by bit. One bit of a Gray code changes per step, so at most one bit
+       is mid-change, and either value of it gives a step of [scroll]. *)
     let scroll =
       reg (Reg_spec.create () ~clock:write_clock) (gray_of_binary scroll)
-      (* One bit of a Gray code changes per step so that the bits can be synchronized apart.
-         At most one is mid-change and either value of it is a step of [scroll]. *)
       |> bits_lsb
       |> List.map
            ~f:(Utilities.synchronizer (module Device.Attribute) ~clock:domain.clock)
@@ -128,7 +128,7 @@ struct
     let spec = Domain.reg_spec domain in
     let foreground = Video.of_rgb24 foreground in
     let background = Video.of_rgb24 background in
-    (* Cycle 0: the cell under the raster. 
+    (* Cycle 0: the cell under the raster.
        Cycle 1: its character, and the glyph row.
        Cycle 2: the row of pixels, and the pixel. *)
     let pixel ~x ~y =
@@ -210,7 +210,7 @@ module Console = struct
             [ row <-- row.value +:. 1 ]
         ]
     in
-    (* The row being cleared is the cursor's which [new_line] has just moved. *)
+    (* The row being cleared is the cursor's row, which [new_line] has just moved to. *)
     Always.(
       compile
         [ if_

@@ -52,7 +52,7 @@ module Sdram = Quartzite_drivers.Sdram.Make (struct
     let pins = Pins.sdram
   end)
 
-(* [Gpio], [Vga], [Sram] and [Sdram] name their own ports after their pins so the fields don't
+(* [Gpio], [Vga], [Sram] and [Sdram] name their own ports after their pins, so the fields don't
    need [@rtlprefix]. *)
 module I = struct
   type 'a t =

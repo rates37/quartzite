@@ -100,7 +100,7 @@ module Clock = struct
   let chip_clock t = t.chip_clock
 end
 
-(* The chip's commands as [cs_n, ras_n, cas_n, we_n] *)
+(* The chip's commands, as the levels of [cs_n, ras_n, cas_n, we_n]. *)
 module Command = struct
   type t =
     | Nop
@@ -271,7 +271,7 @@ struct
     |> Pin.port_patterns
   ;;
 
-  (* [dram_cs_n] is low in every command the controller sends so it has no register to
+  (* [dram_cs_n] is low in every command the controller sends, so it has no register to
      place in an I/O cell and no path to constrain. *)
   let output_ports =
     ports_of
@@ -288,8 +288,8 @@ struct
 
   let chip_clock_name = "sdram_clock"
 
-  (* The pins against the chip's clock at [dram_clk] and each pin register in its I/O
-     cell. *)
+  (* Constrains the pins against the chip's clock at [dram_clk], and places each pin
+     register in its I/O cell. *)
   let constraints (clocks : Clock.t) =
     match clocks.sdc_names with
     | None -> ()
@@ -326,13 +326,13 @@ struct
                     ; ports = data
                     ; add_delay = false
                     }
-                  (* Read data sent by one of the chip's clock edges is captured on
-                     the controller's second edge after it, not the first. The first is
-                     3 ns later (before the data can arrive). [create]'s read latency
-                     counts the same edge, and the model drives the data for it. The hold
-                     check stays on the edge before the capture edge where the previous
-                     word is captured, so hold is 0 (not setup minus 1) which would check
-                     an edge a cycle too early. *)
+                  (* Read data launched by one of the chip's clock edges is captured on
+                     the controller's second edge after it. The first is only 3 ns later,
+                     before the data can arrive. [create]'s read latency counts the same
+                     edge, and the model drives the data for it. The hold check stays on
+                     the edge before the capture edge, where the previous word is
+                     captured, so the hold multiplier is 0. The default, setup minus 1,
+                     would check an edge a cycle too early. *)
                 ; Sdc.multicycle
                     ~from_:(Ports data)
                     ~to_:(Clocks [ controller_clock ])
@@ -368,13 +368,13 @@ struct
     let cycles ns = cycles ~clock_hz ns in
     let spec = Domain.reg_spec domain in
     constraints clocks;
-    (* Gaps after each command in cycles counted from that command. *)
+    (* The gaps after each command, in cycles counted from that command. *)
     let t_rcd = cycles chip.t_rcd in
     let t_rp = cycles chip.t_rp in
     let t_ras = cycles chip.t_ras in
     let t_rc = cycles chip.t_rc in
     let t_mrd = cycles chip.t_mrd in
-    (* The last data written to PRECHARGE counted from the WRITE. *)
+    (* The last data written to PRECHARGE, counted from the WRITE. *)
     let t_wr = cycles chip.t_wr in
     let power_up = cycles (chip.power_up_us *. 1e3) in
     (* A refresh a little more often than the average the chip needs. *)
@@ -427,8 +427,8 @@ struct
       of_int ~width:addr_bits ((Config.cas_latency lsl 4) lor (1 lsl 9))
     in
     compile
-      [ (* Every cycle is a NOP and stops driving the data pins unless state says
-           otherwise *)
+      [ (* Every cycle sends a NOP and stops driving the data pins, unless the state says
+           otherwise. *)
         nop
       ; dq_oe <--. 0
       ; since_refresh <-- since_refresh.value +:. 1
@@ -505,8 +505,8 @@ struct
                        ]
                        [ send Read; dqm <--. 0; issue_read <-- vdd ]
                    ]
-                   (* PRECHARGE waits for the row's minimum active time counted from
-                      ACTIVE and after a write for the write recovery time too. *)
+                   (* PRECHARGE waits for the row's minimum active time, counted from
+                      ACTIVE, and after a write for the write recovery time too. *)
                    @ go Precharge ~after:(Int.max (t_ras - t_rcd) (t_wr + 1)))
                   [ wait <-- wait.value -:. 1 ]
               ] )
@@ -530,8 +530,8 @@ struct
           ]
       ];
     (* Read data reaches the input register on the clock edge [cas_latency] cycles after
-       the chip takes the READ which is one edge after the command register holds it. *)
-    (* No clear so the register fits in the data pins' I/O cells. *)
+       the chip takes the READ, which is one edge after the command register holds it. The
+       register has no clear, so it fits in the data pins' I/O cells. *)
     let captured = reg (Reg_spec.create () ~clock:domain.clock) dq.dq in
     let readdatavalid = pipeline spec ~n:(Config.cas_latency + 2) issue_read.value in
     let pin_of_command n = Signal.bit command.value n in
@@ -553,7 +553,7 @@ struct
       } )
   ;;
 
-  (* The speed grade is the last digit of an ordering code,e.g., 7 in 10M50DAF484C7G. *)
+  (* The speed grade is the last digit of an ordering code, e.g., 7 in 10M50DAF484C7G. *)
   let speed_grade part =
     match String.rfindi part ~f:(fun _ c -> Char.is_digit c) with
     | Some i -> String.of_char part.[i]
@@ -724,9 +724,8 @@ struct
         let readdata = input "readdata" Config.data_bits in
         let readdatavalid = input "readdatavalid" 1 in
         let waitrequest = input "waitrequest" 1 in
-        (* The pins the IP drives are the wrapper's. These ports stay on the core and the
-           wrapper leaves them unconnected, except the chip's clock which the IP does not
-           drive. *)
+        (* The wrapper connects the pins the IP drives to the IP. These ports stay on the
+           core, unconnected, except the chip's clock, which the IP does not drive. *)
         ( { Response.readdata; readdatavalid; ready = ~:waitrequest }
         , { (O.map O.port_widths ~f:zero) with clk = clocks.chip_clock } )
     ;;
@@ -783,7 +782,7 @@ struct
       Hashtbl.to_alist t.counts |> List.sort ~compare:[%compare: string * int]
     ;;
 
-    (* What a word that was never written is read as *)
+    (* The value a word that was never written reads as. *)
     let unwritten address =
       address * 0x9E3779B1 lxor (address lsr 7) land ((1 lsl Config.data_bits) - 1)
     ;;
@@ -854,8 +853,8 @@ struct
             at_least ~rule:"tRP" ~since:b.precharged chip.t_rp);
           Option.iter t.last_refresh ~f:(fun since ->
             at_least ~rule:"tRC between refreshes" ~since chip.t_rc;
-            (* The chip allows up to 8 refreshes postponed, so 9 average periods
-                between two. *)
+            (* The chip allows up to 8 postponed refreshes, so at most 9 average
+               periods between two. *)
             let limit =
               cycles
                 (9. *. chip.refresh_period_ms *. 1e6 /. Int.to_float chip.refresh_rows)

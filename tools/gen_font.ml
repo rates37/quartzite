@@ -9,7 +9,7 @@ open! Core
    A PSF1 file is a 4-byte header (magic 0x36 0x04, a mode byte and the bytes per glyph),
    the glyphs in font order, and with mode bit 1 set a Unicode table: for each glyph the
    code points it shows as little-endian 16-bit words, ending with 0xFFFF. The glyphs are
-   in the font's own order, so the table is what finds the glyph for each ASCII code.
+   in the font's own order, so the glyph for each ASCII code comes from the table.
 
    The module holds 128 glyphs, one per 7-bit code. A printable code (0x20 to 0x7E) with no
    glyph in the font is an error. Every other code is blank. *)

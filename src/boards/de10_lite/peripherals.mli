@@ -4,8 +4,8 @@ open Quartzite
 
 (** The DE10-Lite's peripherals beyond the switches, keys, LEDs and displays.
 
-    Every part is functional: the 2x20 GPIO header (JP1), Arduino header, VGA connector,
-    SDRAM and ADXL345 accelerometer.
+    Each part has a driver: the 2x20 GPIO header (JP1), the Arduino header, the VGA
+    connector, the SDRAM and the ADXL345 accelerometer.
 
     A design drives them through [peripherals]:
 
@@ -53,7 +53,7 @@ module Accelerometer : module type of Quartzite_drivers.Adxl345.Make (struct
   end)
 
 (** The Arduino header's 16 digital pins, [arduino_io\[0\]] to [arduino_io\[15\]] as a
-    second GPIO header. Is ONLY 3.3 V and NOT 5 V tolerant. The header's reset line is
+    second GPIO header. 3.3 V only, and not 5 V tolerant. The header's reset line is
     [I.arduino_reset_n]. *)
 module Arduino : module type of Quartzite_drivers.Gpio.Make (struct
     let pins = Pins.arduino_io
@@ -65,7 +65,7 @@ module I : sig
     ; sdram : 'a Sdram.I.t
     ; accelerometer : 'a Accelerometer.I.t
     ; arduino : 'a Arduino.I.t
-    ; arduino_reset_n : 'a (** The header's reset line (read only.) *)
+    ; arduino_reset_n : 'a (** The header's reset line, input only. *)
     }
   [@@deriving sexp_of]
 

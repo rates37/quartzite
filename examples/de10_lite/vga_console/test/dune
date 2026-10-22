@@ -1,4 +1,4 @@
-; [dune test] writes the first frame the simulated monitor sees to
+; [dune test] writes the first frame the simulated monitor captures to
 ; _build/default/examples/de10_lite/vga_console/test/frame_0000.ppm, to look at.
 
 (executable

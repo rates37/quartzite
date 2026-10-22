@@ -54,7 +54,7 @@ module Make (B : Board_intf.S) : sig
     include Interface.S with type 'a t := 'a t
 
     (** Replaces [peripherals] with [f] applied to it, so a design reaches one part
-        without naming [empty_output.peripherals] such as:
+        without naming [empty_output.peripherals]:
 
         {[
           { empty_output with leds = i.switches }

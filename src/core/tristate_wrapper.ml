@@ -56,13 +56,13 @@ type group =
       { tristate : Port.t
       ; bits : bit list
       }
+  (* Pins a [Wrapper_instance] drives in place of the core. *)
   | Claimed of
       { port : string
       ; bits : bit list
       ; core : [ `Output of string | `Pad of Port.t ]
-        (** The core's own port for these pins which the wrapper leaves unconnected. *)
+        (** The core's own port for these pins, which the wrapper leaves unconnected. *)
       }
-(* Pins a [Wrapper_instance] drives in place of the core. *)
 
 type core_port =
   { core_port : string
@@ -104,7 +104,7 @@ let create
       ()
   =
   List.iter tristates ~f:(check ~inputs ~outputs);
-  (* The direction each pin group an instance takes is declared with. *)
+  (* Each pin group an instance takes, with the direction to declare it with. *)
   let claimed =
     List.concat_map instances ~f:(fun (instance : Wrapper_instance.t) ->
       List.filter_map instance.ports ~f:(fun (_, connection) ->

@@ -54,8 +54,8 @@ let full_resolution = 0x08
 let data_ready = 0x80
 let measure = 0x08
 
-(* DATA_FORMAT goes first. Its SPI bit (0 here) picks 4-wire SPI and a write reaches the
-   chip in either mode. This also undoes 3-wire mode left by an earlier design.
+(* DATA_FORMAT goes first. Its SPI bit (0 here) selects 4-wire SPI, and a write reaches the
+   chip in either mode, so this write also undoes 3-wire mode left by an earlier design.
 
    POWER_CTL goes last. The chip powers up in standby, where it makes no samples, its data
    registers read 0, and DATA_READY never rises. Without this write the axes read 0. *)
@@ -216,8 +216,8 @@ struct
                     ]
                 ] )
           ; (* INT1 falls once CS rises after the read. [Await] also waits for the SPI
-               master, which is not ready until CS has stayed high its gap, so it sees
-               INT1 low by then. *)
+               master, which is not ready until CS has stayed high for its gap, so INT1 is
+               already low when [Await] reads it. *)
             Publish, [ valid <-- vdd; state.set_next Await ]
           ]
       ];

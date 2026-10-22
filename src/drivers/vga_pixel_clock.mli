@@ -9,7 +9,7 @@ type t
 (** Instantiates [pll] (a design's [Device.Pll]) on [reference]'s clock to make
     [timing]'s pixel clock within [Vga_timing.pixel_clock_tolerance_ppm]. [instance] names
     the PLL instance and defaults to ["vga_pll"]. It is part of the clock's name in the
-    .sdc, so using two pixel clocks in one design means they need different names.
+    .sdc, so two pixel clocks in one design need different instance names.
 
     Contributes [Sdc.Derive_pll_clocks] (through [Pll.create]) and an
     [Sdc.Asynchronous_clock_groups] with [reference]'s clock in one group and the pixel

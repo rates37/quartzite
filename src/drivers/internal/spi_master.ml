@@ -2,8 +2,8 @@
    edge, and both sides sample on the rising edge. The most significant bit goes first.
 
    It moves one byte per [start]. CS stays low between bytes until a byte is sent with
-   [last] high, so a transaction is any number of bytes. A design that needs SPI should
-   use a part driver, e.g., [Adxl345], rather than this module. *)
+   [last] high, so a transaction is any number of bytes. This module is private to the
+   drivers library. A design reaches SPI through a part driver, e.g., [Adxl345]. *)
 
 open! Base
 open Hardcaml
@@ -24,9 +24,10 @@ type t =
   ; rx : Signal.t (** The byte received. Valid on [done_]. *)
   }
 
-(* [half_period] is the cycles SCLK spends low and then high for each bit. [gap] is the
-   cycles CS stays high after [last], before [ready]. [miso] is synchronised here so it
-   is read two cycles late and [half_period] must leave room for that. *)
+(* [half_period] is the number of cycles SCLK spends low, and then high, for each bit.
+   [gap] is the number of cycles CS stays high after [last], before [ready]. [miso] passes
+   through a two-register synchronizer here, so it is read two cycles late, and
+   [half_period] must leave room for that. *)
 let create spec ~half_period ~gap ~start ~last ~tx ~miso =
   if half_period < 4
   then raise_s [%message "The SPI half period is too short" (half_period : int)];
@@ -34,7 +35,7 @@ let create spec ~half_period ~gap ~start ~last ~tx ~miso =
   let count_width = num_bits_to_represent (Int.max half_period gap) in
   let count = Variable.reg spec ~width:count_width in
   let cs = Variable.reg spec ~width:1 in
-  (* Held high by [~:] at the pin, so SCLK idles high from reset. *)
+  (* Inverted at the pin, so SCLK idles high while this register is at its reset value. *)
   let sclk_low = Variable.reg spec ~width:1 in
   let mosi = Variable.reg spec ~width:1 in
   let shift = Variable.reg spec ~width:8 in

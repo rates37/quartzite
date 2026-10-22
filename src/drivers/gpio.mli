@@ -30,7 +30,7 @@ open Hardcaml
     delays. *)
 
 module Make (_ : sig
-    (** The header's pins (bit 0 first) all with one [port]. *)
+    (** The header's pins, bit 0 first, all with the same [port]. *)
     val pins : Quartzite.Pin.t list
   end) : sig
   (** The number of pins. *)
@@ -40,15 +40,18 @@ module Make (_ : sig
   val pad : string
 
   module I : sig
-    type 'a t = { i : 'a (** The level on each pin as [<pad>_i]. *) } [@@deriving sexp_of]
+    type 'a t = { i : 'a (** The level on each pin. The top-level port is [<pad>_i]. *) }
+    [@@deriving sexp_of]
 
     include Interface.S with type 'a t := 'a t
   end
 
   module O : sig
     type 'a t =
-      { o : 'a (** The value to drive as [<pad>_o]. *)
-      ; oe : 'a (** 1 drives the pin, 0 leaves it floating as [<pad>_oe]. *)
+      { o : 'a (** The value to drive. The top-level port is [<pad>_o]. *)
+      ; oe : 'a
+        (** Bit [n] set drives pin [n], and clear leaves it floating. The top-level port
+                is [<pad>_oe]. *)
       }
     [@@deriving sexp_of]
 
@@ -100,11 +103,11 @@ module Make (_ : sig
   module Sim : sig
     type t
 
-    (** Nothing is connected to any pin. A pin with no driver reads [undriven] which
+    (** Nothing is connected to any pin. A pin with no driver reads [undriven], which
         defaults to [false]. *)
     val create : ?undriven:bool -> unit -> t
 
-    (** Connects two pins with a wire like a jumper on the header would. *)
+    (** Connects two pins, as a jumper on the header does. *)
     val jumper : t -> Pin.t -> Pin.t -> unit
 
     (** Drives [pin] from outside the FPGA, or stops driving it with [None]. *)

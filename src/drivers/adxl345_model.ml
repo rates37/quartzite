@@ -19,7 +19,8 @@ let read_only address =
   || (address >= datax0 && address <= 0x39)
 ;;
 
-(* The fastest SCLK (shortest time CS stays high) in nanoseconds. *)
+(* The shortest SCLK period, and the shortest time CS stays high between transactions, in
+   nanoseconds. *)
 let sclk_min_period_ns = 200.
 let cs_disable_ns = 150.
 
@@ -115,9 +116,9 @@ let int2 t = snd (interrupts t)
 let rate_hz t = 3200. /. (2. **. Float.of_int (15 - (t.registers.(bw_rate) land 0xF)))
 let measuring t = t.registers.(power_ctl) land measure <> 0
 
-(* The counts for [g]: in full resolution 3.9 mg per count with 10 bits at 2 g and one
-   more bit for each range above; otherwise 10 bits at every range. Right justified and
-   sign extended to 16 bits (as the chip reads them). *)
+(* The counts for [g]. In full resolution, 3.9 mg per count, with 10 bits at 2 g and one
+   more bit for each range above. Otherwise 10 bits at every range. Right justified and sign
+   extended to 16 bits, as the chip returns them. *)
 let counts t g =
   let format = t.registers.(data_format) in
   if format land 0x04 <> 0 then fail t "the model does not support left-justified data";

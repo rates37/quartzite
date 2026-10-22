@@ -29,7 +29,7 @@ module type S = sig
     -> video Or_error.t
 end
 
-(* The power of two [visible / size] is if it is one. *)
+(* The base-2 log of [visible / size], if that ratio is a power of two. *)
 let scale_shift ~visible ~size =
   if size > 0 && visible % size = 0 && Int.is_pow2 (visible / size)
   then Some (Int.ceil_log2 (visible / size))
@@ -95,7 +95,7 @@ struct
     let open Signal in
     let address_bits = address_bits_for depth in
     let spec = Domain.reg_spec domain in
-    (* Cycle 0: the address under the raster registered. 
+    (* Cycle 0: the address under the raster, registered.
        Cycle 1: the memory reads it.
        Cycle 2: the pixel value through the palette. *)
     let pixel ~x ~y =

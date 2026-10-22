@@ -4,14 +4,14 @@ open Hardcaml
 (** Which bits of a circuit's ports matter. Found by walking the elaborated circuit.
 
     [Rtl_generator] uses this to leave the pins a design does not use off the top level.
-    An input bit that no output depends on gets no pin, and a header pin whose output enable
-    is a constant 0 and whose level nothing reads similarly gets no pin.
+    An input bit that no output depends on gets no pin. Neither does a header pin whose
+    output enable is a constant 0 and whose level nothing reads.
 
     Both functions work bit by bit through wires, [select] and [concat], which is where
     a design reaches one switch of a bus or one pin of a header. [read_bits] also works
     bit by bit through the bitwise operations and the cases of a mux, which is how the
     key polarity is applied. Any other operation counts as reading every bit of its
-    operands so the result errs on the side of keeping a pin. *)
+    operands, so the result errs on the side of keeping a pin. *)
 
 (** For each input port of [circuit], in [Circuit.inputs] order, the port name and one
     flag per bit, bit 0 first: whether some output bit depends on it. [Circuit.inputs]

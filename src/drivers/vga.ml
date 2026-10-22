@@ -244,13 +244,14 @@ struct
     let spec = Domain.reg_spec domain in
     if latency < 0
     then raise_s [%message "A VGA pixel latency is 0 or more" (latency : int)];
-    (* The raster's other outputs wait for the colour [pixel] gives [latency] cycles later. *)
+    (* The raster's other outputs are delayed by [latency] cycles to line up with the colour
+       from [pixel]. *)
     let raster =
       Raster.map raster ~f:(fun signal ->
         if latency = 0 then signal else pipeline spec ~n:latency signal)
     in
-    (* A sync pin clears to its idle level so a monitor sees no pulse while the pixel
-       clock is in reset. *)
+    (* A sync pin clears to its idle level, so it carries no pulse while the pixel clock is
+       in reset. *)
     let sync ~positive level =
       reg (Reg_spec.override spec ~clear_to:(if positive then gnd else vdd)) level
     in
@@ -307,9 +308,7 @@ struct
       { timing : Timing.t
       ; mutable last_hs : bool
       ; mutable last_vs : bool
-      ; mutable pixel : int
-        (** Cycles since the last horizontal sync pulse started, or [None] before the
-          first one. *)
+      ; mutable pixel : int (** Cycles since the last horizontal sync pulse started. *)
       ; mutable line : int option
         (** Horizontal sync pulses since the vertical one started, counting from 0, or
           [None] while no frame is being captured. *)

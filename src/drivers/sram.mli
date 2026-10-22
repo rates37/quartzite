@@ -7,7 +7,7 @@ open Quartzite
 
     The chip has no clock, so the controller runs on the design's own clock and each access
     takes a fixed number of its cycles. It serves one access at a time. Each access starts
-    with a cycle where neither side drives the data pins so the chip and the FPGA never
+    with a cycle where neither side drives the data pins, so the chip and the FPGA never
     drive them at once:
 
     - a read sets the address, then takes OE low for [read_cycles] cycles and captures the
@@ -16,9 +16,10 @@ open Quartzite
       then holds the data one more cycle with WE high.
 
     The cycle counts come from the chip's timing and the clock's frequency. At 50 MHz with
-    the DE2-115's chip, each access is 3 cycles and a request every 4 cycles, 25 MB/s.
+    the DE2-115's chip, the controller takes a request every 4 cycles, about 25 MB/s.
 
-    The request and response match [Sdram]'s, so they can be interchanged (relatively) easily.
+    The request and response match [Sdram]'s, so a design moves between the two with the
+    module name and the widths changed.
 
     {2 Timing constraints}
 
@@ -28,7 +29,7 @@ open Quartzite
     inside the cycles the controller allows. Each register on a pin is placed in the pin's
     I/O cell. *)
 
-(** A chip's timing in nanoseconds (from datasheet). *)
+(** A chip's timing in nanoseconds, from its datasheet. *)
 module Chip : sig
   type t =
     { t_aa : float (** Address to data out *)
@@ -43,7 +44,7 @@ module Chip : sig
     }
   [@@deriving sexp_of]
 
-  (** The ISSI IS61WV102416BLL in its -10 grade as on the DE2-115 from the datasheet
+  (** The ISSI IS61WV102416BLL in its -10 grade, as on the DE2-115, from the datasheet
       (rev. G, read and write cycle switching characteristics). *)
   val is61wv102416bll_10 : t
 end
@@ -89,7 +90,7 @@ module Make (_ : sig
     include Interface.S with type 'a t := 'a t
   end
 
-  (** The data pins as the design reads them [sram_dq_i]. *)
+  (** The data pins as the design reads them, [sram_dq_i]. *)
   module I : sig
     type 'a t = { dq : 'a } [@@deriving sexp_of]
 
@@ -144,11 +145,11 @@ module Make (_ : sig
     (** The per-cycle function to pass to [Board_sim.Make(B).attach]. Raises if the chip
         and the FPGA drive the data pins at once, if WE is low for less than [t_pwe], or
         if the address or data change while WE is low. While OE is low it drives the
-        word at the address, once the address has been steady for [t_aa] and OE low for
-        [t_doe], and a value that is wrong for every word before then. *)
+        word at the address once the address has been steady for [t_aa] and OE low for
+        [t_doe]. Before then it drives a placeholder value derived from the address. *)
     val model : t -> Bits.t ref O.t -> Bits.t ref I.t -> unit
 
-    (** Reads and writes seen. *)
+    (** The number of reads and writes completed. *)
     val reads : t -> int
 
     val writes : t -> int

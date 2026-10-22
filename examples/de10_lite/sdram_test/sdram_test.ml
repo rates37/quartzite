@@ -12,7 +12,7 @@
    [`Intel] is Intel's IP. 'make compile BACKEND=intel' builds the second into build-intel.
 
    A pass writes and reads 32 million words, about 5 seconds at one word every 8 cycles of
-   100 MHz. The memory is refreshed throughout, so a pass that reads back right after
+   100 MHz. The memory is refreshed throughout, so a pass that reads back correctly after
    minutes of running shows the refresh keeps the data. *)
 
 open! Base

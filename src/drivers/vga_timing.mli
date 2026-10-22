@@ -35,10 +35,10 @@ val vga_800x600_60 : t
 (** 1024x768 at 60.00 Hz, from a 65 MHz pixel clock. Both syncs are negative. *)
 val vga_1024x768_60 : t
 
-(** Pixels per line. Blanking included. *)
+(** Pixels per line, including blanking. *)
 val h_total : t -> int
 
-(** Lines per frame. Blanking included. *)
+(** Lines per frame, including blanking. *)
 val v_total : t -> int
 
 (** Frames per second. *)

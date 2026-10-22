@@ -79,8 +79,8 @@ type t
     every pin. [pins] names each pin, so a bit kept on its own is named after its pin. A
     bit with no pin in [pins] is named [port\[bit\]].
 
-    [instances] are modules to instantiate beside [core], and [core_ports] the ports the
-    design added to [core], with their widths to connect to them.
+    [instances] are modules to instantiate beside [core]. [core_ports] are the ports the
+    design added to [core], with their widths, for the instances to connect to.
 
     Raises if a [Port.t] names a port [core] does not have, one of a different width, if
     an instance takes a pin group that is not an output or bidirectional group of [core],
