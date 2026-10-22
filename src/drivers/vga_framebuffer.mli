@@ -40,7 +40,8 @@ module type S = sig
       [Signal.address_bits_for (width * height)] bits.
 
       Returns an error if the memory does not fit [device]'s block RAM, if [palette] has
-      the wrong length, or if [width] and [height] do not scale to the visible area by a
+      the wrong length, if [write]'s address is not [Signal.address_bits_for (width *
+      height)] bits, its data not [bpp] bits or its enable not 1 bit, or if [width] and [height] do not scale to the visible area by a
       power of two. *)
   val create
     :  (module Device_intf.S)

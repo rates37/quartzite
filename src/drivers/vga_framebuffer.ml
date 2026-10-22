@@ -76,6 +76,24 @@ struct
               ~expected:(1 lsl bpp : int)
               ~colours:(Array.length palette : int)]
     in
+    let%bind () =
+      let widths = Signal.(width write.address, width write.data, width write.enable) in
+      let expected = Signal.address_bits_for depth, bpp, 1 in
+      if [%equal: int * int * int] widths expected
+      then Ok ()
+      else (
+        let address, data, enable = widths in
+        let expected_address, expected_data, expected_enable = expected in
+        Or_error.error_s
+          [%message
+            "A framebuffer write has the wrong widths"
+              (address : int)
+              (data : int)
+              (enable : int)
+              (expected_address : int)
+              (expected_data : int)
+              (expected_enable : int)])
+    in
     let%map x_shift, y_shift =
       match
         ( scale_shift ~visible:timing.h_visible ~size:width

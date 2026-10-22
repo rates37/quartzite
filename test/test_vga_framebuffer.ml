@@ -127,6 +127,27 @@ let%expect_test "a palette of the wrong length, and a size that does not scale" 
     |}]
 ;;
 
+let%expect_test "a write of the wrong widths" =
+  (match
+     Ladder.Framebuffer.create
+       (module De10_lite.Device)
+       (pixel_clock Timing.vga_640x480_60)
+       ~write_clock:clock
+       ~width:320
+       ~height:240
+       ~bpp:8
+       ~palette:(Array.init 256 ~f:(fun _ -> Ladder.of_rgb24 0))
+       ~write:{ (no_writes ~width:320 ~height:240 ~bpp:8) with data = Signal.zero 7 }
+   with
+   | Ok _ -> print_endline "ok"
+   | Error error -> print_s (Error.sexp_of_t error));
+  [%expect
+    {|
+    ("A framebuffer write has the wrong widths" (address 17) (data 7) (enable 1)
+     (expected_address 17) (expected_data 8) (expected_enable 1))
+    |}]
+;;
+
 (* Eight by four pixels on screen from a framebuffer of four by two at two bits per
    pixel. *)
 let small =
