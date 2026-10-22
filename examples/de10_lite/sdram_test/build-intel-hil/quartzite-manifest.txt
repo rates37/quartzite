@@ -1,0 +1,10 @@
+# The files quartzite generated in this directory, with an MD5 of each as it was
+# written. [quartzite clean -all] deletes the ones that still match and leaves
+# anything else here alone.
+5aff17e85e46d06b5bdaff9e9a024b1c  de10_lite_top.v
+2da5cdf89a59ab0582b5a67f3cc7decc  sdram_test_intel.qsf
+448cb136c6038174f5ff4760b56d7ee9  sdram_test_intel.sdc
+31069ea4cef36782baf0a821b73ba9b1  sdram_test_intel.qpf
+e5f669b224cb9c90f6b1477f55aa0734  jtag_bridge.qsys
+bb2746134e89e220b30f2ad3a6b4456b  sdram_controller.qsys
+105fe3d11f04987542b76c1cf515a34d  de10_lite_top_pads.v

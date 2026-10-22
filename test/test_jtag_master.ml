@@ -75,6 +75,40 @@ let%expect_test "the generated top level instantiates the system" =
   [%expect {| jtag_bridge |}]
 ;;
 
+(* A slave the host only reads: nothing the master writes reaches a pin. Without
+   [Probe.keep] in [Jtag_master], Hardcaml dropped the master from the Verilog. *)
+let read_only_design scope (i : Signal.t I.t) =
+  let domain = primary_domain i in
+  let (), (_ : Signal.t) =
+    Master.create scope domain ~slave:(fun m2s ->
+      let s2m, (_ : Signal.t list) =
+        Registers.create
+          ~clock:i.clock
+          ~clear:i.clear
+          ~registers:
+            [ { Avalon.Register_file.name = "switches"
+              ; width = num_switches
+              ; access = `Read_only i.switches
+              }
+            ]
+          m2s
+      in
+      s2m, ())
+  in
+  empty_output
+;;
+
+let%expect_test "a master whose writes reach no pin is still instantiated" =
+  let buffer = Buffer.create 8192 in
+  let (_ : Build_inputs.t) = Rtl_generator.generate read_only_design (To_buffer buffer) in
+  Buffer.contents buffer
+  |> String.split_lines
+  |> List.filter ~f:(String.is_substring ~substring:"jtag_bridge")
+  |> List.map ~f:String.strip
+  |> print_lines;
+  [%expect {| jtag_bridge |}]
+;;
+
 let%expect_test "the .qsys takes the board's family, part, speed grade and clock" =
   let show family device clock_hz =
     Master.Hardware.qsys ~family ~device ~clock_hz

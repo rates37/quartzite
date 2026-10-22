@@ -14,7 +14,7 @@ let message_policy =
             13410
             ~because:
               "LEDR8 to LEDR2, the decimal points, HEX3, HEX2 and the VGA pins are tied \
-               off, and the controller holds dram_cs_n low"
+               off, and the controller holds dram_cke high and the byte masks low"
         ]
     ]
 ;;

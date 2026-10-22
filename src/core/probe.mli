@@ -119,8 +119,14 @@ end
 
 (** {1 Exposed for [Rtl_generator] and for tests} *)
 
+(** Keeps [signal], and so the instance it comes from, in the Verilog of the design being
+    elaborated, even if no output depends on it. One bit wide, e.g., an instance's reset
+    request. [Jtag_master] uses it, so a master the design only reads through is not
+    dropped. Does nothing outside [collect]. *)
+val keep : Signal.t -> unit
+
 (** Runs [f] and returns its result and the one-bit output of every probe instance it
-    created. Hardcaml emits only logic that reaches an output port, and a probe's
+    created, and every signal given to [keep]. Hardcaml emits only logic that reaches an output port, and a probe's
     instance doesn't reach an output port, so [Rtl_generator] ties these into an
     output to keep them. *)
 val collect : (unit -> 'a) -> 'a * Signal.t list

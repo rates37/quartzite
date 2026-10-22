@@ -257,26 +257,29 @@ struct
     |> Pin.port_patterns
   ;;
 
-  (* [dram_cs_n] is low in every command the controller sends, so it has no register to
-     place in an I/O cell and no path to constrain. *)
-  let output_ports =
+  (* The native controller sends [dram_cs_n] low in every command, so it has no register
+     to place in an I/O cell and no path to constrain. Intel's controller drives it from a
+     register, which [~cs_n] adds. *)
+  let output_ports ~cs_n =
     ports_of
-      [ "dram_addr"
-      ; "dram_ba"
-      ; "dram_cas_n"
-      ; "dram_cke"
-      ; "dram_dq"
-      ; "dram_dqm"
-      ; "dram_ras_n"
-      ; "dram_we_n"
-      ]
+      ((if cs_n then [ "dram_cs_n" ] else [])
+       @ [ "dram_addr"
+         ; "dram_ba"
+         ; "dram_cas_n"
+         ; "dram_cke"
+         ; "dram_dq"
+         ; "dram_dqm"
+         ; "dram_ras_n"
+         ; "dram_we_n"
+         ])
   ;;
 
   let chip_clock_name = "sdram_clock"
 
   (* Constrains the pins against the chip's clock at [dram_clk], and places each pin
      register in its I/O cell. *)
-  let constraints (clocks : Clock.t) =
+  let constraints ~cs_n (clocks : Clock.t) =
+    let output_ports = output_ports ~cs_n in
     match clocks.sdc_names with
     | None -> ()
     | Some (controller_clock, chip_pll_output) ->
@@ -351,7 +354,7 @@ struct
     let chip = Config.chip in
     let cycles ns = cycles ~clock_hz ns in
     let spec = Domain.reg_spec domain in
-    constraints clocks;
+    constraints ~cs_n:false clocks;
     (* The gaps after each command, in cycles counted from that command. *)
     let t_rcd = cycles chip.t_rcd in
     let t_rp = cycles chip.t_rp in
@@ -679,7 +682,7 @@ struct
         let open Signal in
         check_request request;
         let domain = clocks.domain in
-        constraints clocks;
+        constraints ~cs_n:true clocks;
         Build_inputs.contribute
           (Build_inputs.combine
              (External_rtl.Source.to_build_inputs
