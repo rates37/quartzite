@@ -820,6 +820,18 @@ struct
          := Bits.of_int
               ~width:Config.data_bits
               (lnot t.last_driven land ((1 lsl Config.data_bits) - 1)));
+      (* The chip allows up to 8 postponed refreshes, so at most 9 average periods between
+         two. Once the mode register is set this is checked on every cycle, so a controller
+         that stops refreshing fails when the limit passes. *)
+      Option.iter t.last_refresh ~f:(fun since ->
+        let limit =
+          cycles (9. *. chip.refresh_period_ms *. 1e6 /. Int.to_float chip.refresh_rows)
+        in
+        if t.mode_set && now - since > limit
+        then
+          fail
+            "refresh too late"
+            [%message "" ~cycles_since_last:(now - since : int) ~(limit : int)]);
       if not (bit o.cke)
       then t.cke_since <- None
       else (
@@ -861,18 +873,7 @@ struct
             if Option.is_some b.open_row then fail "REFRESH with a row open" [%message ""];
             at_least ~rule:"tRP" ~since:b.precharged chip.t_rp);
           Option.iter t.last_refresh ~f:(fun since ->
-            at_least ~rule:"tRC between refreshes" ~since chip.t_rc;
-            (* The chip allows up to 8 postponed refreshes, so at most 9 average
-               periods between two. *)
-            let limit =
-              cycles
-                (9. *. chip.refresh_period_ms *. 1e6 /. Int.to_float chip.refresh_rows)
-            in
-            if initialised && now - since > limit
-            then
-              fail
-                "refresh too late"
-                [%message "" ~cycles_since_last:(now - since : int) ~(limit : int)]);
+            at_least ~rule:"tRC between refreshes" ~since chip.t_rc);
           Array.iter t.banks ~f:(fun b -> b.activated <- now);
           t.last_refresh <- Some now;
           if not initialised then t.init_refreshes <- t.init_refreshes + 1

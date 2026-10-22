@@ -5,34 +5,36 @@ module Sdram = Quartzite_drivers.Sdram
 
 (* A chip of 512 words of 16 bits: 4 row bits, 2 bank bits and 3 column bits, with the
    DE10-Lite's chip's timing. *)
-module Tiny = Sdram.Make (struct
-    let data_bits = 16
-    let row_bits = 4
-    let column_bits = 3
-    let bank_bits = 2
-    let chips = 1
-    let cas_latency = 3
-    let chip = Sdram.Chip.is42s16320d_7
+module Tiny_config = struct
+  let data_bits = 16
+  let row_bits = 4
+  let column_bits = 3
+  let bank_bits = 2
+  let chips = 1
+  let cas_latency = 3
+  let chip = Sdram.Chip.is42s16320d_7
 
-    let pins =
-      let bus port width =
-        Pin.bus ~port ~io_standard:Lvttl_3v3 (List.init width ~f:(fun _ -> "PIN_A1"))
-      in
-      let one port = [ Pin.scalar ~port ~io_standard:Lvttl_3v3 "PIN_A1" ] in
-      List.concat
-        [ bus "dram_addr" 11
-        ; bus "dram_ba" 2
-        ; one "dram_cas_n"
-        ; one "dram_cke"
-        ; one "dram_clk"
-        ; one "dram_cs_n"
-        ; bus "dram_dq" 16
-        ; bus "dram_dqm" 2
-        ; one "dram_ras_n"
-        ; one "dram_we_n"
-        ]
-    ;;
-  end)
+  let pins =
+    let bus port width =
+      Pin.bus ~port ~io_standard:Lvttl_3v3 (List.init width ~f:(fun _ -> "PIN_A1"))
+    in
+    let one port = [ Pin.scalar ~port ~io_standard:Lvttl_3v3 "PIN_A1" ] in
+    List.concat
+      [ bus "dram_addr" 11
+      ; bus "dram_ba" 2
+      ; one "dram_cas_n"
+      ; one "dram_cke"
+      ; one "dram_clk"
+      ; one "dram_cs_n"
+      ; bus "dram_dq" 16
+      ; bus "dram_dqm" 2
+      ; one "dram_ras_n"
+      ; one "dram_we_n"
+      ]
+  ;;
+end
+
+module Tiny = Sdram.Make (Tiny_config)
 
 let clock_hz = 100_000_000
 
@@ -214,5 +216,55 @@ let%expect_test "a read captured a cycle late gets a wrong value" =
     1: on time 1100, late eeff
     2: on time 2200, late ddff
     3: on time 3300, late ccff
+    |}]
+;;
+
+(* The same chip, but the controller is told the rows need refreshing every 64 s, not every
+   64 ms, so it refreshes about once every 7.8 ms. *)
+module Lazy_refresh = Sdram.Make (struct
+    include Tiny_config
+
+    let chip = { Sdram.Chip.is42s16320d_7 with refresh_period_ms = 64_000. }
+  end)
+
+let%expect_test "the model raises when the refreshes stop, on the cycle the limit passes" =
+  let clock = Signal.input "clock" 1 in
+  let clear = Signal.input "clear" 1 in
+  let domain =
+    Domain.create
+      ~clock
+      ~clear
+      ~spec:{ Clock.name = "sdram"; port = "clock"; frequency_hz = clock_hz }
+  in
+  let response, pins =
+    Lazy_refresh.create
+      (Sdram.Clock.of_domain domain)
+      (Lazy_refresh.Request.Of_signal.inputs ())
+      ~dq:(Lazy_refresh.I.Of_signal.inputs ())
+  in
+  let sim =
+    Cyclesim.create
+      (Circuit.create_exn
+         ~name:"sdram"
+         (Lazy_refresh.Response.to_list (Lazy_refresh.Response.Of_signal.outputs response)
+          @ Lazy_refresh.O.to_list (Lazy_refresh.O.Of_signal.outputs pins)))
+  in
+  (* The model has the real chip's 64 ms. *)
+  let chip = Lazy_refresh.Model.create ~chip:Sdram.Chip.is42s16320d_7 ~clock_hz () in
+  let o = Lazy_refresh.O.map Lazy_refresh.O.port_names ~f:(Cyclesim.out_port sim) in
+  let i = Lazy_refresh.I.map Lazy_refresh.I.port_names ~f:(Cyclesim.in_port sim) in
+  (match
+     for _ = 1 to 100_000 do
+       Lazy_refresh.Model.model chip o i;
+       Cyclesim.cycle sim
+     done
+   with
+   | () -> print_endline "no exception"
+   | exception exn -> print_endline (Exn.to_string exn));
+  [%expect
+    {|
+    ("The SDRAM model saw a command the chip does not allow"
+      (rule "refresh too late") (cycle 27079)
+      (details ((cycles_since_last 7033) (limit 7032))))
     |}]
 ;;

@@ -241,8 +241,8 @@ module Make (_ : sig
           Sim.attach sim (fun o i -> Sdram.Model.model chip o.sdram i.sdram)
         ]}
 
-        Raises on a command the chip's timing or state does not allow, and on a refresh
-        that comes too late. A read's data is on the data pins for the one cycle the
+        Raises on a command the chip's timing or state does not allow, and on the first
+        cycle a refresh is overdue, whether or not one comes later. A read's data is on the data pins for the one cycle the
         controller's input register takes it. Every other cycle the pins carry the
         complement of the last word driven, so a capture on the wrong cycle reads a
         wrong value. *)
