@@ -152,7 +152,8 @@ let%expect_test "a clock too fast for the I/O budgets raises" =
    with
    | (_ : Signal.t Tiny.Response.t * Signal.t Tiny.O.t) -> print_endline "no error"
    | exception exn -> print_s (Exn.sexp_of_t exn));
-  [%expect {|
+  [%expect
+    {|
     ("The SRAM controller's clock is too fast for its I/O budgets"
      (clock_hz 100000000) (period_ns 10) (output_max_ns 12) (input_max_ns 12)
      (hint

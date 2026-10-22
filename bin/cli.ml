@@ -154,7 +154,8 @@ let gate_flags =
 
 (* The board's pins that the project's .qsf assigns. A design's top level has no port for a
    pin it does not use, and the .qsf assigns that pin no location, so only the assigned pins
-   are compared against the placement. With no .qsf to read, the whole table. *)
+   are compared against the placement. With no .qsf to read, the whole table: [compile]
+   wrote its .qsf itself, and [report] checks for one first with [report_qsf]. *)
 let pins_to_check (module B : Board_intf.S) ~qsf =
   match qsf with
   | Some file when Stdlib.Sys.file_exists file ->
@@ -163,6 +164,41 @@ let pins_to_check (module B : Board_intf.S) ~qsf =
       List.exists assigned ~f:(fun assigned ->
         String.equal (Pin.name assigned) (Pin.name pin)))
   | Some _ | None -> B.Pins.all
+;;
+
+(* The .qsf of a compile that has already run, for [report -pins-honoured]. It is beside
+   output_files/, like db/. Without it the whole pin table would be compared, and every pin
+   the design leaves off would fail, so a missing or ambiguous .qsf is an error. *)
+let report_qsf ~dir ?project () =
+  let project_dir = Filename.dirname (String.rstrip dir ~drop:(Char.equal '/')) in
+  match project with
+  | Some project ->
+    let file = project_dir ^/ project ^ ".qsf" in
+    if Stdlib.Sys.file_exists file
+    then Ok file
+    else
+      Or_error.error_s
+        [%message
+          "-pins-honoured needs the project's .qsf, and there is none for -project"
+            (file : string)
+            ~hint:"the .qsf is in the directory above -dir; check -dir and -project"]
+  | None ->
+    let found =
+      (try Stdlib.Sys.readdir project_dir |> Array.to_list with
+       | Sys_error _ -> [])
+      |> List.filter ~f:(String.is_suffix ~suffix:".qsf")
+      |> List.sort ~compare:String.compare
+    in
+    (match found with
+     | [ file ] -> Ok (project_dir ^/ file)
+     | found ->
+       Or_error.error_s
+         [%message
+           "-pins-honoured needs the project's .qsf, and the directory above -dir does \
+            not hold exactly one"
+             (project_dir : string)
+             ~qsf_files:(found : string list)
+             ~hint:"pass -project NAME to name the project"])
 ;;
 
 let apply_gates ?qsf boards gates report =
@@ -576,20 +612,10 @@ let report boards =
             ~policy:(Option.value policy ~default:Message_policy.empty)
             report);
        Build_flow.assert_allowed report ~policy;
-       (* The .qsf is beside output_files/ like db/. *)
        let qsf =
-         let project_dir = Filename.dirname (String.rstrip dir ~drop:(Char.equal '/')) in
-         match project with
-         | Some project -> Some (project_dir ^/ project ^ ".qsf")
-         | None ->
-           (match
-              List.filter
-                (try Stdlib.Sys.readdir project_dir |> Array.to_list with
-                 | Sys_error _ -> [])
-                ~f:(String.is_suffix ~suffix:".qsf")
-            with
-            | [ file ] -> Some (project_dir ^/ file)
-            | _ -> None)
+         (* Without -board, [apply_gates] reports that first. *)
+         Option.some_if (gates.pins_honoured && Option.is_some board) ()
+         |> Option.map ~f:(fun () -> ok_or_die (report_qsf ~dir ?project ()))
        in
        apply_gates ?qsf boards { gates with board } report)
 ;;

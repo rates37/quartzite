@@ -389,9 +389,6 @@ let run_gate ?(lines = 100) args =
   then printf "  ... and %d more lines\n" (List.length complaint - lines)
 ;;
 
-(* The blinker's compile predates the DE10-Lite's GPIO header, so [-pins-honoured] against
-   that board would fail on the header's pins. test_report.ml checks the board's table
-   against a later compile. *)
 let%expect_test "each gate flag passes or fails the command on its own assertion" =
   run_gate [ "-meets-timing"; "-fully-constrained" ];
   run_gate [ "-max-logic-elements"; "200"; "-max-fraction"; "0.9" ];
@@ -410,10 +407,9 @@ let%expect_test "each gate flag passes or fails the command on its own assertion
        (allowed "0.1% of each resource")
        (("logic elements" 113 49760) (pins 73 360)))
     exit 1  -pins-honoured -board de2_115
-      ("Quartus did not honour every pin assignment"
-       ((clock_50 (Placed_elsewhere (asked Y2) (placed P11)))
-        (clock2_50 (Placed_elsewhere (asked AG14) (placed N14)))
-      ... and 150 more lines
+      ("-pins-honoured needs the project's .qsf, and there is none for -project"
+       (file ./blinker.qsf)
+       (hint "the .qsf is in the directory above -dir; check -dir and -project"))
     exit 1  -pins-honoured
       ("-pins-honoured compares the placement against a board's pin table"
        (hint "pass -board, as [quartzite boards] names it"))
@@ -429,24 +425,26 @@ let%expect_test "[-pins-honoured] compares only the pins the project's .qsf assi
     Out_channel.write_all
       (output_files ^/ "p" ^ extension)
       ~data:(In_channel.read_all ("reference/blinker" ^ extension)));
-  let run what =
+  let run ?(project_flag = [ "-project"; "p" ]) ?(lines = 1) what =
     let status, complaint =
       quartzite
-        [ "report"
-        ; "-dir"
-        ; output_files
-        ; "-project"
-        ; "p"
-        ; "-pins-honoured"
-        ; "-board"
-        ; "de10_lite"
-        ]
+        ([ "report"; "-dir"; output_files ]
+         @ project_flag
+         @ [ "-pins-honoured"; "-board"; "de10_lite" ])
     in
     printf "exit %d  %s\n" status what;
-    List.take (String.split_lines complaint) 1
-    |> List.iter ~f:(fun line -> print_endline ("  " ^ line))
+    (* The temporary directory's name changes from run to run. *)
+    String.substr_replace_all complaint ~pattern:project ~with_:"PROJECT"
+    |> String.split_lines
+    |> fun complaint ->
+    List.take complaint lines |> List.iter ~f:(fun line -> print_endline ("  " ^ line))
   in
-  run "no .qsf, so the whole table";
+  run ~lines:2 "no .qsf for -project";
+  (* Two .qsf files and no -project: which project is meant is ambiguous. *)
+  List.iter [ "a.qsf"; "b.qsf" ] ~f:(fun file ->
+    Out_channel.write_all (project ^/ file) ~data:"");
+  run ~project_flag:[] ~lines:4 "two .qsf files and no -project";
+  List.iter [ "a.qsf"; "b.qsf" ] ~f:(fun file -> Stdlib.Sys.remove (project ^/ file));
   let module Constraints = Constraints.Make (Quartzite_de10_lite.De10_lite) in
   (* The blinker's compile predates the header, the VGA pins and the SDRAM pins. *)
   let newer = List.map Quartzite_de10_lite.Pins.(gpio @ vga @ sdram) ~f:Pin.name in
@@ -466,8 +464,13 @@ let%expect_test "[-pins-honoured] compares only the pins the project's .qsf assi
   Core_unix.rmdir project;
   [%expect
     {|
-    exit 1  no .qsf, so the whole table
-      ("Quartus did not honour every pin assignment"
+    exit 1  no .qsf for -project
+      ("-pins-honoured needs the project's .qsf, and there is none for -project"
+       (file PROJECT/p.qsf)
+    exit 1  two .qsf files and no -project
+      ("-pins-honoured needs the project's .qsf, and the directory above -dir does not hold exactly one"
+       (project_dir PROJECT) (qsf_files (a.qsf b.qsf))
+       (hint "pass -project NAME to name the project"))
     exit 1  a .qsf without the header, VGA or SDRAM
       ("Quartus did not honour every pin assignment"
     |}]
