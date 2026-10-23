@@ -148,6 +148,11 @@ module Hardware (Bus : Avalon.Mm) = struct
         ; master_readdatavalid = s2m.readdatavalid
         }
     in
+    (* Hardcaml emits only the logic that reaches an output port. A slave whose writes
+       reach no pin, e.g., one the host only reads, would leave no path from the master to
+       a pin, and the master would be dropped from the Verilog. Keeping one of its outputs
+       keeps the instance. *)
+    Probe.keep o.master_reset_reset;
     let address_bits = Bus.Spec.address_bits in
     let m2s =
       { Bus.Master_to_slave.address =

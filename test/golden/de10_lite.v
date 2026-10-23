@@ -2,22 +2,57 @@ module de10_lite_top (
     sw,
     key,
     clock_50,
+    arduino_io_i,
+    arduino_reset_n,
     clock2_50,
     clock_adc_10,
+    dram_dq_i,
+    g_sensor_int,
+    g_sensor_sdo,
+    gpio_i,
     ledr,
     hex0,
     hex1,
     hex2,
     hex3,
     hex4,
-    hex5
+    hex5,
+    gpio_o,
+    gpio_oe,
+    vga_r,
+    vga_g,
+    vga_b,
+    vga_hs,
+    vga_vs,
+    dram_addr,
+    dram_ba,
+    dram_cas_n,
+    dram_cke,
+    dram_clk,
+    dram_cs_n,
+    dram_dq_o,
+    dram_dq_oe,
+    dram_dqm,
+    dram_ras_n,
+    dram_we_n,
+    g_sensor_cs_n,
+    g_sensor_sclk,
+    g_sensor_sdi,
+    arduino_io_o,
+    arduino_io_oe
 );
 
     input [9:0] sw;
     input [1:0] key;
     input clock_50;
+    input [15:0] arduino_io_i;
+    input arduino_reset_n;
     input clock2_50;
     input clock_adc_10;
+    input [15:0] dram_dq_i;
+    input [1:0] g_sensor_int;
+    input g_sensor_sdo;
+    input [35:0] gpio_i;
     output [9:0] ledr;
     output [7:0] hex0;
     output [7:0] hex1;
@@ -25,376 +60,434 @@ module de10_lite_top (
     output [7:0] hex3;
     output [7:0] hex4;
     output [7:0] hex5;
+    output [35:0] gpio_o;
+    output [35:0] gpio_oe;
+    output [3:0] vga_r;
+    output [3:0] vga_g;
+    output [3:0] vga_b;
+    output vga_hs;
+    output vga_vs;
+    output [12:0] dram_addr;
+    output [1:0] dram_ba;
+    output dram_cas_n;
+    output dram_cke;
+    output dram_clk;
+    output dram_cs_n;
+    output [15:0] dram_dq_o;
+    output [15:0] dram_dq_oe;
+    output [1:0] dram_dqm;
+    output dram_ras_n;
+    output dram_we_n;
+    output g_sensor_cs_n;
+    output g_sensor_sclk;
+    output g_sensor_sdi;
+    output [15:0] arduino_io_o;
+    output [15:0] arduino_io_oe;
 
-    wire [6:0] _51;
-    wire [6:0] _50;
-    wire [6:0] _49;
-    wire [6:0] _48;
-    wire [6:0] _47;
-    wire [6:0] _46;
-    wire [6:0] _45;
-    wire [6:0] _44;
-    wire [6:0] _43;
-    wire [6:0] _42;
-    wire [6:0] _41;
-    wire [6:0] _40;
-    wire [6:0] _39;
-    wire [6:0] _38;
-    wire [6:0] _37;
-    wire [6:0] _36;
-    wire [3:0] _35;
-    reg [6:0] _52;
-    wire [7:0] _53;
-    wire [7:0] _54;
-    wire [3:0] _55;
-    reg [6:0] _72;
-    wire [7:0] _73;
-    wire [7:0] _74;
-    wire [3:0] _75;
-    reg [6:0] _92;
-    wire [7:0] _93;
-    wire [7:0] _94;
-    wire [3:0] _95;
-    reg [6:0] _112;
-    wire [7:0] _113;
-    wire [7:0] _114;
-    wire [3:0] _115;
-    reg [6:0] _132;
-    wire [7:0] _133;
-    wire [7:0] _134;
-    wire [23:0] _34;
-    wire [3:0] _135;
-    reg [6:0] _152;
-    wire [7:0] _153;
-    wire [7:0] _154;
-    wire [9:0] _8;
-    wire [21:0] _31;
-    wire [31:0] _32;
-    wire _19;
-    wire [1:0] _16;
-    wire [1:0] _10;
-    wire [1:0] _17;
-    wire _18;
-    wire _20;
-    wire [31:0] _29;
-    wire [7:0] _26;
-    wire vdd;
-    wire [7:0] _23;
-    wire [7:0] _157;
-    wire [7:0] _158;
-    wire _156;
+    wire [15:0] _39;
+    wire _41;
+    wire [1:0] _46;
+    wire [12:0] _54;
+    wire [3:0] _57;
+    wire [35:0] _60;
+    wire [6:0] _97;
+    wire [6:0] _96;
+    wire [6:0] _95;
+    wire [6:0] _94;
+    wire [6:0] _93;
+    wire [6:0] _92;
+    wire [6:0] _91;
+    wire [6:0] _90;
+    wire [6:0] _89;
+    wire [6:0] _88;
+    wire [6:0] _87;
+    wire [6:0] _86;
+    wire [6:0] _85;
+    wire [6:0] _84;
+    wire [6:0] _83;
+    wire [6:0] _82;
+    wire [3:0] _81;
+    reg [6:0] _98;
+    wire [7:0] _99;
+    wire [7:0] _100;
+    wire [3:0] _101;
+    reg [6:0] _118;
+    wire [7:0] _119;
+    wire [7:0] _120;
+    wire [3:0] _121;
+    reg [6:0] _138;
+    wire [7:0] _139;
+    wire [7:0] _140;
+    wire [3:0] _141;
+    reg [6:0] _158;
     wire [7:0] _159;
-    wire [7:0] _11;
-    reg [7:0] _25;
-    wire _27;
-    wire _28;
-    wire _13;
-    wire [31:0] _160;
-    wire [31:0] _161;
-    wire [31:0] _14;
-    reg [31:0] _30;
-    wire [31:0] _33;
-    wire [9:0] _162;
-    assign _51 = 7'b1110001;
-    assign _50 = 7'b1111001;
-    assign _49 = 7'b1011110;
-    assign _48 = 7'b0111001;
-    assign _47 = 7'b1111100;
-    assign _46 = 7'b1110111;
-    assign _45 = 7'b1101111;
-    assign _44 = 7'b1111111;
-    assign _43 = 7'b0000111;
-    assign _42 = 7'b1111101;
-    assign _41 = 7'b1101101;
-    assign _40 = 7'b1100110;
-    assign _39 = 7'b1001111;
-    assign _38 = 7'b1011011;
-    assign _37 = 7'b0000110;
-    assign _36 = 7'b0111111;
-    assign _35 = _34[23:20];
+    wire [7:0] _160;
+    wire [3:0] _161;
+    reg [6:0] _178;
+    wire [7:0] _179;
+    wire [7:0] _180;
+    wire [23:0] _80;
+    wire [3:0] _181;
+    reg [6:0] _198;
+    wire [7:0] _199;
+    wire [7:0] _200;
+    wire [9:0] _31;
+    wire [21:0] _77;
+    wire [31:0] _78;
+    wire _65;
+    wire [1:0] _62;
+    wire [1:0] _33;
+    wire [1:0] _63;
+    wire _64;
+    wire _66;
+    wire [31:0] _75;
+    wire [7:0] _72;
+    wire vdd;
+    wire [7:0] _69;
+    wire [7:0] _203;
+    wire [7:0] _204;
+    wire _202;
+    wire [7:0] _205;
+    wire [7:0] _34;
+    reg [7:0] _71;
+    wire _73;
+    wire _74;
+    wire _36;
+    wire [31:0] _206;
+    wire [31:0] _207;
+    wire [31:0] _37;
+    reg [31:0] _76;
+    wire [31:0] _79;
+    wire [9:0] _208;
+    assign _39 = 16'b0000000000000000;
+    assign _41 = 1'b0;
+    assign _46 = 2'b00;
+    assign _54 = 13'b0000000000000;
+    assign _57 = 4'b0000;
+    assign _60 = 36'b000000000000000000000000000000000000;
+    assign _97 = 7'b1110001;
+    assign _96 = 7'b1111001;
+    assign _95 = 7'b1011110;
+    assign _94 = 7'b0111001;
+    assign _93 = 7'b1111100;
+    assign _92 = 7'b1110111;
+    assign _91 = 7'b1101111;
+    assign _90 = 7'b1111111;
+    assign _89 = 7'b0000111;
+    assign _88 = 7'b1111101;
+    assign _87 = 7'b1101101;
+    assign _86 = 7'b1100110;
+    assign _85 = 7'b1001111;
+    assign _84 = 7'b1011011;
+    assign _83 = 7'b0000110;
+    assign _82 = 7'b0111111;
+    assign _81 = _80[23:20];
     always @* begin
-        case (_35)
+        case (_81)
         0:
-            _52 <= _36;
+            _98 <= _82;
         1:
-            _52 <= _37;
+            _98 <= _83;
         2:
-            _52 <= _38;
+            _98 <= _84;
         3:
-            _52 <= _39;
+            _98 <= _85;
         4:
-            _52 <= _40;
+            _98 <= _86;
         5:
-            _52 <= _41;
+            _98 <= _87;
         6:
-            _52 <= _42;
+            _98 <= _88;
         7:
-            _52 <= _43;
+            _98 <= _89;
         8:
-            _52 <= _44;
+            _98 <= _90;
         9:
-            _52 <= _45;
+            _98 <= _91;
         10:
-            _52 <= _46;
+            _98 <= _92;
         11:
-            _52 <= _47;
+            _98 <= _93;
         12:
-            _52 <= _48;
+            _98 <= _94;
         13:
-            _52 <= _49;
+            _98 <= _95;
         14:
-            _52 <= _50;
+            _98 <= _96;
         default:
-            _52 <= _51;
+            _98 <= _97;
         endcase
     end
-    assign _53 = { _20,
-                   _52 };
-    assign _54 = ~ _53;
-    assign _55 = _34[19:16];
+    assign _99 = { _66,
+                   _98 };
+    assign _100 = ~ _99;
+    assign _101 = _80[19:16];
     always @* begin
-        case (_55)
+        case (_101)
         0:
-            _72 <= _36;
+            _118 <= _82;
         1:
-            _72 <= _37;
+            _118 <= _83;
         2:
-            _72 <= _38;
+            _118 <= _84;
         3:
-            _72 <= _39;
+            _118 <= _85;
         4:
-            _72 <= _40;
+            _118 <= _86;
         5:
-            _72 <= _41;
+            _118 <= _87;
         6:
-            _72 <= _42;
+            _118 <= _88;
         7:
-            _72 <= _43;
+            _118 <= _89;
         8:
-            _72 <= _44;
+            _118 <= _90;
         9:
-            _72 <= _45;
+            _118 <= _91;
         10:
-            _72 <= _46;
+            _118 <= _92;
         11:
-            _72 <= _47;
+            _118 <= _93;
         12:
-            _72 <= _48;
+            _118 <= _94;
         13:
-            _72 <= _49;
+            _118 <= _95;
         14:
-            _72 <= _50;
+            _118 <= _96;
         default:
-            _72 <= _51;
+            _118 <= _97;
         endcase
     end
-    assign _73 = { _20,
-                   _72 };
-    assign _74 = ~ _73;
-    assign _75 = _34[15:12];
+    assign _119 = { _66,
+                    _118 };
+    assign _120 = ~ _119;
+    assign _121 = _80[15:12];
     always @* begin
-        case (_75)
+        case (_121)
         0:
-            _92 <= _36;
+            _138 <= _82;
         1:
-            _92 <= _37;
+            _138 <= _83;
         2:
-            _92 <= _38;
+            _138 <= _84;
         3:
-            _92 <= _39;
+            _138 <= _85;
         4:
-            _92 <= _40;
+            _138 <= _86;
         5:
-            _92 <= _41;
+            _138 <= _87;
         6:
-            _92 <= _42;
+            _138 <= _88;
         7:
-            _92 <= _43;
+            _138 <= _89;
         8:
-            _92 <= _44;
+            _138 <= _90;
         9:
-            _92 <= _45;
+            _138 <= _91;
         10:
-            _92 <= _46;
+            _138 <= _92;
         11:
-            _92 <= _47;
+            _138 <= _93;
         12:
-            _92 <= _48;
+            _138 <= _94;
         13:
-            _92 <= _49;
+            _138 <= _95;
         14:
-            _92 <= _50;
+            _138 <= _96;
         default:
-            _92 <= _51;
+            _138 <= _97;
         endcase
     end
-    assign _93 = { _20,
-                   _92 };
-    assign _94 = ~ _93;
-    assign _95 = _34[11:8];
+    assign _139 = { _66,
+                    _138 };
+    assign _140 = ~ _139;
+    assign _141 = _80[11:8];
     always @* begin
-        case (_95)
+        case (_141)
         0:
-            _112 <= _36;
+            _158 <= _82;
         1:
-            _112 <= _37;
+            _158 <= _83;
         2:
-            _112 <= _38;
+            _158 <= _84;
         3:
-            _112 <= _39;
+            _158 <= _85;
         4:
-            _112 <= _40;
+            _158 <= _86;
         5:
-            _112 <= _41;
+            _158 <= _87;
         6:
-            _112 <= _42;
+            _158 <= _88;
         7:
-            _112 <= _43;
+            _158 <= _89;
         8:
-            _112 <= _44;
+            _158 <= _90;
         9:
-            _112 <= _45;
+            _158 <= _91;
         10:
-            _112 <= _46;
+            _158 <= _92;
         11:
-            _112 <= _47;
+            _158 <= _93;
         12:
-            _112 <= _48;
+            _158 <= _94;
         13:
-            _112 <= _49;
+            _158 <= _95;
         14:
-            _112 <= _50;
+            _158 <= _96;
         default:
-            _112 <= _51;
+            _158 <= _97;
         endcase
     end
-    assign _113 = { _20,
-                    _112 };
-    assign _114 = ~ _113;
-    assign _115 = _34[7:4];
+    assign _159 = { _66,
+                    _158 };
+    assign _160 = ~ _159;
+    assign _161 = _80[7:4];
     always @* begin
-        case (_115)
+        case (_161)
         0:
-            _132 <= _36;
+            _178 <= _82;
         1:
-            _132 <= _37;
+            _178 <= _83;
         2:
-            _132 <= _38;
+            _178 <= _84;
         3:
-            _132 <= _39;
+            _178 <= _85;
         4:
-            _132 <= _40;
+            _178 <= _86;
         5:
-            _132 <= _41;
+            _178 <= _87;
         6:
-            _132 <= _42;
+            _178 <= _88;
         7:
-            _132 <= _43;
+            _178 <= _89;
         8:
-            _132 <= _44;
+            _178 <= _90;
         9:
-            _132 <= _45;
+            _178 <= _91;
         10:
-            _132 <= _46;
+            _178 <= _92;
         11:
-            _132 <= _47;
+            _178 <= _93;
         12:
-            _132 <= _48;
+            _178 <= _94;
         13:
-            _132 <= _49;
+            _178 <= _95;
         14:
-            _132 <= _50;
+            _178 <= _96;
         default:
-            _132 <= _51;
+            _178 <= _97;
         endcase
     end
-    assign _133 = { _20,
-                    _132 };
-    assign _134 = ~ _133;
-    assign _34 = _33[23:0];
-    assign _135 = _34[3:0];
+    assign _179 = { _66,
+                    _178 };
+    assign _180 = ~ _179;
+    assign _80 = _79[23:0];
+    assign _181 = _80[3:0];
     always @* begin
-        case (_135)
+        case (_181)
         0:
-            _152 <= _36;
+            _198 <= _82;
         1:
-            _152 <= _37;
+            _198 <= _83;
         2:
-            _152 <= _38;
+            _198 <= _84;
         3:
-            _152 <= _39;
+            _198 <= _85;
         4:
-            _152 <= _40;
+            _198 <= _86;
         5:
-            _152 <= _41;
+            _198 <= _87;
         6:
-            _152 <= _42;
+            _198 <= _88;
         7:
-            _152 <= _43;
+            _198 <= _89;
         8:
-            _152 <= _44;
+            _198 <= _90;
         9:
-            _152 <= _45;
+            _198 <= _91;
         10:
-            _152 <= _46;
+            _198 <= _92;
         11:
-            _152 <= _47;
+            _198 <= _93;
         12:
-            _152 <= _48;
+            _198 <= _94;
         13:
-            _152 <= _49;
+            _198 <= _95;
         14:
-            _152 <= _50;
+            _198 <= _96;
         default:
-            _152 <= _51;
+            _198 <= _97;
         endcase
     end
-    assign _153 = { _20,
-                    _152 };
-    assign _154 = ~ _153;
-    assign _8 = sw;
-    assign _31 = 22'b0000000000000000000000;
-    assign _32 = { _31,
-                   _8 };
-    assign _19 = _17[0:0];
-    assign _16 = 2'b11;
-    assign _10 = key;
-    assign _17 = _10 ^ _16;
-    assign _18 = _17[1:1];
-    assign _20 = _18 | _19;
-    assign _29 = 32'b00000000000000000000000000000000;
-    assign _26 = 8'b11111111;
+    assign _199 = { _66,
+                    _198 };
+    assign _200 = ~ _199;
+    assign _31 = sw;
+    assign _77 = 22'b0000000000000000000000;
+    assign _78 = { _77,
+                   _31 };
+    assign _65 = _63[0:0];
+    assign _62 = 2'b11;
+    assign _33 = key;
+    assign _63 = _33 ^ _62;
+    assign _64 = _63[1:1];
+    assign _66 = _64 | _65;
+    assign _75 = 32'b00000000000000000000000000000000;
+    assign _72 = 8'b11111111;
     assign vdd = 1'b1;
-    assign _23 = 8'b00000000;
-    assign _157 = 8'b00000001;
-    assign _158 = _25 + _157;
-    assign _156 = _25 == _26;
-    assign _159 = _156 ? _25 : _158;
-    assign _11 = _159;
-    always @(posedge _13) begin
-        _25 <= _11;
+    assign _69 = 8'b00000000;
+    assign _203 = 8'b00000001;
+    assign _204 = _71 + _203;
+    assign _202 = _71 == _72;
+    assign _205 = _202 ? _71 : _204;
+    assign _34 = _205;
+    always @(posedge _36) begin
+        _71 <= _34;
     end
-    assign _27 = _25 == _26;
-    assign _28 = ~ _27;
-    assign _13 = clock_50;
-    assign _160 = 32'b00000000000000000000000000000001;
-    assign _161 = _30 + _160;
-    assign _14 = _161;
-    always @(posedge _13) begin
-        if (_28)
-            _30 <= _29;
+    assign _73 = _71 == _72;
+    assign _74 = ~ _73;
+    assign _36 = clock_50;
+    assign _206 = 32'b00000000000000000000000000000001;
+    assign _207 = _76 + _206;
+    assign _37 = _207;
+    always @(posedge _36) begin
+        if (_74)
+            _76 <= _75;
         else
-            if (_20)
-                _30 <= _14;
+            if (_66)
+                _76 <= _37;
     end
-    assign _33 = _30 ^ _32;
-    assign _162 = _33[9:0];
-    assign ledr = _162;
-    assign hex0 = _154;
-    assign hex1 = _134;
-    assign hex2 = _114;
-    assign hex3 = _94;
-    assign hex4 = _74;
-    assign hex5 = _54;
+    assign _79 = _76 ^ _78;
+    assign _208 = _79[9:0];
+    assign ledr = _208;
+    assign hex0 = _200;
+    assign hex1 = _180;
+    assign hex2 = _160;
+    assign hex3 = _140;
+    assign hex4 = _120;
+    assign hex5 = _100;
+    assign gpio_o = _60;
+    assign gpio_oe = _60;
+    assign vga_r = _57;
+    assign vga_g = _57;
+    assign vga_b = _57;
+    assign vga_hs = _41;
+    assign vga_vs = _41;
+    assign dram_addr = _54;
+    assign dram_ba = _46;
+    assign dram_cas_n = _41;
+    assign dram_cke = _41;
+    assign dram_clk = _41;
+    assign dram_cs_n = _41;
+    assign dram_dq_o = _39;
+    assign dram_dq_oe = _39;
+    assign dram_dqm = _46;
+    assign dram_ras_n = _41;
+    assign dram_we_n = _41;
+    assign g_sensor_cs_n = _41;
+    assign g_sensor_sclk = _41;
+    assign g_sensor_sdi = _41;
+    assign arduino_io_o = _39;
+    assign arduino_io_oe = _39;
 
 endmodule

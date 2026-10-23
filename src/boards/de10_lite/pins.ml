@@ -184,9 +184,8 @@ let sdram =
         ; "PIN_G19"
         ; "PIN_F22"
         ]
-    ; [ Pin.scalar ~port:"dram_ldqm" ~io_standard:Lvttl_3v3 "PIN_V22" ]
     ; [ Pin.scalar ~port:"dram_ras_n" ~io_standard:Lvttl_3v3 "PIN_U22" ]
-    ; [ Pin.scalar ~port:"dram_udqm" ~io_standard:Lvttl_3v3 "PIN_J21" ]
+    ; Pin.bus ~port:"dram_dqm" ~io_standard:Lvttl_3v3 [ "PIN_V22"; "PIN_J21" ]
     ; [ Pin.scalar ~port:"dram_we_n" ~io_standard:Lvttl_3v3 "PIN_V20" ]
     ]
 ;;
@@ -234,40 +233,39 @@ let gpio =
     ]
 ;;
 
-let arduino =
-  List.concat
-    [ Pin.bus
-        ~port:"arduino_io"
-        ~io_standard:Lvttl_3v3
-        [ "PIN_AB5"
-        ; "PIN_AB6"
-        ; "PIN_AB7"
-        ; "PIN_AB8"
-        ; "PIN_AB9"
-        ; "PIN_Y10"
-        ; "PIN_AA11"
-        ; "PIN_AA12"
-        ; "PIN_AB17"
-        ; "PIN_AA17"
-        ; "PIN_AB19"
-        ; "PIN_AA19"
-        ; "PIN_Y19"
-        ; "PIN_AB20"
-        ; "PIN_AB21"
-        ; "PIN_AA20"
-        ]
-    ; [ Pin.scalar ~port:"arduino_reset_n" ~io_standard:Lvttl_3v3 "PIN_F16" ]
+let arduino_io =
+  Pin.bus
+    ~port:"arduino_io"
+    ~io_standard:Lvttl_3v3
+    [ "PIN_AB5"
+    ; "PIN_AB6"
+    ; "PIN_AB7"
+    ; "PIN_AB8"
+    ; "PIN_AB9"
+    ; "PIN_Y10"
+    ; "PIN_AA11"
+    ; "PIN_AA12"
+    ; "PIN_AB17"
+    ; "PIN_AA17"
+    ; "PIN_AB19"
+    ; "PIN_AA19"
+    ; "PIN_Y19"
+    ; "PIN_AB20"
+    ; "PIN_AB21"
+    ; "PIN_AA20"
     ]
 ;;
+
+let arduino_reset_n =
+  [ Pin.scalar ~port:"arduino_reset_n" ~io_standard:Lvttl_3v3 "PIN_F16" ]
+;;
+
+let arduino = arduino_io @ arduino_reset_n
 
 let accelerometer =
   List.concat
     [ [ Pin.scalar ~port:"g_sensor_cs_n" ~io_standard:Lvttl_3v3 "PIN_AB16" ]
-    ; Pin.bus
-        ~port:"g_sensor_int"
-        ~io_standard:Lvttl_3v3
-        ~first_index:1
-        [ "PIN_Y14"; "PIN_Y13" ]
+    ; Pin.bus ~port:"g_sensor_int" ~io_standard:Lvttl_3v3 [ "PIN_Y14"; "PIN_Y13" ]
     ; [ Pin.scalar ~port:"g_sensor_sclk" ~io_standard:Lvttl_3v3 "PIN_AB15" ]
     ; [ Pin.scalar ~port:"g_sensor_sdi" ~io_standard:Lvttl_3v3 "PIN_V11" ]
     ; [ Pin.scalar ~port:"g_sensor_sdo" ~io_standard:Lvttl_3v3 "PIN_V12" ]

@@ -14,8 +14,8 @@ open Quartzite
     A trimmed copy is at [test/reference/de2_115.qsf], and [Board_tests] checks this table
     against it. Port names are Intel's, lowercased to match the Verilog Hardcaml emits.
 
-    TODO: the pins for VGA, SDRAM, SRAM, flash, Ethernet, audio, the LCD and the GPIO and
-    HSMC headers are not transcribed. Add each with the peripheral that uses it.
+    TODO: the pins for flash, Ethernet, audio, the LCD and the HSMC header are not
+    transcribed. Add each with the peripheral that uses it.
 
     Every pin has an explicit I/O standard. Quartus gives an unassigned pin 2.5 V, and a
     2.5 V pin in a bank of 3.3 V pins cannot be fitted. *)
@@ -43,8 +43,30 @@ val green_leds : Pin.t list
     2.5 V bank, and the rest are in a 3.3 V bank, so HEX3 is two buses. *)
 val seven_segment : Pin.t list
 
+(** The 36 I/O pins of the 40-pin GPIO header (JP5): [gpio\[0\]] to [gpio\[35\]].
+
+    The header is on FPGA bank 4, whose VCCIO jumper JP6 selects: pins 1-2 give 1.5 V, 3-4
+    give 1.8 V, 5-6 give 2.5 V and 7-8 give 3.3 V, the default, per the JP6 table in the
+    expansion header section of the DE2-115 User Manual. These assignments are 3.3 V LVTTL
+    and assume the default. A board with JP6 moved needs the matching I/O standard here. *)
+val gpio : Pin.t list
+
+(** The VGA connector, through an ADV7123 DAC: 8 bits per colour ([vga_r], [vga_g],
+    [vga_b]), hsync and vsync, and the DAC's clock ([vga_clk]), blanking ([vga_blank_n])
+    and sync-on-green ([vga_sync_n]) inputs. *)
+val vga : Pin.t list
+
+(** 2 MB SRAM (ISSI IS61WV102416BLL): [sram_addr\[19:0\]], [sram_dq\[15:0\]], and
+    the active-low [sram_ce_n], [sram_oe_n], [sram_we_n], [sram_ub_n] and [sram_lb_n]. *)
+val sram : Pin.t list
+
+(** 128 MB SDRAM: two 16-bit chips side by side on one 32-bit bus, sharing the address
+    and command pins. [dram_dq\[31:0\]] and [dram_dqm\[3:0\]] span both. *)
+val sdram : Pin.t list
+
 (** Every group above (named) in .qsf order. [De2_115.Pins.core] is every group except
-    [green_leds], which reaches a project through the board's [Peripherals]. *)
+    [green_leds], [gpio], [vga], [sram] and [sdram], which reach a project through the
+    board's [Peripherals]. *)
 val groups : (string * Pin.t list) list
 
 (** Every pin in [groups]. *)

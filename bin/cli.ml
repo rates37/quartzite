@@ -111,7 +111,10 @@ let gate_flags =
     flag
       "-pins-honoured"
       no_arg
-      ~doc:" fail unless Quartus placed every pin where -board asked (needs -board)"
+      ~doc:
+        " fail unless Quartus placed every pin where -board asked (needs -board). Only \
+         the pins the project's .qsf assigns are compared, since a design's top level \
+         has no port for a pin it does not use"
   and baseline =
     flag
       "-baseline"
@@ -149,7 +152,56 @@ let gate_flags =
   }
 ;;
 
-let apply_gates boards gates report =
+(* The board's pins that the project's .qsf assigns. A design's top level has no port for a
+   pin it does not use, and the .qsf assigns that pin no location, so only the assigned pins
+   are compared against the placement. With no .qsf to read, the whole table: [compile]
+   wrote its .qsf itself, and [report] checks for one first with [report_qsf]. *)
+let pins_to_check (module B : Board_intf.S) ~qsf =
+  match qsf with
+  | Some file when Stdlib.Sys.file_exists file ->
+    let assigned = (ok_or_die (Qsf.load file)).pins in
+    List.filter B.Pins.all ~f:(fun pin ->
+      List.exists assigned ~f:(fun assigned ->
+        String.equal (Pin.name assigned) (Pin.name pin)))
+  | Some _ | None -> B.Pins.all
+;;
+
+(* The .qsf of a compile that has already run, for [report -pins-honoured]. It is beside
+   output_files/, like db/. Without it the whole pin table would be compared, and every pin
+   the design leaves off would fail, so a missing or ambiguous .qsf is an error. *)
+let report_qsf ~dir ?project () =
+  let project_dir = Filename.dirname (String.rstrip dir ~drop:(Char.equal '/')) in
+  match project with
+  | Some project ->
+    let file = project_dir ^/ project ^ ".qsf" in
+    if Stdlib.Sys.file_exists file
+    then Ok file
+    else
+      Or_error.error_s
+        [%message
+          "-pins-honoured needs the project's .qsf, and there is none for -project"
+            (file : string)
+            ~hint:"the .qsf is in the directory above -dir; check -dir and -project"]
+  | None ->
+    let found =
+      (try Stdlib.Sys.readdir project_dir |> Array.to_list with
+       | Sys_error _ -> [])
+      |> List.filter ~f:(String.is_suffix ~suffix:".qsf")
+      |> List.sort ~compare:String.compare
+    in
+    (match found with
+     | [ file ] -> Ok (project_dir ^/ file)
+     | found ->
+       Or_error.error_s
+         [%message
+           "-pins-honoured needs the project's .qsf, and the directory above -dir does \
+            not hold exactly one"
+             (project_dir : string)
+             ~qsf_files:(found : string list)
+             ~hint:"pass -project NAME to name the project"])
+;;
+
+let apply_gates ?qsf boards gates report =
   let assert_ f = Build_flow.or_die_on_raise f in
   if gates.meets_timing then assert_ (fun () -> Report.assert_meets_timing report);
   if gates.fully_constrained
@@ -171,7 +223,7 @@ let apply_gates boards gates report =
                  ~hint:"pass -board, as [quartzite boards] names it"])
     in
     let module B = (val entry.board) in
-    assert_ (fun () -> Report.assert_pins_honoured report B.Pins.all));
+    assert_ (fun () -> Report.assert_pins_honoured report (pins_to_check (module B) ~qsf)));
   Option.iter gates.baseline ~f:(fun file ->
     let old_ = ok_or_die (Baseline.load file) in
     let comparison =
@@ -286,7 +338,7 @@ let compile boards =
      fun () ->
        let toolchain = find_toolchain quartus_root in
        let report = Build_flow.compile toolchain ~dir ~project ~policy in
-       apply_gates boards { gates with board } report)
+       apply_gates ~qsf:(dir ^/ project ^ ".qsf") boards { gates with board } report)
 ;;
 
 let fit =
@@ -514,7 +566,7 @@ let terminal =
     ~summary:"open nios2-terminal on the JTAG UART of the running design"
     ~readme:(fun () ->
       "Sends what you type to a design built with Jtag_uart and prints what it sends \
-       back. Ctrl-C quits.")
+       back. Ctrl-C or Ctrl-D quits.")
     (let%map_open.Command quartus_root = quartus_root_flag
      and cable =
        flag
@@ -560,7 +612,12 @@ let report boards =
             ~policy:(Option.value policy ~default:Message_policy.empty)
             report);
        Build_flow.assert_allowed report ~policy;
-       apply_gates boards { gates with board } report)
+       let qsf =
+         (* Without -board, [apply_gates] reports that first. *)
+         Option.some_if (gates.pins_honoured && Option.is_some board) ()
+         |> Option.map ~f:(fun () -> ok_or_die (report_qsf ~dir ?project ()))
+       in
+       apply_gates ?qsf boards { gates with board } report)
 ;;
 
 let sweep =

@@ -30,14 +30,14 @@ let%expect_test "boards" =
       device       10M50DAF484C7G, MAX 10
       counts       10 switches, 2 keys, 10 LEDs, 6 seven-segment displays
       clocks       clk50 50 MHz on clock_50 (primary), clk50_2 50 MHz on clock2_50, adc_clk 10 MHz on clock_adc_10
-      peripherals  none
+      peripherals  gpio, vga, sdram, accelerometer, arduino_io, arduino_reset_n
       flash image  .pof, into the FPGA's own flash
       library      quartzite.de10_lite, module Quartzite_de10_lite.De10_lite
     de2_115: DE2-115
       device       EP4CE115F29C7, Cyclone IV E
       counts       18 switches, 4 keys, 18 LEDs, 8 seven-segment displays
       clocks       clk50 50 MHz on clock_50 (primary), clk50_2 50 MHz on clock2_50, clk50_3 50 MHz on clock3_50
-      peripherals  green_leds
+      peripherals  green_leds, gpio, vga, sram, sdram
       flash image  .jic, into an external EPCS64
       library      quartzite.de2_115, module Quartzite_de2_115.De2_115
     |}]
@@ -69,16 +69,16 @@ let%expect_test "pins, the first rows" =
   |> List.iter ~f:print_endline;
   [%expect
     {|
-    DE10-Lite pins (10M50DAF484C7G, 73 assigned)
+    DE10-Lite pins (10M50DAF484C7G, 185 assigned)
 
     core
-      port          location  I/O standard           bank
-      clock_50      PIN_P11   3.3-V LVTTL            3
-      clock2_50     PIN_N14   3.3-V LVTTL            6
-      clock_adc_10  PIN_N5    3.3-V LVTTL            2
-      sw[0]         PIN_C10   3.3-V LVTTL            7
-      sw[1]         PIN_C11   3.3-V LVTTL            7
-      sw[2]         PIN_D12   3.3-V LVTTL            7
+      port             location  I/O standard           bank
+      clock_50         PIN_P11   3.3-V LVTTL            3
+      clock2_50        PIN_N14   3.3-V LVTTL            6
+      clock_adc_10     PIN_N5    3.3-V LVTTL            2
+      sw[0]            PIN_C10   3.3-V LVTTL            7
+      sw[1]            PIN_C11   3.3-V LVTTL            7
+      sw[2]            PIN_D12   3.3-V LVTTL            7
     |}]
 ;;
 
@@ -97,7 +97,12 @@ let%expect_test "the pin table lists every assigned pin once, with its bank" =
       then print_s [%message "No bank for a pin the device has a map for" row]
     | rows ->
       print_s [%message "Expected one row" ~pin:(Pin.name pin) (rows : string list)]);
-  [%expect {| |}]
+  [%expect
+    {|
+    ("Expected one row" (pin arduino_reset_n)
+     (rows
+      (arduino_reset_n "  arduino_reset_n  PIN_F16   3.3-V LVTTL            7")))
+    |}]
 ;;
 
 let%expect_test "finding a board" =
@@ -385,8 +390,7 @@ let run_gate ?(lines = 100) args =
 ;;
 
 let%expect_test "each gate flag passes or fails the command on its own assertion" =
-  run_gate
-    [ "-meets-timing"; "-fully-constrained"; "-pins-honoured"; "-board"; "de10_lite" ];
+  run_gate [ "-meets-timing"; "-fully-constrained" ];
   run_gate [ "-max-logic-elements"; "200"; "-max-fraction"; "0.9" ];
   run_gate [ "-max-logic-elements"; "100" ];
   run_gate [ "-max-fraction"; "0.001" ];
@@ -394,7 +398,7 @@ let%expect_test "each gate flag passes or fails the command on its own assertion
   run_gate [ "-pins-honoured" ];
   [%expect
     {|
-    exit 0  -meets-timing -fully-constrained -pins-honoured -board de10_lite
+    exit 0  -meets-timing -fully-constrained
     exit 0  -max-logic-elements 200 -max-fraction 0.9
     exit 1  -max-logic-elements 100
       ("Design does not fit within budget" (("logic elements" 113 100)))
@@ -403,13 +407,72 @@ let%expect_test "each gate flag passes or fails the command on its own assertion
        (allowed "0.1% of each resource")
        (("logic elements" 113 49760) (pins 73 360)))
     exit 1  -pins-honoured -board de2_115
-      ("Quartus did not honour every pin assignment"
-       ((clock_50 (Placed_elsewhere (asked Y2) (placed P11)))
-        (clock2_50 (Placed_elsewhere (asked AG14) (placed N14)))
-      ... and 80 more lines
+      ("-pins-honoured needs the project's .qsf, and there is none for -project"
+       (file ./blinker.qsf)
+       (hint "the .qsf is in the directory above -dir; check -dir and -project"))
     exit 1  -pins-honoured
       ("-pins-honoured compares the placement against a board's pin table"
        (hint "pass -board, as [quartzite boards] names it"))
+    |}]
+;;
+
+let%expect_test "[-pins-honoured] compares only the pins the project's .qsf assigns" =
+  (* The blinker's compile has no GPIO header. *)
+  let project = Core_unix.mkdtemp "pins" in
+  let output_files = project ^/ "output_files" in
+  Core_unix.mkdir output_files;
+  List.iter [ ".sta.rpt"; ".fit.rpt"; ".pin" ] ~f:(fun extension ->
+    Out_channel.write_all
+      (output_files ^/ "p" ^ extension)
+      ~data:(In_channel.read_all ("reference/blinker" ^ extension)));
+  let run ?(project_flag = [ "-project"; "p" ]) ?(lines = 1) what =
+    let status, complaint =
+      quartzite
+        ([ "report"; "-dir"; output_files ]
+         @ project_flag
+         @ [ "-pins-honoured"; "-board"; "de10_lite" ])
+    in
+    printf "exit %d  %s\n" status what;
+    (* The temporary directory's name changes from run to run. *)
+    String.substr_replace_all complaint ~pattern:project ~with_:"PROJECT"
+    |> String.split_lines
+    |> fun complaint ->
+    List.take complaint lines |> List.iter ~f:(fun line -> print_endline ("  " ^ line))
+  in
+  run ~lines:2 "no .qsf for -project";
+  (* Two .qsf files and no -project: which project is meant is ambiguous. *)
+  List.iter [ "a.qsf"; "b.qsf" ] ~f:(fun file ->
+    Out_channel.write_all (project ^/ file) ~data:"");
+  run ~project_flag:[] ~lines:4 "two .qsf files and no -project";
+  List.iter [ "a.qsf"; "b.qsf" ] ~f:(fun file -> Stdlib.Sys.remove (project ^/ file));
+  let module Constraints = Constraints.Make (Quartzite_de10_lite.De10_lite) in
+  (* The blinker's compile predates the header, the VGA pins and the SDRAM pins. *)
+  let newer = List.map Quartzite_de10_lite.Pins.(gpio @ vga @ sdram) ~f:Pin.name in
+  Out_channel.write_all
+    (project ^/ "p.qsf")
+    ~data:
+      (Constraints.qsf
+         ~build_inputs:(Build_inputs.leave_pins_off newer)
+         ~project:"p"
+         ~top:"top"
+         ());
+  run "a .qsf without the header, VGA or SDRAM";
+  List.iter [ ".sta.rpt"; ".fit.rpt"; ".pin" ] ~f:(fun extension ->
+    Stdlib.Sys.remove (output_files ^/ "p" ^ extension));
+  Core_unix.rmdir output_files;
+  Stdlib.Sys.remove (project ^/ "p.qsf");
+  Core_unix.rmdir project;
+  [%expect
+    {|
+    exit 1  no .qsf for -project
+      ("-pins-honoured needs the project's .qsf, and there is none for -project"
+       (file PROJECT/p.qsf)
+    exit 1  two .qsf files and no -project
+      ("-pins-honoured needs the project's .qsf, and the directory above -dir does not hold exactly one"
+       (project_dir PROJECT) (qsf_files (a.qsf b.qsf))
+       (hint "pass -project NAME to name the project"))
+    exit 1  a .qsf without the header, VGA or SDRAM
+      ("Quartus did not honour every pin assignment"
     |}]
 ;;
 
@@ -507,6 +570,7 @@ let%expect_test "emit lists every file it wrote, contributed files included" =
     p.sdc
     p.qpf
     ip/rom.mif
+    de10_lite_top_pads.v
     quartzite-manifest.txt
     |}]
 ;;

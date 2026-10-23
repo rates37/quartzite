@@ -1,0 +1,6 @@
+(library
+ (name sdram_test_test)
+ (inline_tests)
+ (libraries core hardcaml quartzite sdram_test)
+ (preprocess
+  (pps ppx_jane ppx_expect)))

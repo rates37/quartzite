@@ -22,6 +22,9 @@ module Make (B : Board_intf.S) = struct
     ; previous : Bits.t array
     ; mutable cycle : int
     ; mutable recorded : Vendor_sim.Stimulus.change list (* Newest first. *)
+    ; mutable models :
+        (Bits.t ref B.Peripherals.O.t -> Bits.t ref B.Peripherals.I.t -> unit) list
+      (* In the order they were attached. *)
     }
 
   (* A bounce alternates between the two levels in 8 segments of equal length. The pattern
@@ -158,6 +161,10 @@ module Make (B : Board_intf.S) = struct
     for index = 0 to B.num_keys - 1 do
       set_bit (keys_port inputs) ~index ~high:(key_level ~pressed:false)
     done;
+    (* Cyclesim doesn't compute output before its first cycle so the outputs would read 0
+       regardless of the logic. Computing them from the registers' power-up values, without a
+       clock edge, gives a model's first cycle the levels the board's pins have. *)
+    Cyclesim.cycle_after_clock_edge sim;
     let driven = driven_ports inputs in
     { sim
     ; inputs
@@ -170,6 +177,7 @@ module Make (B : Board_intf.S) = struct
     ; previous = Array.of_list_map driven ~f:(fun (_, port) -> !port)
     ; cycle = 0
     ; recorded = []
+    ; models = []
     }
   ;;
 
@@ -194,6 +202,9 @@ module Make (B : Board_intf.S) = struct
         match Queue.dequeue queue with
         | None -> ()
         | Some pressed -> set_bit (keys_port t.inputs) ~index ~high:(key_level ~pressed));
+      (* Models run before [record], so a value a model drives is part of [stimulus]. *)
+      List.iter t.models ~f:(fun model ->
+        model t.outputs.peripherals t.inputs.peripherals);
       record t;
       Cyclesim.cycle t.sim
     done
@@ -206,6 +217,7 @@ module Make (B : Board_intf.S) = struct
     }
   ;;
 
+  let attach t model = t.models <- t.models @ [ model ]
   let release_reset t = cycles t Generator.power_on_reset_cycles
   let elapse t span = cycles t (Clock.cycles_of_span_exn t.clock span)
   let set_switch t index high = set_bit (switches_port t.inputs) ~index ~high

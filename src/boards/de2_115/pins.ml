@@ -148,6 +148,218 @@ let seven_segment =
     ]
 ;;
 
+let gpio =
+  Pin.bus
+    ~port:"gpio"
+    ~io_standard:Lvttl_3v3
+    [ "PIN_AB22"
+    ; "PIN_AC15"
+    ; "PIN_AB21"
+    ; "PIN_Y17"
+    ; "PIN_AC21"
+    ; "PIN_Y16"
+    ; "PIN_AD21"
+    ; "PIN_AE16"
+    ; "PIN_AD15"
+    ; "PIN_AE15"
+    ; "PIN_AC19"
+    ; "PIN_AF16"
+    ; "PIN_AD19"
+    ; "PIN_AF15"
+    ; "PIN_AF24"
+    ; "PIN_AE21"
+    ; "PIN_AF25"
+    ; "PIN_AC22"
+    ; "PIN_AE22"
+    ; "PIN_AF21"
+    ; "PIN_AF22"
+    ; "PIN_AD22"
+    ; "PIN_AG25"
+    ; "PIN_AD25"
+    ; "PIN_AH25"
+    ; "PIN_AE25"
+    ; "PIN_AG22"
+    ; "PIN_AE24"
+    ; "PIN_AH22"
+    ; "PIN_AF26"
+    ; "PIN_AE20"
+    ; "PIN_AG23"
+    ; "PIN_AF20"
+    ; "PIN_AH26"
+    ; "PIN_AH23"
+    ; "PIN_AG26"
+    ]
+;;
+
+let vga =
+  List.concat
+    [ Pin.bus
+        ~port:"vga_r"
+        ~io_standard:Lvttl_3v3
+        [ "PIN_E12"
+        ; "PIN_E11"
+        ; "PIN_D10"
+        ; "PIN_F12"
+        ; "PIN_G10"
+        ; "PIN_J12"
+        ; "PIN_H8"
+        ; "PIN_H10"
+        ]
+    ; Pin.bus
+        ~port:"vga_g"
+        ~io_standard:Lvttl_3v3
+        [ "PIN_G8"
+        ; "PIN_G11"
+        ; "PIN_F8"
+        ; "PIN_H12"
+        ; "PIN_C8"
+        ; "PIN_B8"
+        ; "PIN_F10"
+        ; "PIN_C9"
+        ]
+    ; Pin.bus
+        ~port:"vga_b"
+        ~io_standard:Lvttl_3v3
+        [ "PIN_B10"
+        ; "PIN_A10"
+        ; "PIN_C11"
+        ; "PIN_B11"
+        ; "PIN_A11"
+        ; "PIN_C12"
+        ; "PIN_D11"
+        ; "PIN_D12"
+        ]
+    ; [ Pin.scalar ~port:"vga_clk" ~io_standard:Lvttl_3v3 "PIN_A12" ]
+    ; [ Pin.scalar ~port:"vga_blank_n" ~io_standard:Lvttl_3v3 "PIN_F11" ]
+    ; [ Pin.scalar ~port:"vga_sync_n" ~io_standard:Lvttl_3v3 "PIN_C10" ]
+    ; [ Pin.scalar ~port:"vga_hs" ~io_standard:Lvttl_3v3 "PIN_G13" ]
+    ; [ Pin.scalar ~port:"vga_vs" ~io_standard:Lvttl_3v3 "PIN_C13" ]
+    ]
+;;
+
+let sram =
+  List.concat
+    [ Pin.bus
+        ~port:"sram_addr"
+        ~io_standard:Lvttl_3v3
+        [ "PIN_AB7"
+        ; "PIN_AD7"
+        ; "PIN_AE7"
+        ; "PIN_AC7"
+        ; "PIN_AB6"
+        ; "PIN_AE6"
+        ; "PIN_AB5"
+        ; "PIN_AC5"
+        ; "PIN_AF5"
+        ; "PIN_T7"
+        ; "PIN_AF2"
+        ; "PIN_AD3"
+        ; "PIN_AB4"
+        ; "PIN_AC3"
+        ; "PIN_AA4"
+        ; "PIN_AB11"
+        ; "PIN_AC11"
+        ; "PIN_AB9"
+        ; "PIN_AB8"
+        ; "PIN_T8"
+        ]
+    ; Pin.bus
+        ~port:"sram_dq"
+        ~io_standard:Lvttl_3v3
+        [ "PIN_AH3"
+        ; "PIN_AF4"
+        ; "PIN_AG4"
+        ; "PIN_AH4"
+        ; "PIN_AF6"
+        ; "PIN_AG6"
+        ; "PIN_AH6"
+        ; "PIN_AF7"
+        ; "PIN_AD1"
+        ; "PIN_AD2"
+        ; "PIN_AE2"
+        ; "PIN_AE1"
+        ; "PIN_AE3"
+        ; "PIN_AE4"
+        ; "PIN_AF3"
+        ; "PIN_AG3"
+        ]
+    ; [ Pin.scalar ~port:"sram_ce_n" ~io_standard:Lvttl_3v3 "PIN_AF8" ]
+    ; [ Pin.scalar ~port:"sram_oe_n" ~io_standard:Lvttl_3v3 "PIN_AD5" ]
+    ; [ Pin.scalar ~port:"sram_we_n" ~io_standard:Lvttl_3v3 "PIN_AE8" ]
+    ; [ Pin.scalar ~port:"sram_ub_n" ~io_standard:Lvttl_3v3 "PIN_AC4" ]
+    ; [ Pin.scalar ~port:"sram_lb_n" ~io_standard:Lvttl_3v3 "PIN_AD4" ]
+    ]
+;;
+
+let sdram =
+  List.concat
+    [ Pin.bus
+        ~port:"dram_addr"
+        ~io_standard:Lvttl_3v3
+        [ "PIN_R6"
+        ; "PIN_V8"
+        ; "PIN_U8"
+        ; "PIN_P1"
+        ; "PIN_V5"
+        ; "PIN_W8"
+        ; "PIN_W7"
+        ; "PIN_AA7"
+        ; "PIN_Y5"
+        ; "PIN_Y6"
+        ; "PIN_R5"
+        ; "PIN_AA5"
+        ; "PIN_Y7"
+        ]
+    ; Pin.bus ~port:"dram_ba" ~io_standard:Lvttl_3v3 [ "PIN_U7"; "PIN_R4" ]
+    ; [ Pin.scalar ~port:"dram_cas_n" ~io_standard:Lvttl_3v3 "PIN_V7" ]
+    ; [ Pin.scalar ~port:"dram_cke" ~io_standard:Lvttl_3v3 "PIN_AA6" ]
+    ; [ Pin.scalar ~port:"dram_clk" ~io_standard:Lvttl_3v3 "PIN_AE5" ]
+    ; [ Pin.scalar ~port:"dram_cs_n" ~io_standard:Lvttl_3v3 "PIN_T4" ]
+    ; Pin.bus
+        ~port:"dram_dq"
+        ~io_standard:Lvttl_3v3
+        [ "PIN_W3"
+        ; "PIN_W2"
+        ; "PIN_V4"
+        ; "PIN_W1"
+        ; "PIN_V3"
+        ; "PIN_V2"
+        ; "PIN_V1"
+        ; "PIN_U3"
+        ; "PIN_Y3"
+        ; "PIN_Y4"
+        ; "PIN_AB1"
+        ; "PIN_AA3"
+        ; "PIN_AB2"
+        ; "PIN_AC1"
+        ; "PIN_AB3"
+        ; "PIN_AC2"
+        ; "PIN_M8"
+        ; "PIN_L8"
+        ; "PIN_P2"
+        ; "PIN_N3"
+        ; "PIN_N4"
+        ; "PIN_M4"
+        ; "PIN_M7"
+        ; "PIN_L7"
+        ; "PIN_U5"
+        ; "PIN_R7"
+        ; "PIN_R1"
+        ; "PIN_R2"
+        ; "PIN_R3"
+        ; "PIN_T3"
+        ; "PIN_U4"
+        ; "PIN_U1"
+        ]
+    ; Pin.bus
+        ~port:"dram_dqm"
+        ~io_standard:Lvttl_3v3
+        [ "PIN_U2"; "PIN_W4"; "PIN_K8"; "PIN_N8" ]
+    ; [ Pin.scalar ~port:"dram_ras_n" ~io_standard:Lvttl_3v3 "PIN_U6" ]
+    ; [ Pin.scalar ~port:"dram_we_n" ~io_standard:Lvttl_3v3 "PIN_V6" ]
+    ]
+;;
+
 let groups =
   [ "clocks", clocks
   ; "switches", switches
@@ -155,6 +367,10 @@ let groups =
   ; "leds", leds
   ; "green_leds", green_leds
   ; "seven_segment", seven_segment
+  ; "gpio", gpio
+  ; "vga", vga
+  ; "sram", sram
+  ; "sdram", sdram
   ]
 ;;
 

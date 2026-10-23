@@ -127,6 +127,8 @@ let%expect_test "a design instantiating the module contributes it" =
   [%expect
     {|
     set_global_assignment -name VERILOG_FILE inverter.v
+    set_global_assignment -name VERILOG_FILE de10_lite_top_pads.v
+    write de10_lite_top_pads.v: 2051 bytes
     copy inverter.v from inverter.v
     |}]
 ;;
@@ -184,6 +186,7 @@ let%expect_test "[emit] copies the source into the project directory" =
     de10_lite.qsf
     de10_lite.sdc
     de10_lite_top.v
+    de10_lite_top_pads.v
     inverter.v
     quartzite-manifest.txt
 
@@ -194,6 +197,7 @@ let%expect_test "[emit] copies the source into the project directory" =
       de10_lite.qsf
       de10_lite.sdc
       de10_lite.qpf
+      de10_lite_top_pads.v
       inverter.v
       quartzite-manifest.txt
     |}]

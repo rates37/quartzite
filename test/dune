@@ -8,7 +8,10 @@
    (glob_files reference/*.qsf)
    (glob_files reference/*.rpt)
    (glob_files reference/*.pin)
-   (glob_files reference/*.qmsg)))
+   (glob_files reference/*.qmsg)
+   ; The frame each board's vga_bars example shows in simulation.
+   ../examples/de10_lite/vga_bars/test/frame_0000.ppm
+   ../examples/de2_115/vga_bars/test/frame_0000.ppm))
  (libraries
   base
   stdio
@@ -21,10 +24,13 @@
   quartzite_cyclone4
   quartzite_de10_lite
   quartzite_de2_115
+  quartzite.drivers
   quartzite_cli
   hardware_shared
   board_tour
-  board_tour_de2_115)
+  board_tour_de2_115
+  vga_bars
+  vga_bars_de2_115)
  (preprocess
   (pps ppx_hardcaml ppx_jane ppx_expect)))
 
@@ -117,3 +123,23 @@
  (alias runtest)
  (action
   (diff golden/de2_115.v de2_115.v.actual)))
+
+(rule
+ (with-stdout-to
+  de10_lite_pads.v.actual
+  (run ./gen_golden.exe de10_lite pads)))
+
+(rule
+ (alias runtest)
+ (action
+  (diff golden/de10_lite_pads.v de10_lite_pads.v.actual)))
+
+(rule
+ (with-stdout-to
+  de2_115_pads.v.actual
+  (run ./gen_golden.exe de2_115 pads)))
+
+(rule
+ (alias runtest)
+ (action
+  (diff golden/de2_115_pads.v de2_115_pads.v.actual)))

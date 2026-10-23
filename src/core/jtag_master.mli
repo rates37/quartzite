@@ -76,6 +76,9 @@ module Hardware (Bus : Avalon.Mm) : sig
       (system-console's [jtag_debug_reset_system]). Ignore the reset request or OR it
       into a clear.
 
+      The master stays in the design even when nothing it writes reaches a pin, e.g.,
+      for a slave the host only reads: [create] keeps it with [Probe.keep].
+
       Also adds false paths from and to the device's JTAG pins, altera_reserved_tdi,
       altera_reserved_tms and altera_reserved_tdo. The master brings them into the timing
       analysis, which would otherwise report them unconstrained.

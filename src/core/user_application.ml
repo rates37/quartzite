@@ -55,6 +55,8 @@ module Make (B : Board_intf.S) = struct
       ; peripherals : 'a B.Peripherals.O.t
       }
     [@@deriving sexp_of, hardcaml]
+
+    let update_peripherals t ~f = { t with peripherals = f t.peripherals }
   end
 
   (* Mapping [port_widths] gives a zero of the appropriate width for every field

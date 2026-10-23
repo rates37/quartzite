@@ -24,7 +24,17 @@ open Hardcaml
     Without a prefix, a nested interface flattens to bare field names, and two
     peripherals that both have a [clock] field collide. The board test "the Verilog
     ports and the .qsf targets are the same set" compares generated ports against
-    generated assignments, so a mismatched name fails there. *)
+    generated assignments, so a mismatched name fails there.
+
+    {2 Bundle shape}
+
+    A board's [Peripherals.I] and [Peripherals.O] are flat: one field per part, each with
+    its own [\[@rtlprefix\]]. Do not group parts into a sub-bundle, e.g., an [extra]
+    field holding audio, PS/2 and the LCD. The prefix already separates their port names.
+    A sub-bundle puts every part in it two record levels down, and a design then needs a
+    nested update to drive one of them. With a flat bundle,
+    [User_application.Make(B).O.update_peripherals] reaches any part with one ordinary
+    record update. *)
 
 module type S = sig
   (** Signals from the board into the design. *)
@@ -41,6 +51,12 @@ module type S = sig
   (** The peripheral's timing constraints. [Constraints] merges them with the board's
       and sorts the result. *)
   val sdc_constraints : Sdc.t list
+
+  (** The groups of bidirectional pins among [I] and [O], each as an input, an output, and
+      an output-enable port. Empty for a peripheral whose pins have one direction each. A
+      non-empty list makes [Rtl_generator] wrap the top level in [Tristate_wrapper], and
+      [Board.Make] checks each entry against the ports. *)
+  val tristate_ports : Tristate_wrapper.Port.t list
 end
 
 (** No ports, no pins and no constraints, for a board with no peripherals beyond the

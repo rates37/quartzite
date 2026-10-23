@@ -5,6 +5,6 @@ include ../../example.mk
 
 .PHONY: terminal
 
-# Opens nios2-terminal on the running design. Ctrl-C quits.
+# Opens nios2-terminal on the running design. Ctrl-C or Ctrl-D quits.
 terminal:
 	$(CLI) terminal $(CLI_FLAGS)

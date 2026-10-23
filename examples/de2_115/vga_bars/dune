@@ -1,0 +1,11 @@
+(library
+ (name vga_bars_de2_115)
+ (modules vga_bars)
+ (libraries base hardcaml quartzite quartzite.drivers quartzite_de2_115)
+ (preprocess
+  (pps ppx_hardcaml ppx_jane)))
+
+(executable
+ (name main)
+ (modules main)
+ (libraries vga_bars_de2_115))

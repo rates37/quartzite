@@ -1,0 +1,24 @@
+(library
+ (name sdram_test)
+ (modules sdram_test)
+ (libraries
+  base
+  hardcaml
+  memory_walk
+  quartzite
+  quartzite.drivers
+  quartzite_de10_lite)
+ (preprocess
+  (pps ppx_hardcaml ppx_jane)))
+
+(executable
+ (name main)
+ (modules main)
+ (libraries sdram_test))
+
+; The same design with Intel's SDRAM controller in place of the native one.
+
+(executable
+ (name main_intel)
+ (modules main_intel)
+ (libraries sdram_test))

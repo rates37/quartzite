@@ -195,7 +195,10 @@ module type Without_pins = sig
       This is one slot, not a field per peripheral. A field for VGA would force every
       board without VGA to write [module Vga = Peripheral.None], and adding a peripheral
       would mean editing [Board.Make], [Constraints], [Rtl_generator] and
-      [User_application]. *)
+      [User_application].
+
+      Keep [Peripherals.I] and [Peripherals.O] flat, one field per part. See
+      [Peripheral] under "Bundle shape". *)
   module Peripherals : Peripheral.S
 
   (** {1 Quartus assignments} *)

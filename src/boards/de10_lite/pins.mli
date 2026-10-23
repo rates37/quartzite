@@ -36,16 +36,25 @@ val seven_segment : Pin.t list
 (** The VGA connector: 4 bits per colour through a resistor ladder, plus hsync and vsync. *)
 val vga : Pin.t list
 
-(** The 64 MB ISSI SDRAM. *)
+(** The 64 MB SDRAM (ISSI IS42S16320D-7TL): 16 data bits, 13 row, 10 column and 2 bank
+    address bits. Terasic calls the byte masks DRAM_LDQM and DRAM_UDQM. Here they are
+    [dram_dqm\[0\]] and [dram_dqm\[1\]]. *)
 val sdram : Pin.t list
 
 (** The 36 I/O pins of the 40-pin GPIO header. *)
 val gpio : Pin.t list
 
-(** The Arduino Uno R3 header: 16 I/O pins and the reset line. *)
+(** The Arduino Uno R3 header: [arduino_io] then [arduino_reset_n]. *)
 val arduino : Pin.t list
 
-(** The ADXL345 accelerometer's SPI pins. Its two interrupts are numbered from 1. *)
+(** The header's 16 digital I/O pins: [arduino_io\[0\]] to [arduino_io\[15\]]. *)
+val arduino_io : Pin.t list
+
+(** The header's reset line (active low) *)
+val arduino_reset_n : Pin.t list
+
+(** The ADXL345 accelerometer's SPI pins. The schematic numbers its two interrupts from 1,
+    and [g_sensor_int] numbers them from 0, as the port does: INT1 is bit 0. *)
 val accelerometer : Pin.t list
 
 (** Every group above, named, in .qsf order. [De10_lite.Pins.core] is the first five. The

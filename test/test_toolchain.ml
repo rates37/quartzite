@@ -399,6 +399,7 @@ let%expect_test "[clean] deletes what a build left and leaves the project" =
       blinker.qsf
       blinker.sdc
       de10_lite_top.v
+      de10_lite_top_pads.v
       notes.txt
       quartzite-manifest.txt
     |}]
@@ -426,6 +427,7 @@ let%expect_test "[clean -all] keeps a file that has been edited since" =
     removed de10_lite_top.v
     removed blinker.qsf
     removed blinker.qpf
+    removed de10_lite_top_pads.v
     removed quartzite-manifest.txt
     kept blinker.sdc: changed since quartzite wrote it
     left:
@@ -455,6 +457,7 @@ let%expect_test "[clean -all -force] deletes an edited file too" =
     removed blinker.qsf
     removed blinker.sdc
     removed blinker.qpf
+    removed de10_lite_top_pads.v
     removed quartzite-manifest.txt
     left:
     |}]
@@ -483,6 +486,7 @@ let%expect_test "[clean -all] with no manifest says what to do about it" =
       blinker.sdc
       db
       de10_lite_top.v
+      de10_lite_top_pads.v
       output_files
       seeds
     |}]

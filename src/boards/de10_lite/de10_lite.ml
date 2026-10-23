@@ -55,7 +55,7 @@ module Basic = struct
   ;;
 
   (* The other pin groups (VGA, SDRAM, GPIO, Arduino, accelerometer) reach the .qsf through
-     peripherals. *)
+     [Peripherals]. *)
   module Pins = struct
     let core =
       List.concat
@@ -86,6 +86,12 @@ module Basic = struct
           ~because:
             "AN 447, the 3.3 V interface note. The board runs its I/O at 3.3 V, so every \
              design on it emits this"
+      ; Message_policy.allow
+          15714
+          ~because:
+            "incomplete I/O assignments: the fitter's I/O Assignment Warnings panel \
+             lists every output as missing a drive strength, which the pin table does \
+             not set, so every design on this board emits this"
       ]
   ;;
 end

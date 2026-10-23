@@ -10,3 +10,10 @@ set_clock_groups -asynchronous -group {clk50} -group {clk50_2} -group {adc_clk}
 
 set_false_path -from [get_ports {sw[*] key[*]}] -to [all_registers]
 set_false_path -from * -to [get_ports {ledr[*] hex0[*] hex1[*] hex2[*] hex3[*] hex4[*] hex5[*]}]
+set_false_path -from [get_ports {gpio[*]}] -to [all_registers]
+set_false_path -from * -to [get_ports {gpio[*]}]
+set_false_path -from * -to [get_ports {g_sensor_cs_n g_sensor_sclk g_sensor_sdi}]
+set_false_path -from [get_ports {g_sensor_sdo g_sensor_int[*]}] -to [all_registers]
+set_false_path -from [get_ports {arduino_io[*]}] -to [all_registers]
+set_false_path -from * -to [get_ports {arduino_io[*]}]
+set_false_path -from [get_ports {arduino_reset_n}] -to [all_registers]

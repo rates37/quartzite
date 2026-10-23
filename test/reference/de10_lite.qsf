@@ -10,6 +10,9 @@
 # Quartus Prime Lite 18.1. Only assignment lines are kept; everything else in the
 # original project file is dropped.
 #
+# Change from Intel's file: DRAM_LDQM and DRAM_UDQM are renamed DRAM_DQM[0] and
+# DRAM_DQM[1]
+#
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CLOCK_50
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CLOCK2_50
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to CLOCK_ADC_10
@@ -289,9 +292,9 @@ set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_DQ[12]
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_DQ[13]
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_DQ[14]
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_DQ[15]
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_LDQM
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_DQM[0]
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_RAS_N
-set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_UDQM
+set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_DQM[1]
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to DRAM_WE_N
 set_location_assignment PIN_U17 -to DRAM_ADDR[0]
 set_location_assignment PIN_W19 -to DRAM_ADDR[1]
@@ -328,9 +331,9 @@ set_location_assignment PIN_G22 -to DRAM_DQ[12]
 set_location_assignment PIN_G20 -to DRAM_DQ[13]
 set_location_assignment PIN_G19 -to DRAM_DQ[14]
 set_location_assignment PIN_F22 -to DRAM_DQ[15]
-set_location_assignment PIN_V22 -to DRAM_LDQM
+set_location_assignment PIN_V22 -to DRAM_DQM[0]
 set_location_assignment PIN_U22 -to DRAM_RAS_N
-set_location_assignment PIN_J21 -to DRAM_UDQM
+set_location_assignment PIN_J21 -to DRAM_DQM[1]
 set_location_assignment PIN_V20 -to DRAM_WE_N
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to SW[0]
 set_instance_assignment -name IO_STANDARD "3.3-V LVTTL" -to SW[1]

@@ -586,16 +586,36 @@ let%expect_test "the pin-out file" =
     |}]
 ;;
 
+(* A compile of the GPIO loopback example (made after the board gained its GPIO header but
+   before VGA, SDRAM, the accelerometer and the Arduino header, so its .pin file has none
+   of them). The blinker's compile predates the header so its .pin file has no [gpio]
+   rows. *)
+let gpio_loopback =
+  lazy
+    (Report.of_strings
+       ~pin:(In_channel.read_all "reference/gpio_loopback.pin")
+       ~timing:(In_channel.read_all "reference/blinker.sta.rpt")
+       ()
+     |> ok_exn)
+;;
+
 let%expect_test "[assert_pins_honoured] against the board's own table" =
-  Report.assert_pins_honoured (force blinker) Quartzite_de10_lite.De10_lite.Pins.all;
-  print_endline "every pin went where the board asked";
+  Report.assert_pins_honoured
+    (force gpio_loopback)
+    (List.filter Quartzite_de10_lite.De10_lite.Pins.all ~f:(fun pin ->
+       not
+         (List.mem
+            Quartzite_de10_lite.Pins.(vga @ sdram @ accelerometer @ arduino)
+            pin
+            ~equal:Pin.equal)));
+  print_endline "every pin went where the board asked, the GPIO header's included";
   Report.assert_pins_honoured
     (force blinker)
     [ Pin.scalar ~port:"clock_50" ~io_standard:Lvttl_3v3 "P11" ];
   print_endline "and matches a location written without the PIN_ prefix";
   [%expect
     {|
-    every pin went where the board asked
+    every pin went where the board asked, the GPIO header's included
     and matches a location written without the PIN_ prefix
     |}]
 ;;

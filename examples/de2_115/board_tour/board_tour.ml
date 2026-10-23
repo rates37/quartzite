@@ -66,7 +66,8 @@ let create ?spec ?(other_specs = Quartzite_de2_115.Clocks.clocks) (i : Signal.t 
         ; 6, Seven_segment.display_hex ~digits:2 counter
         ]
   ; peripherals =
-      { green_leds =
+      { empty_output.peripherals with
+        green_leds =
           { leds = concat_msb (heartbeats @ [ zero unused_green_leds; i.buttons ]) }
       }
   }

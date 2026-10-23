@@ -1,8 +1,16 @@
-; Generators for committed device data.
+; extract_banks generates committed device data. gen_font generates the drivers' font
+; module at build time.
 
 (executable
  (name extract_banks)
  (modules extract_banks)
  (libraries core quartzite)
+ (preprocess
+  (pps ppx_jane)))
+
+(executable
+ (name gen_font)
+ (modules gen_font)
+ (libraries core)
  (preprocess
   (pps ppx_jane)))

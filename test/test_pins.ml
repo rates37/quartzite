@@ -86,7 +86,10 @@ let%expect_test "a seeded mismatch is reported" =
     | _ -> assert false
   in
   List.iter
-    (Qsf.diff (ok_exn (Qsf.load "reference/de10_lite.qsf")) pins)
+    (Qsf.diff
+       ~reference_first_index:[ "g_sensor_int", 1 ]
+       (ok_exn (Qsf.load "reference/de10_lite.qsf"))
+       pins)
     ~f:(fun difference -> print_s [%sexp (difference : Qsf.Difference.t)]);
   [%expect
     {|

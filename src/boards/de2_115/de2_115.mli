@@ -84,7 +84,7 @@ end
 
 (** {1 Peripherals} *)
 
-(** The green LEDs. See [Peripherals]. *)
+(** The green LEDs, the GPIO header, VGA, SRAM and SDRAM. See [Peripherals]. *)
 module Peripherals = Peripherals
 
 (** {1 Quartus} *)

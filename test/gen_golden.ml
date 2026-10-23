@@ -59,5 +59,13 @@ let () =
         (To_channel Out_channel.stdout)
     in
     ()
+  | "pads" ->
+    (* The wrapper the golden design gets. It reads every switch and key, so those stay
+       whole, and leaves off the clocks and header pins it does not use. *)
+    let module Golden_design = Golden_design (B) in
+    let circuit, scope, _ = Golden_design.Rtl_generator.circuit Golden_design.create in
+    print_string
+      (Quartzite.Tristate_wrapper.verilog
+         (Golden_design.Rtl_generator.wrapper circuit scope))
   | other -> raise_s [%message "unknown file kind" ~_:(other : string)]
 ;;

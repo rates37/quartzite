@@ -64,6 +64,7 @@ hc_output/
 
 # Generated Quartus projects.
 examples/**/build/
+examples/**/build-hil/
 *_top.v
 *.qsf
 *.sdc

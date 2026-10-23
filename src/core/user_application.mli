@@ -52,6 +52,22 @@ module Make (B : Board_intf.S) : sig
     [@@deriving sexp_of]
 
     include Interface.S with type 'a t := 'a t
+
+    (** Replaces [peripherals] with [f] applied to it, so a design reaches one part
+        without naming [empty_output.peripherals]:
+
+        {[
+          { empty_output with leds = i.switches }
+          |> O.update_peripherals ~f:(fun p -> { p with vga = vga_out; gpio = gpio_out })
+        ]}
+
+        [f] receives the peripherals of the record passed in, so two calls in a pipeline
+        keep each other's fields. This stays one level deep only while the board's
+        [Peripherals.O] is flat. See [Peripheral]. *)
+    val update_peripherals
+      :  'a t
+      -> f:('a B.Peripherals.O.t -> 'a B.Peripherals.O.t)
+      -> 'a t
   end
 
   (** Every output at zero: displays dark, LEDs off, peripheral outputs low.

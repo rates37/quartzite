@@ -494,8 +494,8 @@ let%expect_test "a board without switches has no switch port" =
   [%expect
     {|
     num_switches = 0
-    design inputs: clock clear clock_clk2 clock_adc buttons
-    top-level inputs: clock_50 clock2_50 clock_adc_10 key
+    design inputs: clock clear clock_clk2 clock_adc buttons gpio_i dram_dq_i g_sensor_sdo g_sensor_int arduino_io_i arduino_reset_n
+    top-level inputs: clock_50 clock2_50 clock_adc_10 key gpio_i dram_dq_i g_sensor_sdo g_sensor_int arduino_io_i arduino_reset_n
     ("This board has no such peripheral" (board "DE10-Lite without switches")
      (peripheral switches))
     SW                 LEDR  ○○○○○○○○○○
@@ -582,6 +582,7 @@ module Probe_vga = struct
 
   let pin_groups = []
   let sdc_constraints = []
+  let tristate_ports = []
 end
 
 module Probe_board = Board.Make (struct
@@ -631,6 +632,7 @@ module Vga_peripheral = struct
   ;;
 
   let sdc_constraints = []
+  let tristate_ports = []
 end
 
 module _ : Peripheral.S = Vga_peripheral

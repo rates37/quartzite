@@ -40,6 +40,26 @@ module Make (B : Board_intf.S) : sig
       string as TOP_LEVEL_ENTITY, so [Project] and [Constraints] read it from here. *)
   val top_name : string
 
+  (** The name of the [Tristate_wrapper] module around [top_name], and of its .v file.
+      The wrapper is Quartus's top-level entity unless the design names its own. *)
+  val wrapper_name : string
+
+  (** The wrapper's ports, each with its width, for a design that uses every pin. *)
+  val pin_ports : (string * int) list
+
+  (** The wrapper for an elaborated design: its ports are the pins [circuit] reads, the
+      pins of every output, and the bidirectional pins it drives or reads. [scope] is the
+      one [circuit] was elaborated in, so the search reaches into a design wrapped in
+      [User_application.hierarchical]. [instances] and [core_ports] are the design's
+      [Wrapper_instance]s and the ports it added with [Core_port]: see
+      [Tristate_wrapper.create]. [circuit] below passes both. *)
+  val wrapper
+    :  ?instances:Wrapper_instance.t list
+    -> ?core_ports:(string * int) list
+    -> Circuit.t
+    -> Scope.t
+    -> Tristate_wrapper.t
+
   (** The width of one seven-segment port: 8 on a board that wires a decimal point, 7
       otherwise. *)
   val display_bits : int
@@ -94,6 +114,12 @@ module Make (B : Board_intf.S) : sig
 
   (** Elaborates the design into a circuit named [top_name]. Returns the scope it was
       elaborated in and what the design contributed to the build.
+
+      The contributions also contain the [wrapper] as a generated .v file, its
+      VERILOG_FILE assignment and its TOP_LEVEL_ENTITY, and the pins it leaves off. A design
+      that names its own top-level entity doesn't get a wrapper, and keeps every pin. On a
+      board with [tristate_ports], that raises, since only the wrapper gives those pins an
+      [inout] port.
 
       The contributions come out of elaboration because a driver contributes while it
       builds signals. The .qip a design needs is known only once the design has run. *)

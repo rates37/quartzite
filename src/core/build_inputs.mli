@@ -110,11 +110,21 @@ val virtual_pin : string -> t
 
     This does not rename the module [Rtl_generator] emits. A design that sets this is saying
     another entity wraps that module, and it has to supply that entity itself as a
-    [generated_file] and a [verilog_file]. *)
+    [generated_file] and a [verilog_file].
+
+    [Rtl_generator] then contributes no [Tristate_wrapper] so every pin of the board stays
+    on the top level. On a board with bidirectional pins (which need that wrapper), it
+    raises. *)
 val top_level_entity : string -> t
 
+(** Pins of the board the top level has no port for, as the .qsf names them, e.g.,
+    [sw\[3\]]. [Constraints] writes no assignment for them and drops the timing
+    constraints that name nothing else. [Rtl_generator] contributes this for the pins
+    a design does not use. Repeats across contributions are dropped. *)
+val leave_pins_off : string list -> t
+
 (** A file the design generated to be written next to the project: a .mif, a probe
-    manifest, a wrapper .v, etc.. It carries contents instead of a path, so
+    manifest, a wrapper .v, etc. It carries contents instead of a path, so
     [Project.emit] writes it into the directory it was given.
 
     [name] may include a directory, e.g., ["ip/uart.qip"] which [Project.emit] creates.
@@ -123,6 +133,11 @@ val top_level_entity : string -> t
     since one would overwrite the other and there's no intelligent way to tie-break
     priority. *)
 val generated_file : name:string -> contents:string -> t
+
+(** A module for the generated pin wrapper to instantiate beside the core. See
+    [Wrapper_instance]. Two different instances with one [instance_name] raise if
+    combined. *)
+val wrapper_instance : Wrapper_instance.t -> t
 
 (** {1 What the project generator reads back} *)
 
@@ -146,6 +161,12 @@ val files_to_write : t -> (string * string) list
 val files_to_copy : t -> (string * string) list
 
 val top_level_entity_override : t -> string option
+
+(** The board's pins the design's top level has no port for, as the .qsf names them,
+    e.g., [sw\[3\]]. *)
+val pins_left_off : t -> string list
+
+val wrapper_instances : t -> Wrapper_instance.t list
 
 (** Whether a .qsf can carry more than one line for this assignment name. True for the names
     that list files or search paths, where each line adds an entry. False for everything

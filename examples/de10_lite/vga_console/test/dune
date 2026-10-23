@@ -1,0 +1,21 @@
+; [dune test] writes the first frame the simulated monitor captures to
+; _build/default/examples/de10_lite/vga_console/test/frame_0000.ppm, to look at.
+
+(executable
+ (name write_frame)
+ (modules write_frame)
+ (libraries core quartzite.drivers vga_console))
+
+(rule
+ (targets frame_0000.ppm)
+ (action
+  (run ./write_frame.exe)))
+
+(library
+ (name vga_console_test)
+ (modules test_vga_console)
+ (inline_tests
+  (deps frame_0000.ppm))
+ (libraries core quartzite.drivers vga_console)
+ (preprocess
+  (pps ppx_jane ppx_expect)))

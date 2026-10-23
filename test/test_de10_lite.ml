@@ -88,7 +88,13 @@ let%expect_test "the board's pin groups" =
   [%expect
     {|
     core          73
-    TOTAL         73 of 185 transcribed
+    gpio          36
+    vga           14
+    sdram         39
+    accelerometer   6
+    arduino_io    16
+    arduino_reset_n   1
+    TOTAL        185 of 185 transcribed
     |}]
 ;;
 

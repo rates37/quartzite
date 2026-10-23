@@ -45,12 +45,22 @@ module Make (B : Board_intf.S) = struct
                     reach the fitter; set it in one place"]))
   ;;
 
+  let pin_groups build_inputs =
+    let left_off =
+      Set.of_list (module String) (Build_inputs.pins_left_off build_inputs)
+    in
+    List.filter_map B.Pins.groups ~f:(fun (group, pins) ->
+      match List.filter pins ~f:(fun pin -> not (Set.mem left_off (Pin.name pin))) with
+      | [] -> None
+      | pins -> Some (group, pins))
+  ;;
+
   let qsf ?(build_inputs = Build_inputs.empty) ~project ~top () =
     let top_level_entity =
       Option.value (Build_inputs.top_level_entity_override build_inputs) ~default:top
     in
     let pin_lines =
-      List.concat_map B.Pins.groups ~f:(fun (group, pins) ->
+      List.concat_map (pin_groups build_inputs) ~f:(fun (group, pins) ->
         (Printf.sprintf "# %s" group :: List.concat_map pins ~f:Pin.to_qsf_lines) @ [ "" ])
       |> List.map ~f:(fun line -> Line line)
     in
@@ -97,16 +107,52 @@ module Make (B : Board_intf.S) = struct
   ;;
 
   let sdc ?(build_inputs = Build_inputs.empty) () =
+    (* A pattern of the board's pins is gone when none of its pins are left on the top
+       level. *)
+    let kept = List.concat_map (pin_groups build_inputs) ~f:snd in
+    let ports_gone pattern =
+      List.exists B.Pins.all ~f:(fun pin -> String.equal (Pin.port_pattern pin) pattern)
+      && not
+           (List.exists kept ~f:(fun pin -> String.equal (Pin.port_pattern pin) pattern))
+    in
+    let clocks =
+      List.filter B.clocks ~f:(fun (clock : Clock.t) -> not (ports_gone clock.port))
+    in
+    let clocks_gone name =
+      List.exists B.clocks ~f:(fun (clock : Clock.t) -> String.equal clock.name name)
+      && not
+           (List.exists clocks ~f:(fun (clock : Clock.t) -> String.equal clock.name name))
+    in
+    let related =
+      List.map
+        B.related_clock_groups
+        ~f:(List.filter ~f:(List.mem clocks ~equal:Clock.equal))
+      |> List.filter ~f:(fun group -> List.length group >= 2)
+    in
     let constraints =
       List.concat
-        [ List.map B.clocks ~f:(fun clock -> Sdc.Create_clock clock)
-        ; [ Sdc.Derive_clock_uncertainty
-          ; Sdc.asynchronous_clock_groups ~clocks:B.clocks ~related:B.related_clock_groups
-          ]
+        [ List.map clocks ~f:(fun clock -> Sdc.Create_clock clock)
+        ; [ Sdc.Derive_clock_uncertainty; Sdc.asynchronous_clock_groups ~clocks ~related ]
         ; B.sdc_constraints
         ; B.Peripherals.sdc_constraints
         ; Build_inputs.sdc_constraints build_inputs
         ]
+    in
+    (* Dropping a constraint that creates a clock, e.g., a generated clock on a port left
+       off, takes that clock away too. A second pass drops what names only those. *)
+    let created constraints =
+      List.filter_map constraints ~f:Sdc.created_clock |> Set.of_list (module String)
+    in
+    let first =
+      List.filter_map constraints ~f:(Sdc.without_ports ~ports_gone ~clocks_gone)
+    in
+    let dropped = Set.diff (created constraints) (created first) in
+    let constraints =
+      List.filter_map
+        first
+        ~f:
+          (Sdc.without_ports ~ports_gone ~clocks_gone:(fun name ->
+             clocks_gone name || Set.mem dropped name))
       |> Sdc.sort
     in
     (* Groups are separated by one blank line. A group with no lines (e.g. a false path

@@ -58,9 +58,15 @@ let%expect_test "the generated top level's ports" =
     {|
     module de10_lite_top (
     input [9:0] sw;
+    input [15:0] arduino_io_i;
+    input arduino_reset_n;
     input clock2_50;
     input clock_50;
     input clock_adc_10;
+    input [15:0] dram_dq_i;
+    input [1:0] g_sensor_int;
+    input g_sensor_sdo;
+    input [35:0] gpio_i;
     input [1:0] key;
     output [9:0] ledr;
     output [7:0] hex0;
@@ -69,6 +75,29 @@ let%expect_test "the generated top level's ports" =
     output [7:0] hex3;
     output [7:0] hex4;
     output [7:0] hex5;
+    output [35:0] gpio_o;
+    output [35:0] gpio_oe;
+    output [3:0] vga_r;
+    output [3:0] vga_g;
+    output [3:0] vga_b;
+    output vga_hs;
+    output vga_vs;
+    output [12:0] dram_addr;
+    output [1:0] dram_ba;
+    output dram_cas_n;
+    output dram_cke;
+    output dram_clk;
+    output dram_cs_n;
+    output [15:0] dram_dq_o;
+    output [15:0] dram_dq_oe;
+    output [1:0] dram_dqm;
+    output dram_ras_n;
+    output dram_we_n;
+    output g_sensor_cs_n;
+    output g_sensor_sclk;
+    output g_sensor_sdi;
+    output [15:0] arduino_io_o;
+    output [15:0] arduino_io_oe;
     |}]
 ;;
 
@@ -91,6 +120,7 @@ let%expect_test "[-emit-project] produces the project files and a manifest" =
     de10_lite.qsf
     de10_lite.sdc
     de10_lite_top.v
+    de10_lite_top_pads.v
     quartzite-manifest.txt
     |}]
 ;;

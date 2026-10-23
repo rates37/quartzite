@@ -56,7 +56,9 @@ let%expect_test "the instance adds its Platform Designer system and JTAG pin con
   [%expect
     {|
     set_global_assignment -name QSYS_FILE jtag_bridge.qsys
+    set_global_assignment -name VERILOG_FILE de10_lite_top_pads.v
     write jtag_bridge.qsys
+    write de10_lite_top_pads.v
     set_false_path -from [get_ports {altera_reserved_tdi altera_reserved_tms}]
     set_false_path -to [get_ports {altera_reserved_tdo}]
     |}]
@@ -65,6 +67,40 @@ let%expect_test "the instance adds its Platform Designer system and JTAG pin con
 let%expect_test "the generated top level instantiates the system" =
   let buffer = Buffer.create 8192 in
   let (_ : Build_inputs.t) = Rtl_generator.generate design (To_buffer buffer) in
+  Buffer.contents buffer
+  |> String.split_lines
+  |> List.filter ~f:(String.is_substring ~substring:"jtag_bridge")
+  |> List.map ~f:String.strip
+  |> print_lines;
+  [%expect {| jtag_bridge |}]
+;;
+
+(* A slave the host only reads: nothing the master writes reaches a pin. Without
+   [Probe.keep] in [Jtag_master], Hardcaml dropped the master from the Verilog. *)
+let read_only_design scope (i : Signal.t I.t) =
+  let domain = primary_domain i in
+  let (), (_ : Signal.t) =
+    Master.create scope domain ~slave:(fun m2s ->
+      let s2m, (_ : Signal.t list) =
+        Registers.create
+          ~clock:i.clock
+          ~clear:i.clear
+          ~registers:
+            [ { Avalon.Register_file.name = "switches"
+              ; width = num_switches
+              ; access = `Read_only i.switches
+              }
+            ]
+          m2s
+      in
+      s2m, ())
+  in
+  empty_output
+;;
+
+let%expect_test "a master whose writes reach no pin is still instantiated" =
+  let buffer = Buffer.create 8192 in
+  let (_ : Build_inputs.t) = Rtl_generator.generate read_only_design (To_buffer buffer) in
   Buffer.contents buffer
   |> String.split_lines
   |> List.filter ~f:(String.is_substring ~substring:"jtag_bridge")

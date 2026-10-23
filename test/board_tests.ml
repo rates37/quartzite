@@ -82,11 +82,9 @@ let check_clock_groups ~what ~clocks ~sdc =
 let check_ports_match_pins (module B : Board_intf.S) =
   let module Generator = Rtl_generator.Make (B) in
   let module Constraints = Constraints.Make (B) in
-  let rtl =
-    (Generator.Top.I.(to_list port_names_and_widths)
-     @ Generator.Top.O.(to_list port_names_and_widths))
-    |> Map.of_alist_exn (module String)
-  in
+  (* The ports of the module the pins attach to, which is the tristate wrapper on a board
+     with bidirectional pins. *)
+  let rtl = Map.of_alist_exn (module String) Generator.pin_ports in
   let assigned =
     Constraints.qsf ~project:"p" ~top:Generator.top_name ()
     |> String.split_lines
@@ -95,26 +93,26 @@ let check_ports_match_pins (module B : Board_intf.S) =
       | [ "set_location_assignment"; _; "-to"; target ] ->
         Some
           (match String.lsplit2 target ~on:'[' with
-           | Some (port, _) -> port
-           | None -> target)
+           | Some (port, index) ->
+             port, Some (Int.of_string (String.chop_suffix_exn index ~suffix:"]"))
+           | None -> target, None)
       | _ -> None)
-    |> List.sort_and_group ~compare:String.compare
-    |> List.map ~f:(fun group -> List.hd_exn group, List.length group)
-    |> Map.of_alist_exn (module String)
+    |> Map.of_alist_multi (module String)
   in
   Map.iter2 rtl assigned ~f:(fun ~key ~data ->
     match data with
     | `Left width ->
       print_s
         [%message "RTL port has no pin assignment" ~board:B.name ~port:key ~(width : int)]
-    | `Right pins ->
+    | `Right indices ->
       print_s
         [%message
           "Pin assigned to a port the RTL does not have"
             ~board:B.name
             ~port:key
-            ~(pins : int)]
-    | `Both (width, pins) ->
+            ~pins:(List.length indices : int)]
+    | `Both (width, indices) ->
+      let pins = List.length indices in
       if width <> pins
       then
         print_s
@@ -123,7 +121,23 @@ let check_ports_match_pins (module B : Board_intf.S) =
               ~board:B.name
               ~port:key
               ~rtl_width:(width : int)
-              ~assigned_pins:(pins : int)])
+              ~assigned_pins:(pins : int)]
+      else if
+        width > 1
+        && not
+             (List.equal
+                (Option.equal Int.equal)
+                (List.sort indices ~compare:(Option.compare Int.compare))
+                (List.init width ~f:Option.some))
+      then
+        (* A port's bits are numbered from 0, so a bus numbered from anywhere else leaves
+           bits with no pin and pins with no bit. *)
+        print_s
+          [%message
+            "A bus's pins are not numbered 0 to its width - 1"
+              ~board:B.name
+              ~port:key
+              (indices : int option list)])
 ;;
 
 let check_no_duplicate_pins (module B : Board_intf.S) =
@@ -222,7 +236,11 @@ let check_reference_pin_table (module B : Board_intf.S) =
   if Stdlib.Sys.file_exists vendored
   then
     List.iter
-      (Qsf.diff (ok_exn (Qsf.load vendored)) B.Pins.all)
+      (Qsf.diff
+       (* Terasic's DE10-Lite project numbers the accelerometer's interrupts from 1. *)
+         ~reference_first_index:[ "g_sensor_int", 1 ]
+         (ok_exn (Qsf.load vendored))
+         B.Pins.all)
       ~f:(function
         | Missing_from_board _ -> ()
         | difference -> print_s [%message B.name ~_:(difference : Qsf.Difference.t)])

@@ -24,7 +24,10 @@ let%expect_test "a run records what it drove, and only where it changed" =
   print_s [%sexp (Sim.stimulus (run ()) : Vendor_sim.Stimulus.t)];
   [%expect
     {|
-    ((initial ((sw 0000000000) (key 11)))
+    ((initial
+      ((sw 0000000000) (key 11) (gpio_i 000000000000000000000000000000000000)
+       (dram_dq_i 0000000000000000) (g_sensor_sdo 0) (g_sensor_int 00)
+       (arduino_io_i 0000000000000000) (arduino_reset_n 0)))
      (changes
       (((cycle 256) (port sw) (value 0000000001))
        ((cycle 258) (port key) (value 10))
@@ -58,6 +61,12 @@ let%expect_test "the testbench" =
 
         reg [9:0] sw;
         reg [1:0] key;
+        reg [35:0] gpio_i;
+        reg [15:0] dram_dq_i;
+        reg g_sensor_sdo;
+        reg [1:0] g_sensor_int;
+        reg [15:0] arduino_io_i;
+        reg arduino_reset_n;
 
         wire [9:0] ledr;
         wire [7:0] hex0;
@@ -66,6 +75,29 @@ let%expect_test "the testbench" =
         wire [7:0] hex3;
         wire [7:0] hex4;
         wire [7:0] hex5;
+        wire [35:0] gpio_o;
+        wire [35:0] gpio_oe;
+        wire [3:0] vga_r;
+        wire [3:0] vga_g;
+        wire [3:0] vga_b;
+        wire vga_hs;
+        wire vga_vs;
+        wire [12:0] dram_addr;
+        wire [1:0] dram_ba;
+        wire dram_cas_n;
+        wire dram_cke;
+        wire dram_clk;
+        wire dram_cs_n;
+        wire [15:0] dram_dq_o;
+        wire [15:0] dram_dq_oe;
+        wire [1:0] dram_dqm;
+        wire dram_ras_n;
+        wire dram_we_n;
+        wire g_sensor_cs_n;
+        wire g_sensor_sclk;
+        wire g_sensor_sdi;
+        wire [15:0] arduino_io_o;
+        wire [15:0] arduino_io_oe;
 
         de10_lite_top dut (
             .clock_50(clock_50),
@@ -73,13 +105,42 @@ let%expect_test "the testbench" =
             .clock_adc_10(clock_adc_10),
             .sw(sw),
             .key(key),
+            .gpio_i(gpio_i),
+            .dram_dq_i(dram_dq_i),
+            .g_sensor_sdo(g_sensor_sdo),
+            .g_sensor_int(g_sensor_int),
+            .arduino_io_i(arduino_io_i),
+            .arduino_reset_n(arduino_reset_n),
             .ledr(ledr),
             .hex0(hex0),
             .hex1(hex1),
             .hex2(hex2),
             .hex3(hex3),
             .hex4(hex4),
-            .hex5(hex5)
+            .hex5(hex5),
+            .gpio_o(gpio_o),
+            .gpio_oe(gpio_oe),
+            .vga_r(vga_r),
+            .vga_g(vga_g),
+            .vga_b(vga_b),
+            .vga_hs(vga_hs),
+            .vga_vs(vga_vs),
+            .dram_addr(dram_addr),
+            .dram_ba(dram_ba),
+            .dram_cas_n(dram_cas_n),
+            .dram_cke(dram_cke),
+            .dram_clk(dram_clk),
+            .dram_cs_n(dram_cs_n),
+            .dram_dq_o(dram_dq_o),
+            .dram_dq_oe(dram_dq_oe),
+            .dram_dqm(dram_dqm),
+            .dram_ras_n(dram_ras_n),
+            .dram_we_n(dram_we_n),
+            .g_sensor_cs_n(g_sensor_cs_n),
+            .g_sensor_sclk(g_sensor_sclk),
+            .g_sensor_sdi(g_sensor_sdi),
+            .arduino_io_o(arduino_io_o),
+            .arduino_io_oe(arduino_io_oe)
         );
 
         // An input changes on a falling edge of the primary clock, so it is settled at
@@ -87,6 +148,12 @@ let%expect_test "the testbench" =
         initial begin
             sw = 10'b0000000000;
             key = 2'b11;
+            gpio_i = 36'b000000000000000000000000000000000000;
+            dram_dq_i = 16'b0000000000000000;
+            g_sensor_sdo = 1'b0;
+            g_sensor_int = 2'b00;
+            arduino_io_i = 16'b0000000000000000;
+            arduino_reset_n = 1'b0;
             #5120.000 sw = 10'b0000000001;  // cycle 256
             #40.000 key = 2'b10;  // cycle 258
             #20.000 sw = 10'b1000000000;  // cycle 259
@@ -164,7 +231,7 @@ let%expect_test "[emit] writes both files, named after the project" =
   Core_unix.rmdir dir;
   [%expect
     {|
-    example_tb.v: 1537 bytes
+    example_tb.v: 3368 bytes
     example.do: 1330 bytes
     |}]
 ;;

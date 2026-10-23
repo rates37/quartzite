@@ -67,6 +67,75 @@ module Make (B : Board_intf.S) = struct
   end
 
   let power_on_reset_cycles = Reset.power_on_cycles
+  let wrapper_name = top_name ^ "_pads"
+  let top_inputs = Top.I.(to_list port_names_and_widths)
+  let top_outputs = Top.O.(to_list port_names_and_widths)
+
+  let make_wrapper ?instances ?core_ports ~read ~output_enable () =
+    Tristate_wrapper.create
+      ?instances
+      ?core_ports
+      ~name:wrapper_name
+      ~core:top_name
+      ~inputs:top_inputs
+      ~outputs:top_outputs
+      ~tristates:B.Peripherals.tristate_ports
+      ~pins:B.Pins.all
+      ~read
+      ~output_enable
+      ()
+  ;;
+
+  let pin_ports =
+    Tristate_wrapper.ports
+      (make_wrapper ~read:(fun _ _ -> true) ~output_enable:(fun _ _ -> None) ())
+  ;;
+
+  let wrapper ?instances ?core_ports circuit scope =
+    let constants =
+      List.map B.Peripherals.tristate_ports ~f:(fun port ->
+        ( port.output_enable
+        , Port_usage.constant_bits (Port_usage.output_exn circuit port.output_enable) ))
+    in
+    let output_enable port bit =
+      Option.bind (List.Assoc.find constants port ~equal:String.equal) ~f:(fun bits ->
+        bits.(bit))
+    in
+    (* The value for a pin that never drives, and an output enable that is a constant,
+       reach no real pin, so neither keeps an input in use. *)
+    let ignore_output port bit =
+      List.exists B.Peripherals.tristate_ports ~f:(fun tristate ->
+        (String.equal port tristate.output
+         && Option.equal
+              Bool.equal
+              (output_enable tristate.output_enable bit)
+              (Some false))
+        || (String.equal port tristate.output_enable
+            && Option.is_some (output_enable tristate.output_enable bit)))
+    in
+    let reads =
+      Port_usage.read_bits ~database:(Scope.circuit_database scope) ~ignore_output circuit
+    in
+    let read port bit =
+      Option.value_map
+        (List.Assoc.find reads port ~equal:String.equal)
+        ~default:false
+        ~f:(fun bits -> bits.(bit))
+    in
+    make_wrapper ?instances ?core_ports ~read ~output_enable ()
+  ;;
+
+  let wrapper_build_inputs wrapper =
+    let file = wrapper_name ^ ".v" in
+    Build_inputs.concat
+      [ Build_inputs.generated_file
+          ~name:file
+          ~contents:(Tristate_wrapper.verilog wrapper)
+      ; Build_inputs.verilog_file file
+      ; Build_inputs.top_level_entity wrapper_name
+      ; Build_inputs.leave_pins_off (Tristate_wrapper.pins_left_off wrapper)
+      ]
+  ;;
 
   (* Hardcaml only emits the logic that reaches an output port. An instance with no
      output in use, such as a probe, selects between two copies of the first output port.
@@ -153,12 +222,100 @@ module Make (B : Board_intf.S) = struct
     keep_instances top kept
   ;;
 
+  (* Every port of the core is either the board's, at the board's width, or one the design
+     declared with [Core_port], at its declared width. Hardcaml's own port check rejects the
+     declared ports, so it is relaxed and this check replaces it. *)
+  let check_ports circuit (declared : Core_port.declared list) =
+    let check ~(direction : [ `Input | `Output ]) ~board ports =
+      List.iter ports ~f:(fun port ->
+        let name = Port_usage.port_name port in
+        let width = Signal.width port in
+        let expected =
+          match List.Assoc.find board name ~equal:String.equal with
+          | Some width -> Some width
+          | None ->
+            List.find_map declared ~f:(fun (d : Core_port.declared) ->
+              Option.some_if
+                (String.equal d.name name
+                 &&
+                 match direction with
+                 | `Output -> Option.is_some d.output
+                 | `Input -> Option.is_none d.output)
+                d.width)
+        in
+        match expected with
+        | Some expected when expected = width -> ()
+        | Some expected ->
+          raise_s
+            [%message
+              "A top-level port has the wrong width"
+                ~port:(name : string)
+                (direction : [ `Input | `Output ])
+                (width : int)
+                (expected : int)]
+        | None ->
+          raise_s
+            [%message
+              "The design made a top-level port that is neither the board's nor declared"
+                ~port:(name : string)
+                (direction : [ `Input | `Output ])
+                ~hint:
+                  "a port beside the board's is declared with [Core_port.output] or \
+                   [Core_port.input]"])
+    in
+    check ~direction:`Input ~board:top_inputs (Circuit.inputs circuit);
+    check ~direction:`Output ~board:top_outputs (Circuit.outputs circuit)
+  ;;
+
   let circuit user_create =
     let module Circuit = Circuit.With_interface (Top.I) (Top.O) in
     let scope = Scope.create ~flatten_design:false () in
+    let declared = ref [] in
+    let config =
+      { Hardcaml.Circuit.Config.default with
+        port_checks = Relaxed
+      ; modify_outputs =
+          (fun outputs ->
+            outputs
+            @ List.filter_map !declared ~f:(fun (port : Core_port.declared) ->
+              Option.map port.output ~f:(fun signal -> Signal.output port.name signal)))
+      }
+    in
     let circuit, build_inputs =
       Build_inputs.collect (fun () ->
-        Circuit.create_exn ~name:top_name (create user_create scope))
+        Circuit.create_exn ~config ~name:top_name (fun i ->
+          let top, ports = Core_port.collect (fun () -> create user_create scope i) in
+          declared := ports;
+          top))
+    in
+    check_ports circuit !declared;
+    let core_ports =
+      List.map !declared ~f:(fun (port : Core_port.declared) -> port.name, port.width)
+    in
+    let build_inputs =
+      match Build_inputs.top_level_entity_override build_inputs with
+      | None ->
+        Build_inputs.combine
+          build_inputs
+          (wrapper_build_inputs
+             (wrapper
+                ~instances:(Build_inputs.wrapper_instances build_inputs)
+                ~core_ports
+                circuit
+                scope))
+      | Some entity ->
+        if not (List.is_empty B.Peripherals.tristate_ports)
+        then
+          raise_s
+            [%message
+              "A design names its own top-level entity on a board with bidirectional pins"
+                ~board:(B.name : string)
+                (entity : string)
+                ~hint:
+                  "only the generated wrapper gives those pins an inout port, so it has \
+                   to be the top level; drop the design's \
+                   [Build_inputs.top_level_entity]"];
+        build_inputs
     in
     circuit, scope, build_inputs
   ;;

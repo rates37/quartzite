@@ -1,0 +1,124 @@
+ -- Trimmed from a real Quartus 18.1 pin-out file for the gpio_loopback example.
+ -- Every user-assigned pin is kept, the 36 bidirectional GPIO header pins among them.
+ -- A few unassigned, reserved and dedicated pins are kept as well, so the parser is
+ -- exercised on the rows it has to skip.
+ --------------------------------------------------------------------------------
+
+Quartus Prime Version 18.1.0 Build 625 09/12/2018 SJ Lite Edition
+CHIP  "gpio_loopback"  ASSIGNED TO AN: 10M50DAF484C7G
+
+Pin Name/Usage               : Location  : Dir.   : I/O Standard      : Voltage : I/O Bank  : User Assignment
+-------------------------------------------------------------------------------------------------------------
+GND                          : A1        : gnd    :                   :         :           :                
+RESERVED_INPUT               : A2        :        :                   :         : 8         :                
+key[1]                       : A7        : input  : 3.3 V Schmitt Trigger :         : 7         : Y              
+ledr[0]                      : A8        : output : 3.3-V LVTTL       :         : 7         : Y              
+ledr[1]                      : A9        : output : 3.3-V LVTTL       :         : 7         : Y              
+ledr[2]                      : A10       : output : 3.3-V LVTTL       :         : 7         : Y              
+ledr[8]                      : A11       : output : 3.3-V LVTTL       :         : 7         : Y              
+sw[4]                        : A12       : input  : 3.3-V LVTTL       :         : 7         : Y              
+sw[6]                        : A13       : input  : 3.3-V LVTTL       :         : 7         : Y              
+sw[7]                        : A14       : input  : 3.3-V LVTTL       :         : 7         : Y              
+hex1[7]                      : A16       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex1[4]                      : A17       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex1[5]                      : A18       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex2[7]                      : A19       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex2[1]                      : A20       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex2[3]                      : A21       : output : 3.3-V LVTTL       :         : 6         : Y              
+gpio[35]                     : AA2       : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[30]                     : AA5       : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[28]                     : AA6       : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[26]                     : AA7       : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[24]                     : AA8       : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[22]                     : AA9       : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[21]                     : AA10      : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[12]                     : AA14      : bidir  : 3.3-V LVTTL       :         : 4         : Y              
+gpio[11]                     : AA15      : bidir  : 3.3-V LVTTL       :         : 4         : Y              
+gpio[34]                     : AB2       : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[32]                     : AB3       : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[20]                     : AB10      : bidir  : 3.3-V LVTTL       :         : 4         : Y              
+gpio[18]                     : AB11      : bidir  : 3.3-V LVTTL       :         : 4         : Y              
+gpio[16]                     : AB12      : bidir  : 3.3-V LVTTL       :         : 4         : Y              
+gpio[15]                     : AB13      : bidir  : 3.3-V LVTTL       :         : 4         : Y              
+key[0]                       : B8        : input  : 3.3 V Schmitt Trigger :         : 7         : Y              
+ledr[3]                      : B10       : output : 3.3-V LVTTL       :         : 7         : Y              
+ledr[9]                      : B11       : output : 3.3-V LVTTL       :         : 7         : Y              
+sw[5]                        : B12       : input  : 3.3-V LVTTL       :         : 7         : Y              
+sw[8]                        : B14       : input  : 3.3-V LVTTL       :         : 7         : Y              
+hex1[3]                      : B16       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex1[6]                      : B17       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex2[2]                      : B19       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex2[0]                      : B20       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex2[4]                      : B21       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex2[6]                      : B22       : output : 3.3-V LVTTL       :         : 6         : Y              
+sw[0]                        : C10       : input  : 3.3-V LVTTL       :         : 7         : Y              
+sw[1]                        : C11       : input  : 3.3-V LVTTL       :         : 7         : Y              
+sw[3]                        : C12       : input  : 3.3-V LVTTL       :         : 7         : Y              
+ledr[5]                      : C13       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex0[0]                      : C14       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex0[2]                      : C15       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex0[3]                      : C16       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex0[6]                      : C17       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex1[0]                      : C18       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex3[3]                      : C19       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex3[4]                      : C20       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex2[5]                      : C22       : output : 3.3-V LVTTL       :         : 6         : Y              
+sw[2]                        : D12       : input  : 3.3-V LVTTL       :         : 7         : Y              
+ledr[4]                      : D13       : output : 3.3-V LVTTL       :         : 7         : Y              
+ledr[7]                      : D14       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex0[7]                      : D15       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex0[5]                      : D17       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex1[1]                      : D18       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex3[5]                      : D19       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex3[7]                      : D22       : output : 3.3-V LVTTL       :         : 6         : Y              
+ledr[6]                      : E14       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex0[1]                      : E15       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex0[4]                      : E16       : output : 3.3-V LVTTL       :         : 7         : Y              
+hex3[6]                      : E17       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex1[2]                      : E18       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex4[2]                      : E19       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex4[1]                      : E20       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex3[2]                      : E21       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex3[1]                      : E22       : output : 3.3-V LVTTL       :         : 6         : Y              
+VCCIO8                       : F9        : power  :                   : 3.3V    : 8         :                
+sw[9]                        : F15       : input  : 3.3-V LVTTL       :         : 7         : Y              
+hex4[7]                      : F17       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex4[0]                      : F18       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex4[5]                      : F19       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex4[6]                      : F20       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex3[0]                      : F21       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex4[4]                      : H19       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex4[3]                      : J18       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex5[0]                      : J20       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex5[1]                      : K20       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex5[2]                      : L18       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex5[7]                      : L19       : output : 3.3-V LVTTL       :         : 6         : Y              
+~ALTERA_TDO~                 : M5        : output : 3.3-V LVTTL       :         : 1B        : N              
+hex5[4]                      : M20       : output : 3.3-V LVTTL       :         : 6         : Y              
+clock_adc_10                 : N5        : input  : 3.3-V LVTTL       :         : 2         : Y              
+clock2_50                    : N14       : input  : 3.3-V LVTTL       :         : 6         : Y              
+hex5[3]                      : N18       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex5[5]                      : N19       : output : 3.3-V LVTTL       :         : 6         : Y              
+hex5[6]                      : N20       : output : 3.3-V LVTTL       :         : 6         : Y              
+clock_50                     : P11       : input  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[9]                      : V5        : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[6]                      : V7        : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[4]                      : V8        : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[2]                      : V9        : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[0]                      : V10       : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[10]                     : W5        : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[8]                      : W6        : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[7]                      : W7        : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[5]                      : W8        : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[3]                      : W9        : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[1]                      : W10       : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[19]                     : W11       : bidir  : 3.3-V LVTTL       :         : 4         : Y              
+gpio[14]                     : W12       : bidir  : 3.3-V LVTTL       :         : 4         : Y              
+gpio[13]                     : W13       : bidir  : 3.3-V LVTTL       :         : 4         : Y              
+gpio[33]                     : Y3        : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[31]                     : Y4        : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[29]                     : Y5        : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[27]                     : Y6        : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[25]                     : Y7        : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[23]                     : Y8        : bidir  : 3.3-V LVTTL       :         : 3         : Y              
+gpio[17]                     : Y11       : bidir  : 3.3-V LVTTL       :         : 4         : Y              

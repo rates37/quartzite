@@ -272,3 +272,83 @@ let%expect_test "clocks stay in the order the board gave them" =
     derive_clock_uncertainty
     |}]
 ;;
+
+let%expect_test "[without_ports] takes out what a design's top level does not have" =
+  let ports_gone = List.mem [ "sw[*]"; "clock2_50"; "gpio[*]" ] ~equal:String.equal in
+  let clocks_gone = String.equal "clk50_2" in
+  let show_without t =
+    match Sdc.without_ports t ~ports_gone ~clocks_gone with
+    | None -> print_endline "(dropped)"
+    | Some t -> show t
+  in
+  show_without (Create_clock (clock "clk50_2" "clock2_50" 50_000_000));
+  show_without (Create_clock clk50);
+  show_without (Sdc.false_path_from_pins []);
+  show_without (Sdc.false_path ~from_:(Ports [ "sw[*]"; "key[*]" ]) ~to_:Registers ());
+  show_without (Sdc.false_path ~from_:(Ports [ "sw[*]"; "gpio[*]" ]) ~to_:Registers ());
+  show_without (Asynchronous_clock_groups [ [ "clk50" ]; [ "clk50_2" ]; [ "adc_clk" ] ]);
+  show_without (Asynchronous_clock_groups [ [ "clk50" ]; [ "clk50_2" ] ]);
+  show_without
+    (Input_delay
+       { clock = "clk50_2"
+       ; min_ns = 1.
+       ; max_ns = 2.
+       ; ports = [ "key[*]" ]
+       ; add_delay = false
+       });
+  show_without (Raw "set_false_path -from [get_ports {sw[*]}]");
+  [%expect
+    {|
+    (dropped)
+    create_clock -name clk50 -period 20.000 [get_ports clock_50]
+    set_false_path -from [get_ports {key[*]}] -to [all_registers]
+    (dropped)
+    set_clock_groups -asynchronous -group {clk50} -group {adc_clk}
+    (dropped)
+    (dropped)
+    set_false_path -from [get_ports {sw[*]}]
+    |}]
+;;
+
+let%expect_test "a generated clock on a port left off takes its constraints with it" =
+  let module Constraints = Constraints.Make (Quartzite_de10_lite.De10_lite) in
+  (* A clock forwarded out of [vga_hs], and an output delay on [vga_vs] against it. *)
+  let forwarded =
+    Build_inputs.sdc
+      [ Create_generated_clock
+          { name = "forwarded"
+          ; source = Clocks [ "clk50" ]
+          ; target = Ports [ "vga_hs" ]
+          ; multiply_by = None
+          ; divide_by = None
+          ; phase_degrees = None
+          ; invert = false
+          }
+      ; Output_delay
+          { clock = "forwarded"
+          ; min_ns = 0.
+          ; max_ns = 1.
+          ; ports = [ "vga_vs" ]
+          ; add_delay = false
+          }
+      ]
+  in
+  let show build_inputs =
+    Constraints.sdc ~build_inputs ()
+    |> String.split_lines
+    |> List.filter ~f:(String.is_substring ~substring:"forwarded")
+    |> List.iter ~f:print_endline
+  in
+  print_endline "vga_hs on the top level:";
+  show forwarded;
+  print_endline "vga_hs left off:";
+  show (Build_inputs.combine forwarded (Build_inputs.leave_pins_off [ "vga_hs" ]));
+  [%expect
+    {|
+    vga_hs on the top level:
+    create_generated_clock -name forwarded -source [get_clocks {clk50}] [get_ports {vga_hs}]
+    set_output_delay -clock forwarded -min 0.000 [get_ports {vga_vs}]
+    set_output_delay -clock forwarded -max 1.000 [get_ports {vga_vs}]
+    vga_hs left off:
+    |}]
+;;

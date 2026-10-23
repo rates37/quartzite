@@ -1,6 +1,6 @@
 (library
  (public_name quartzite.de10_lite)
  (name quartzite_de10_lite)
- (libraries base hardcaml quartzite quartzite_max10)
+ (libraries base hardcaml quartzite quartzite_drivers quartzite_max10)
  (preprocess
   (pps ppx_hardcaml ppx_jane)))

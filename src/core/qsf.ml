@@ -110,7 +110,13 @@ let by_name pins =
   |> Map.of_alist_reduce (module String) ~f:(fun _ last -> last)
 ;;
 
-let diff t pins =
+let diff ?(reference_first_index = []) t pins =
+  let pins =
+    List.map pins ~f:(fun (pin : Pin.t) ->
+      match List.Assoc.find reference_first_index pin.port ~equal:String.equal with
+      | Some first -> { pin with index = Option.map pin.index ~f:(( + ) first) }
+      | None -> pin)
+  in
   let duplicates =
     List.map pins ~f:Pin.name
     |> List.find_all_dups ~compare:String.compare

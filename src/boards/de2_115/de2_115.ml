@@ -77,9 +77,14 @@ module Basic = struct
       [ Message_policy.allow
           169177
           ~because:
-            "AN 447, raised for the three 3.3 V clock inputs. The rest of the board's \
-             I/O is 2.5 V, and the clocks are assigned whether or not a design reads \
-             them, so every design on this board emits it"
+            "AN 447, raised for the 3.3 V pins. The primary clock input is one, and \
+             every design keeps it, so every design on this board emits this"
+      ; Message_policy.allow
+          15714
+          ~because:
+            "incomplete I/O assignments: the fitter's I/O Assignment Warnings panel \
+             lists every output as missing a drive strength, which the pin table does \
+             not set, so every design on this board emits this"
       ]
   ;;
 end
