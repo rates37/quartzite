@@ -79,3 +79,7 @@ examples/**/build-hil/
 !test/golden/*.qsf
 !test/golden/*.sdc
 !test/golden/*.qpf
+
+# drawio tmp files:
+*.bkp
+*.dtmp
