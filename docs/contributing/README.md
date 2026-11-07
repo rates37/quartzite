@@ -53,3 +53,7 @@ Changes that need Quartus or a board need a run on one. Paste the output into th
 | [Repository layout](repo-layout.md)             | each directory and each module in `src/core`                                                                      |
 | [Adding a device or a board](porting/README.md) | a port, end to end                                                                                                |
 | [Writing a driver](writing-a-driver.md)         | a driver for a part on a board, its model, and when to use Intel IP                                               |
+
+## Use of AI in Contributions
+
+There is no restriction on the use of generative AI in contributions. The main requirement is that PRs you submit should be correct, functional, and well written. I may ask you to modify your PR before it is accepted. If you have a problem with that, you are welcome to maintain your own fork.
