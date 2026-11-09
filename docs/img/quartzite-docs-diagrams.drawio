@@ -1,4 +1,4 @@
-<mxfile host="Electron" modified="2026-11-08T01:48:41.699Z" agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/21.6.1 Chrome/112.0.5615.204 Electron/24.6.1 Safari/537.36" etag="-ixXV9pMRd8PmQzD3Ikc" version="21.6.1" type="device" pages="2">
+<mxfile host="Electron" modified="2026-11-08T07:12:08.550Z" agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) draw.io/21.6.1 Chrome/112.0.5615.204 Electron/24.6.1 Safari/537.36" etag="f802lE47QxwK5b3q1Rg0" version="21.6.1" type="device" pages="2">
   <diagram name="Page-1" id="rZ9bgPO7bx88c1SL9WrP">
     <mxGraphModel dx="1434" dy="836" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="850" pageHeight="1100" math="1" shadow="0">
       <root>
@@ -86,10 +86,13 @@
     </mxGraphModel>
   </diagram>
   <diagram id="HYGx930G-90M2OAVBqyr" name="abstraction layers">
-    <mxGraphModel dx="2193" dy="1445" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="850" pageHeight="1100" math="1" shadow="0">
+    <mxGraphModel dx="2449" dy="1594" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="0" pageScale="1" pageWidth="850" pageHeight="1100" math="1" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
+        <mxCell id="z44EOAqmkqGarQKD2oyu-78" value="" style="rounded=1;whiteSpace=wrap;html=1;arcSize=6;dashed=1;dashPattern=1 4;fillColor=none;strokeColor=none;" vertex="1" parent="1">
+          <mxGeometry x="-39" y="-80" width="799" height="1040" as="geometry" />
+        </mxCell>
         <mxCell id="z44EOAqmkqGarQKD2oyu-16" value="" style="rounded=1;whiteSpace=wrap;html=1;arcSize=6;dashed=1;dashPattern=1 4;fillColor=none;" vertex="1" parent="1">
           <mxGeometry y="-40" width="720" height="210" as="geometry" />
         </mxCell>
@@ -221,6 +224,9 @@
             <mxPoint x="-0.7400000000000002" y="520" as="sourcePoint" />
             <mxPoint x="720.0007407407408" y="520" as="targetPoint" />
           </mxGeometry>
+        </mxCell>
+        <mxCell id="z44EOAqmkqGarQKD2oyu-79" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="z44EOAqmkqGarQKD2oyu-51" target="z44EOAqmkqGarQKD2oyu-75">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="z44EOAqmkqGarQKD2oyu-51" value="" style="rounded=1;whiteSpace=wrap;html=1;arcSize=6;dashed=1;dashPattern=1 4;fillColor=none;" vertex="1" parent="1">
           <mxGeometry y="560" width="720" height="240" as="geometry" />
