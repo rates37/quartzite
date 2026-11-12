@@ -35,8 +35,6 @@ setup.log
 # Local OPAM switch
 _opam/
 
-# Internal notes
-priv/
 
 # Quartus build artifacts
 db/
@@ -65,6 +63,7 @@ hc_output/
 # Generated Quartus projects.
 examples/**/build/
 examples/**/build-hil/
+examples/**/build-intel/
 *_top.v
 *.qsf
 *.sdc
@@ -79,3 +78,7 @@ examples/**/build-hil/
 !test/golden/*.qsf
 !test/golden/*.sdc
 !test/golden/*.qpf
+
+# drawio tmp files:
+*.bkp
+*.dtmp

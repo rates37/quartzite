@@ -1,0 +1,138 @@
+# Concepts
+
+This document covers a few core ideas to quartzite that the rest of the docs will assume.
+
+## The board is a module:
+
+Each supported board is an OCaml module, such as `Quartzite_de10_lite.De10_lite`. Functor application turns it into everything a design needs, as shown below:
+
+```ocaml
+open Hardcaml
+open Signal
+open Quartzite
+
+module Board = Design.Make (Quartzite_de10_lite.De10_lite)
+open Board
+
+let create (i : Signal.t I.t) = { empty_output with leds = uresize i.switches num_leds }
+
+let () = main_simple create
+```
+
+After `open Board`, these are in scope:
+
+| Name                                             | What it is                                                          |
+| ------------------------------------------------ | ------------------------------------------------------------------- |
+| `I`, `O`                                         | the design's inputs and outputs, sized appropriately for this board |
+| `empty_output`                                   | every output driven to zero/idle                                    |
+| `num_leds`, `num_switches`, `primary_clock`, ... | the board's own values                                              |
+| `Sim`                                            | a simulator of the whole board                                      |
+| `main_simple`, `main`                            | the executable: Verilog, the Quartus project, compile, program      |
+| `Memory`, `Build_inputs`, `External_rtl`, ...    | library primitives/functions, set up for this board's FPGA          |
+
+A 'design' is a function from `I` to `O`. Changing the target board is just a matter of changing the module in the `Design.Make` line. By using `num_leds` and not `10`, nothing else has to change. A design that hard-codes ten switches fails to compile with a board that only has eight, instead of producing a wrong bitstream or failing later when the Quartus fitter runs (which depending on the size of the design, may take several minutes).
+
+`main_simple` takes a `create` with no `Scope.t`. `main` takes one with a scope, for a design that wraps parts in `User_application.hierarchical` so they appear separately in the area report. `Sim.create_simple` and `Sim.create` split the same way.
+
+## Active-high / Positive logic:
+
+A design never sees how the board is wired. On the DE10-Lite the keys are active low/NC, and the displays light a segment when its pin is low. Other boards can and do vary. A design doesn't need to consider either of those. For example:
+
+- `i.buttons` reads 1 while "a key is pressed"
+- A 1 in a display's segment bit lights that segment
+- An LED bit of 1 turns that LED on
+
+The board module records each part's polarity, and the generated top level inverts where needed. This removes the responsibilty of the user to use `~:` appropriately, and means that the same design works without changes on two boards that could have different active high/low logic levels.
+
+The mapping from ports to pin locations can be seen by running `quartzite pins -board <id>`. For example:
+
+```
+$ quartzite pins -board de10_lite
+DE10-Lite pins (10M50DAF484C7G, 185 assigned)
+
+core
+  port             location  I/O standard           bank
+  clock_50         PIN_P11   3.3-V LVTTL            3
+  clock2_50        PIN_N14   3.3-V LVTTL            6
+  clock_adc_10     PIN_N5    3.3-V LVTTL            2
+  sw[0]            PIN_C10   3.3-V LVTTL            7
+  sw[1]            PIN_C11   3.3-V LVTTL            7
+  sw[2]            PIN_D12   3.3-V LVTTL            7
+...
+```
+
+Note all ports here are lower-case, as Hardcaml emits. This diverges slightly from some common pin assignments/tables, however since the user should rarely need to inspect the generated Verilog and the pin assignments are handled by quartzite, it's not a big issue.
+
+## `I` and `O`:
+
+```ocaml
+(* I *)
+{ clock
+; clear
+; other_clocks
+; switches
+; buttons
+; peripherals
+}
+
+(* O *)
+{ leds
+; seven_segment
+; peripherals
+}
+```
+
+Four parts are assumed to be on every board: `switches`, `buttons`, `leds` and `seven_segment`. Their widths come from the board. Everything else the board has, such as VGA, SDRAM or a GPIO header, is a field of `peripherals`, which has different fields on each board. Each [board's page](../boards/README.md) lists them.
+
+`empty_output` drives every output to zero/off. The user just needs to override what the design needs to drive. The `O.update_peripherals` function reaches one/many peripheral(s) without needing to specify every field:
+
+```ocaml
+{ empty_output with leds = i.switches }
+|> O.update_peripherals ~f:(fun p -> { p with vga = vga_out; gpio = gpio_out })
+```
+
+`Seven_segment` and `Displays` turn a number into glyphs on the displays. See [Seven-segment displays](../guides/displays.md).
+
+## Clocks and reset
+
+`i.clock` is the board's primary oscillator (`quartzite boards` lists each board's clocks). `i.clear` is its reset: high for a fixed number of cycles after the FPGA is configured, then low. quartzite generates that power-on reset, so a design does not need a reset button.
+
+`primary_domain i` bundles the clock, its reset and its frequency into one `Domain.t`, which the helpers in `Utilities` and some of the drivers take.
+
+`i.other_clocks` contains the board's other oscillators. They have no domain reset of their own. A clock from a PLL needs a different reset, held until the PLL has locked. [Clocks and PLLs](../guides/clocks-and-plls.md) explains in detail.
+
+## What quartzite generates
+
+The diagram below shows what quartizte generates from source code to Verilog/Quartus files, and the rough hierarchy to consider artifacts in:
+
+<p>
+<img src="../img/quartzite-docs-diagrams.png" alt="quartzite generation output" height="520" align="center" />
+</p>
+
+All of this comes from the board module and the design. The `.qsf` comes from the board's pin table, filtered to the pins the design uses. Nothing is written by hand (or by Quartus).
+
+`<board>_top_pads.v` is the top-level module that Quartus compiles. It leaves out the input pins that the design never reads, so an unused pin is not emitted as a warning during Quartus compilation. It also turns the board's bidirectional pins, such as a GPIO header, into the separate input, output and enable signals that a Hardcaml design uses. [The Quartus project](../reference/quartus-project.md#pins-a-design-does-not-use) for more details.
+
+## Contributions
+
+A driver can add to the Quartus project while it is being built into a design. For example, a PLL adds `derive_pll_clocks` to the `.sdc`, the VGA driver adds output delays for its pins, a memory with initial contents adds a `.mif` file, etc. These are all contributed seaprately by `Build_inputs.contribute`, so the design does not have to manually pass a record of contributions around and peripherals/components don't need to be aware of one another. The driver just adds what's needed, and quartzite collects it when it builds the project.
+
+So the `.sdc` of a design with VGA contains automatically generated lines such as the following:
+
+```
+create_clock -name clk50 -period 20.000 [get_ports clock_50]
+derive_pll_clocks
+derive_clock_uncertainty
+
+set_clock_groups -asynchronous -group {clk50} -group {*vga_pll|auto_generated|pll1|clk[0]}
+
+set_output_delay -clock [get_clocks {*vga_pll|auto_generated|pll1|clk[0]}] -max 19.861 [get_ports {vga_r[*] ...}]
+```
+
+The first line is from the board itself. The rest are from the PLL and VGA drivers. A design can add its own with `Build_inputs.contribute`. [The Quartus project](../reference/quartus-project.md) for more details.
+
+## Simulation first
+
+`Sim` runs the generated top level under Hardcaml's Cyclesim simulator. It drives the pins and applies their polarity, and the power-on reset runs too. See [testing](./testing.md) for details on the simulator.
+
+Parts outside the FPGA have models mimic their behaviour within the simulation. `Sim.attach` adds one, such as an SDRAM chip or the accelerometer on a DE10-lite.
