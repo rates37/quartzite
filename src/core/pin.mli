@@ -6,8 +6,9 @@ open! Base
     Note: The module name is singular because each board defines its own nested [Pins].
     If this were named [Pins], it would be shadowed inside every board's definition.
 
-    TODO: no board sets [current_strength] or [slew_rate], so neither assignment has
-    been tested properly. *)
+    No board sets [current_strength] or [slew_rate]. A compile for the 10M50 and one for
+    the EP4CE115 applied every [Current_strength] value and slew rates 0, 1 and 2 as
+    written, with none in the fitter's Ignored Assignments. *)
 
 module Current_strength : sig
   type t =
