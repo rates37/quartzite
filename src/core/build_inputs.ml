@@ -65,8 +65,9 @@ let append_new existing added ~equal =
    that names a setting. So one name with two values leaves the earlier one out of the
    build.
 
-   TODO: five of these have been through a compile. SYSTEMVERILOG_FILE, VHDL_FILE,
-   SOURCE_FILE, QSYS_FILE and HEX_FILE come from the settings handbook. *)
+   Each name below holds a list. A compile given two of each read both files, and Quartus
+   kept both lines when it wrote the .qsf back. TOP_LEVEL_ENTITY given twice kept only the
+   last. *)
 let repeatable_assignments =
   [ "VERILOG_FILE"
   ; "SYSTEMVERILOG_FILE"
