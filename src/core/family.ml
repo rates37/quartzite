@@ -1,6 +1,7 @@
 open! Base
 
-(* TODO: only [Max_10] and [Cyclone_iv_e] have been compiled for. *)
+(* TODO: [Cyclone_10_lp] has not been compiled for. Quartus 18.1 lists the other four
+   family strings, and a compile for each produced atoms from its [simulation_library]. *)
 
 type t =
   | Max_10

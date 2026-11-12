@@ -6,7 +6,7 @@ Skip to [`Part`: what varies between parts](#part-what-varies-between-parts) and
 
 ### The family
 
-The families are listed in `src/core/family.ml`. If your target is already there (`Max_10`, `Cyclone_iv_e`, `Cyclone_iv_gx`, `Cyclone_10_lp`, `Cyclone_v`), use it. `to_string` gives the `.qsf` `FAMILY` line and the PLL's `intended_device_family`, so the string has to be exactly Quartus' spelling. Only `Max_10` and `Cyclone_iv_e` have been through a compile.
+The families are listed in `src/core/family.ml`. If your target is already there (`Max_10`, `Cyclone_iv_e`, `Cyclone_iv_gx`, `Cyclone_10_lp`, `Cyclone_v`), use it. `to_string` gives the `.qsf` `FAMILY` line and the PLL's `intended_device_family`, so the string has to be exactly Quartus' spelling. All but `Cyclone_10_lp` have been through a compile.
 
 Adding a constructor is a core edit (expected): the type has no `Other` case by design, so a new family is a new constructor and a new `to_string` implementation.
 
