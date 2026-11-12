@@ -106,6 +106,43 @@ let%expect_test "each kind of source, and what it adds to the project" =
     |}]
 ;;
 
+(* A Windows Quartus driven from WSL cannot read /mnt/c/..., and Error (12006) follows for
+   every entity it should have found there. *)
+let%expect_test "an absolute SEARCH_PATH is written relative to the project" =
+  let show_search_paths directories =
+    List.map directories ~f:Build_inputs.search_path
+    |> Build_inputs.concat
+    |> Build_inputs.relative_search_paths
+         ~project_directory:"/mnt/c/work/blinky/_build/default/quartus/build"
+    |> Build_inputs.assignments
+    |> List.iter ~f:(fun (name, value) ->
+      print_endline (Build_inputs.qsf_line ~name ~value))
+  in
+  show_search_paths
+    [ "/mnt/c/ip/gen/synthesis"
+    ; "/mnt/c/work/blinky/vendor/./include/"
+    ; "/mnt/c/work/blinky/_build/default/quartus/build"
+    ; "vendor/include"
+    ];
+  [%expect
+    {|
+    set_global_assignment -name SEARCH_PATH ../../../../../../ip/gen/synthesis
+    set_global_assignment -name SEARCH_PATH ../../../../vendor/include
+    set_global_assignment -name SEARCH_PATH .
+    set_global_assignment -name SEARCH_PATH vendor/include
+    |}];
+  (try show_search_paths [ "/mnt/d/ip" ] with
+   | exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    ("A SEARCH_PATH directory is on a different drive from the project"
+     (directory /mnt/d/ip)
+     (project_directory /mnt/c/work/blinky/_build/default/quartus/build)
+     (hint
+      "the path is written relative to the project, and no relative path crosses drives; copy the files in with [Source.copy_only] or move the project"))
+    |}]
+;;
+
 let%expect_test "a source whose extension names no assignment" =
   (match External_rtl.Source.file "vendor/core.edf" with
    | (_ : External_rtl.Source.t) -> print_endline "no exception"

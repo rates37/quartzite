@@ -59,8 +59,10 @@ val source_file : string -> t
 
 (** A directory Quartus searches for a file it cannot find at the path it was given, as a
     SEARCH_PATH assignment. Quartus resolves it, so the directory has to be readable by the
-    Quartus process. Under WSL with a Windows install, a path below /mnt/. Copying the files
-    in with [file_to_copy] keeps the project directory self-contained instead. *)
+    Quartus process. Under WSL with a Windows install, a path below /mnt/. [Project.emit]
+    writes an absolute path relative to the project directory (see
+    [relative_search_paths]). Copying the files in with [file_to_copy] keeps the project
+    directory self-contained instead. *)
 val search_path : string -> t
 
 (** A file on disk to copy into the project directory, so the project holds everything
@@ -143,6 +145,17 @@ val wrapper_instance : Wrapper_instance.t -> t
 
 (** The name and value of each global assignment in contribution order. *)
 val assignments : t -> (string * string) list
+
+(** Rewrites each absolute SEARCH_PATH relative to [project_directory], which must be
+    absolute. A relative SEARCH_PATH is already relative to the project and is kept.
+    [Project.emit] calls this before it writes the .qsf.
+
+    A Windows Quartus driven from WSL cannot read [/mnt/c/...], and a native Linux Quartus
+    cannot read [C:/...]. Both resolve a relative path against the project directory.
+
+    Raises if a directory and the project are on different Windows drives, e.g.,
+    [/mnt/d/ip] for a project under [/mnt/c/], since no relative path crosses drives. *)
+val relative_search_paths : t -> project_directory:string -> t
 
 (** One set_global_assignment line. [Constraints.qsf] renders its own assignments, the
     board's and these through this function. So every line in a .qsf has the same shape and
