@@ -73,5 +73,5 @@ A blank cell means the board does not have the part, or is not applicable.
 | `Probe`: In-System Sources and Probes                          | board     | board     |
 | `Jtag_uart` and `quartzite terminal`                           | board     | board     |
 | hardware-in-the-loop tests, `dune build @hardware`             | board     | board     |
-| Avalon `Register_file` behind a Platform Designer interconnect | unchecked | unchecked |
+| Avalon `Register_file` behind a Platform Designer interconnect | board     | board     |
 | Platform Designer systems and Nios II                          | not yet   | not yet   |

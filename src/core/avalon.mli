@@ -41,10 +41,17 @@ end
     last register. Reads are pipelined: the slave accepts a command every cycle it does
     not stall and returns read data [read_latency] cycles after acceptance in order.
 
-    Tested on DE10-Lite and DE2-115 connected directly to [Jtag_master.Hardware], with no
-    Platform Designer interconnect between them.
+    Tested on DE10-Lite and DE2-115 connected directly to [Jtag_master.Hardware]. Also
+    tested on both boards as a Platform Designer component behind an interconnect, with a
+    read latency of 2 and stalls on one cycle in three. The component's _hw.tcl declared
+    [addressUnits WORDS], [readLatency] equal to [read_latency], and a [waitrequest]
+    port. Nothing here generates that file.
 
-    TODO: not yet tested behind a Platform Designer interconnect. *)
+    The board run cannot show the read latency. [readdata] is the addressed register
+    delayed by [read_latency], and the JTAG master holds the address steady around each
+    read, so a component declaring [readLatency 1] also read correctly. A ModelSim run of
+    the same interconnect, with back-to-back reads to different registers, returned all 8
+    in order with [readLatency 2] and 4 wrong with [readLatency 1]. *)
 module Register_file : sig
   type 'a spec =
     { name : string
