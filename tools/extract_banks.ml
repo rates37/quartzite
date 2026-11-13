@@ -17,19 +17,48 @@ open! Core
    the bare name only drops the dedicated pins. The names come from the .pin files of an
    EP4CE115F29C7 and a 10M50DAF484C7G.
 
-   NOTE: other families may name dedicated pins differently, or give a bank to one this
-   list lacks, e.g., DCLK or nCEO. Check each new package's count against the fit report's
-   pin total. *)
-let is_dedicated name =
-  List.mem
-    [ "TCK"; "TDI"; "TDO"; "TMS"; "nCONFIG"; "nSTATUS"; "nCE"; "CONF_DONE" ]
-    name
-    ~equal:String.equal
-  ||
-  match String.chop_prefix name ~prefix:"MSEL" with
+   A design with a JTAG node in it (a JTAG master, a probe, Signal Tap) renames the JTAG
+   pins altera_reserved_tck and so on, on every family. They are dedicated on Cyclone IV E
+   and dual-purpose on MAX 10, and the renamed rows do not say which, so the tool refuses
+   such a file.
+
+   Cyclone V lists its active serial configuration pins with a bank, under several names
+   with the first one being, e.g., "AS_DATA0, ASDO, DATA0", and the HPS pins of an SoC part
+   as HPS_* and VCCRSTCLK_HPS. Its GND rows in a numbered I/O bank (7A, 9A) are ground,
+   while those in a transceiver bank (B0L) are unused transceiver pins the fit report
+   counts.
+
+   With these rules each package's count matches its fit report's pin total:
+   EP4CE115F29C7 529, 10M50DAF484C7G 360, EP4CGX15BF14C6 81, 5CGXFC7C7F23C8 268 and
+   5CSEMA5F31C6 457. Check a new package the same way. *)
+let numbered_suffix name ~prefix =
+  match String.chop_prefix name ~prefix with
   | Some digits ->
     (not (String.is_empty digits)) && String.for_all digits ~f:Char.is_digit
   | None -> false
+;;
+
+let is_dedicated ~bank name =
+  let name = String.strip (List.hd_exn (String.split name ~on:',')) in
+  List.mem
+    [ "TCK"
+    ; "TDI"
+    ; "TDO"
+    ; "TMS"
+    ; "nCONFIG"
+    ; "nSTATUS"
+    ; "nCE"
+    ; "CONF_DONE"
+    ; "DCLK"
+    ; "nCSO"
+    ; "VCCRSTCLK_HPS"
+    ]
+    name
+    ~equal:String.equal
+  || numbered_suffix name ~prefix:"MSEL"
+  || numbered_suffix name ~prefix:"AS_DATA"
+  || String.is_prefix name ~prefix:"HPS_"
+  || (String.equal name "GND" && String.length bank > 0 && Char.is_digit bank.[0])
 ;;
 
 let quartus_version text =
@@ -58,6 +87,12 @@ let () =
   let path = argv.(1) in
   let module_name = argv.(2) in
   let text = In_channel.read_all path in
+  if String.is_substring text ~substring:"altera_reserved_"
+  then
+    failwith
+      "the .pin file is from a design with a JTAG node in it, which renames the JTAG \
+       pins altera_reserved_*; compile an empty project for the part and use its .pin \
+       file";
   let banks =
     Quartzite.Report.pin_assignments_of_string text
     |> List.filter_map ~f:(fun (assignment : Quartzite.Report.pin_assignment) ->
@@ -66,7 +101,7 @@ let () =
          dedicated pins gives the user I/O count a fit report uses: 360 on a 10M50DAF484,
          529 on an EP4CE115F29. *)
       | None, _ | _, "power" | _, "gnd" -> None
-      | Some _, _ when is_dedicated assignment.name -> None
+      | Some bank, _ when is_dedicated ~bank assignment.name -> None
       | Some bank, _ -> Some (assignment.location, bank))
     |> List.dedup_and_sort ~compare:[%compare: string * string]
   in
