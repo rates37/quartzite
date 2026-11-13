@@ -376,3 +376,57 @@ let%expect_test "models run in the order attached, and what they drive is record
     cycle 1: rx <- 1
     |}]
 ;;
+
+(* LEDR4:0 count cycles from the design's clear. LEDR9:5 show SW4:0. *)
+let count_and_switches (i : Signal.t I.t) =
+  let count =
+    Utilities.free_running_counter
+      ~clock:i.clock
+      ~clear:i.clear
+      ~enable:Signal.vdd
+      ~width:5
+  in
+  { empty_output with leds = Signal.concat_msb [ Signal.select i.switches 4 0; count ] }
+;;
+
+let%expect_test "reset clears the design and keeps the switches" =
+  let sim = Sim.create_simple count_and_switches in
+  let show what =
+    let leds = Hardware_shared.Shared.leds_as_int (Sim.leds sim) in
+    printf
+      "%-22s count=%2d switches=0b%s\n"
+      what
+      (leds land 0x1F)
+      (Bits.to_bstr (Bits.of_int ~width:5 (leds lsr 5)))
+  in
+  Sim.release_reset sim;
+  Sim.set_switches sim 0b10110;
+  Sim.cycles sim 20;
+  show "running";
+  Sim.reset sim;
+  show "just after reset";
+  Sim.cycles sim 5;
+  show "5 cycles later";
+  let recorded =
+    (Sim.stimulus sim).changes
+    |> List.map ~f:(fun change -> change.port)
+    |> List.dedup_and_sort ~compare:String.compare
+  in
+  print_s [%message "ports in the stimulus" (recorded : string list)];
+  [%expect
+    {|
+    running                count=21 switches=0b10110
+    just after reset       count= 1 switches=0b10110
+    5 cycles later         count= 6 switches=0b10110
+    ("ports in the stimulus" (recorded (sw)))
+    |}]
+;;
+
+let%expect_test "reset on a design that never reads its clear does nothing" =
+  let sim = Sim.create_simple switches_to_leds in
+  Sim.release_reset sim;
+  Sim.set_switches sim 0b11;
+  Sim.reset sim;
+  printf "leds=0x%x\n" (Hardware_shared.Shared.leds_as_int (Sim.leds sim));
+  [%expect {| leds=0x3 |}]
+;;

@@ -27,6 +27,7 @@ The calls a test uses:
 | ---------------------------------------------------------- | -------------------------------------------------------------------- |
 | `Sim.create_simple ~clock create`                          | builds the simulator. `Sim.create` takes a `create` with a `Scope.t` |
 | `Sim.release_reset sim`                                    | runs the power-on reset sequence                                     |
+| `Sim.reset sim`                                            | resets the design again, keeping the switch and key settings         |
 | `Sim.set_switches sim 0b0101`, `Sim.set_switch sim 3 true` | sets switches, switch 0 in bit 0                                     |
 | `Sim.press sim 0`, `Sim.release sim 0`                     | presses / releases a key. `~bounce` adds a mechanical contact bounce |
 | `Sim.cycles sim n`                                         | run `n` clock cycles                                                 |

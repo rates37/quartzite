@@ -15,7 +15,7 @@ module Make (B : Board_intf.S) = struct
   module Registers = Avalon.Register_file.Make (Bus)
   module Master = Jtag_master.Hardware (Bus)
 
-  let magic = 0x48494C01
+  let magic = 0x48494C02
 
   let layout =
     B.num_switches
@@ -36,6 +36,7 @@ module Make (B : Board_intf.S) = struct
       ; access = `Read_write Fn.id
       }
     ; { name = "keys"; width = at_least_one B.num_keys; access = `Read_write Fn.id }
+    ; { name = "reset"; width = 1; access = `Read_write Fn.id }
     ; { name = "leds"; width = at_least_one B.num_leds; access = `Read_only leds }
     ]
     @ List.mapi displays ~f:(fun index display ->
@@ -80,9 +81,9 @@ module Make (B : Board_intf.S) = struct
                  ~displays)
             m2s)
     in
-    let host_switches, host_keys =
+    let host_switches, host_keys, host_reset =
       match written with
-      | _magic :: _layout :: switches :: keys :: _ -> switches, keys
+      | _magic :: _layout :: switches :: keys :: reset :: _ -> switches, keys, reset
       | _ -> assert false
     in
     let switches =
@@ -91,7 +92,9 @@ module Make (B : Board_intf.S) = struct
     let buttons =
       if B.num_keys = 0 then i.buttons else B.Keys.Of_signal.unpack host_keys
     in
-    let o = create scope { i with switches; buttons } in
+    (* Only the design's clear. The harness's own registers stay on [i.clear], so a reset
+       keeps the switch and key settings and leaves the JTAG connection up. *)
+    let o = create scope { i with switches; buttons; clear = i.clear |: host_reset } in
     leds <== if B.num_leds = 0 then gnd else B.Leds.Of_signal.pack o.leds;
     List.iter2_exn displays o.seven_segment ~f:(fun display glyph ->
       display <== concat_msb [ glyph.Seven_segment.dp; glyph.segments ]);

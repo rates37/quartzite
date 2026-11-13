@@ -17,6 +17,9 @@ module Make (B : Board_intf.S) = struct
     ; bounce : bool Queue.t array
       (* Per key, the levels a bouncing press applies on the coming cycles, one per cycle.
          [set_key] fills the queue and [cycles] empties it. *)
+    ; reset : Bits.t ref
+      (* The input [reset] drives. It is not a port of [Generator.Top], so [driven] does
+         not hold it and [stimulus] does not record it. *)
     ; driven : (string * Bits.t ref) list
     ; initial : (string * Bits.t) list
     ; previous : Bits.t array
@@ -147,9 +150,48 @@ module Make (B : Board_intf.S) = struct
       not (List.mem clock_ports name ~equal:String.equal))
   ;;
 
+  let check_port_widths sim =
+    let wrong ports ~find =
+      List.filter_map ports ~f:(fun (name, expected) ->
+        match Option.try_with (fun () -> find name) with
+        | None -> None
+        | Some port ->
+          let actual = Bits.width !port in
+          Option.some_if (actual <> expected) (name, expected, actual))
+    in
+    let wrong =
+      wrong Generator.Top.I.(to_list port_names_and_widths) ~find:(Cyclesim.in_port sim)
+      @ wrong
+          Generator.Top.O.(to_list port_names_and_widths)
+          ~find:(Cyclesim.out_port sim)
+    in
+    if not (List.is_empty wrong)
+    then
+      raise_s
+        [%message
+          "A top-level port has the wrong width"
+            ~ports:(wrong : (string * int * int) list)
+            ~hint:"each entry is the port, the board's width, and the width driven"]
+  ;;
+
+  (* An input of the simulated circuit, ORed into the clear the design receives. The HIL
+     harness does the same with a register. *)
+  let reset_input = "quartzite_board_sim_reset"
+
   let create ?(waves = false) ?(clock = B.primary_clock) design =
     let scope = Scope.create ~flatten_design:true () in
-    let sim = Sim.create (Generator.create design scope) in
+    let design scope (i : Signal.t Generator.User_application.I.t) =
+      design scope { i with clear = Signal.(i.clear |: input reset_input 1) }
+    in
+    (* [reset_input] is an input [Generator.Top.I] does not declare, so the port sets
+       differ by that one name. [Relaxed] also skips the width check, so
+       [check_port_widths] does it. *)
+    let sim =
+      Sim.create
+        ~circuit_config:{ Circuit.Config.default with port_checks = Relaxed }
+        (Generator.create design scope)
+    in
+    check_port_widths sim;
     let waveform, sim =
       if waves
       then (
@@ -171,6 +213,12 @@ module Make (B : Board_intf.S) = struct
     ; outputs = Cyclesim.outputs sim
     ; waveform
     ; clock
+    ; reset =
+        (* A design that never reads its clear leaves no such input, and [reset] has
+           nothing to drive. *)
+        Option.value
+          (Option.try_with (fun () -> Cyclesim.in_port sim reset_input))
+          ~default:(ref Bits.gnd)
     ; bounce = Array.init B.num_keys ~f:(fun _ -> Queue.create ())
     ; driven
     ; initial = List.map driven ~f:(fun (name, port) -> name, !port)
@@ -219,6 +267,16 @@ module Make (B : Board_intf.S) = struct
 
   let attach t model = t.models <- t.models @ [ model ]
   let release_reset t = cycles t Generator.power_on_reset_cycles
+
+  (* Ends the way [release_reset] does: the power-on clear drops one cycle before the
+     counter's last, so the design has run one cycle when either returns. *)
+  let reset t =
+    t.reset := Bits.vdd;
+    cycles t (Generator.power_on_reset_cycles - 1);
+    t.reset := Bits.gnd;
+    cycles t 1
+  ;;
+
   let elapse t span = cycles t (Clock.cycles_of_span_exn t.clock span)
   let set_switch t index high = set_bit (switches_port t.inputs) ~index ~high
 

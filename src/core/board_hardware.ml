@@ -106,6 +106,7 @@ module Make (B : Board_intf.S) = struct
       t.keys <- 0;
       write t "switches" 0;
       write t "keys" 0;
+      write t "reset" 0;
       Ok ()
   ;;
 
@@ -149,6 +150,13 @@ module Make (B : Board_intf.S) = struct
 
   let elapse _ span =
     Core_unix.nanosleep (Time_ns.Span.to_sec span) |> (ignore : float -> unit)
+  ;;
+
+  (* The two writes take about 3 ms each over JTAG, so the clear is held for over a hundred
+     thousand cycles, far longer than the power-on reset. *)
+  let reset t =
+    write t "reset" 1;
+    write t "reset" 0
   ;;
 
   let leds t =

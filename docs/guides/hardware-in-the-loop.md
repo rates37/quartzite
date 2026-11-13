@@ -21,12 +21,15 @@ Both of the board tour examples have passed on their boards. Each attached board
 
 | Byte address | Register     | Access         | Contents                                           |
 | ------------ | ------------ | -------------- | -------------------------------------------------- |
-| `0x00`       | `magic`      | read only      | `0x48494c01`                                       |
+| `0x00`       | `magic`      | read only      | `0x48494c02`                                       |
 | `0x04`       | `layout`     | read only      | switch, key, LED and display counts, one byte each |
 | `0x08`       | `switches`   | read and write | what the design sees as the switches               |
 | `0x0C`       | `keys`       | read and write | what the design sees as the keys, 1 for pressed    |
-| `0x10`       | `leds`       | read only      | what the design writes to the LEDs                 |
-| `0x14` + 4n  | `display<n>` | read only      | display n as the design drives it. dp in bit 7     |
+| `0x10`       | `reset`      | read and write | 1 holds the design's clear high                    |
+| `0x14`       | `leds`       | read only      | what the design writes to the LEDs                 |
+| `0x18` + 4n  | `display<n>` | read only      | display n as the design drives it. dp in bit 7     |
+
+The last byte of `magic` is the register map's version. `Board_hardware.program` refuses a HIL build with a different one, so rebuild a HIL bitstream made before the map changed.
 
 Note: In a HIL build the physical switches and keys do nothing. The design reads the registers, which the host writes, and flipping a switch has no effect. The LEDs and displays still show what the design drives, so you can watch a test run, but the inputs don't do anything, since they are driven by the host PC over the JTAG link.
 
@@ -49,7 +52,13 @@ let switches_mirror (type a) (module R : Board_intf.Runtime with type t = a) (t 
 
 A simulation runs exact cycles. On hardware the design runs the whole time, `elapse` sleeps, and each register access takes about 3 ms due to JTAG being very slow. Set the inputs, wait long enough for the design to react, and then check the outputs. Never assert on a cycle-exact transition: a test that does will likely pass in simulation and fail inconsistently on the board.
 
-A shared test can use only what `Runtime` has: switches, keys, LEDs and displays. Keep the suites to a few end-to-end checks, otherwise their durations may be very long.
+A shared test can use only what `Runtime` has: switches, keys, LEDs, displays, and `reset`. Keep the suites to a few end-to-end checks, otherwise their durations may be very long.
+
+### Resetting between checks
+
+`R.reset t` holds the design's clear high and releases it, so a check can start from the design's cleared state without reprogramming the board. The switch and key settings are kept. Nothing outside the design is reset: an SDRAM keeps its contents, and a register without a clear keeps its value. In a HIL build the `reset` register drives the clear, and the harness's own registers stay out of it, so the JTAG connection stays up. `Board_sim` holds the clear for the power-on reset's 256 cycles, and returns at the same point `release_reset` does. On the board the clear is held for the two register writes, about 6 ms.
+
+The input `Board_sim` uses for this is not a board port, so a ModelSim testbench generated from the run with `Vendor_sim` does not repeat the reset.
 
 On hardware, `press ?bounce` and `release ?bounce` ignore `bounce`, and every `Runtime` function raises on a JTAG error.
 

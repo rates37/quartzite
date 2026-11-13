@@ -26,6 +26,8 @@ open! Core
     {2 What differs from [Board_sim]}
 
     - [press ?bounce] and [release ?bounce] ignore [bounce].
+    - [reset] holds the clear for the two register writes it makes, about 6 ms, where
+      [Board_sim] holds it for [Rtl_generator.power_on_reset_cycles].
     - Every function except [create] and [program] raises on a JTAG error, the way a
       failed assertion would.
 
@@ -39,8 +41,9 @@ module Make (_ : Board_intf.S) : sig
   val create : ?cable:string -> Toolchain.t -> unit -> t Or_error.t
 
   (** Programs [sof], a HIL build, and connects to its harness. Errors if the bitstream
-      has no harness, or one built for a board with a different layout. Sets every switch
-      down and every key released. *)
+      has no harness, or one built for a board with a different layout or an older
+      register map. Sets every switch down, every key released and the reset register
+      low. *)
   val program : t -> sof:string -> unit Or_error.t
 
   (** Disconnects, but the board keeps running. *)

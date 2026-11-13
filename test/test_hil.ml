@@ -20,14 +20,15 @@ let%expect_test "the register map and layout for the DE10-Lite" =
     0x04 layout    32 bits
     0x08 switches  10 bits
     0x0c keys      2 bits
-    0x10 leds      10 bits
-    0x14 display0  8 bits
-    0x18 display1  8 bits
-    0x1c display2  8 bits
-    0x20 display3  8 bits
-    0x24 display4  8 bits
-    0x28 display5  8 bits
-    layout 0x060a020a, magic 0x48494c01
+    0x10 reset     1 bits
+    0x14 leds      10 bits
+    0x18 display0  8 bits
+    0x1c display1  8 bits
+    0x20 display2  8 bits
+    0x24 display3  8 bits
+    0x28 display4  8 bits
+    0x2c display5  8 bits
+    layout 0x060a020a, magic 0x48494c02
     |}]
 ;;
 

@@ -302,6 +302,10 @@ module type Runtime = sig
       would wait. *)
   val elapse : t -> Time_ns.Span.t -> unit
 
+  (** Holds the design's clear high, then releases it, so the design starts again from its
+      cleared state without reprogramming the board. On return, the design is out of reset. *)
+  val reset : t -> unit
+
   val leds : t -> bool array
 
   (** The character on each display. [None] when the segments form no recognisable
