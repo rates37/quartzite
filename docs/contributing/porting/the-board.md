@@ -337,7 +337,7 @@ Quotes go in the value if Quartus requires them, as in `"INTERNAL_FLASH_UPDATE_M
 
 An assignment that a device or a design also sets does not belong here and is unnecessary. `Constraints.qsf` assembles the board's assignments, the device's and the design's, and raises if one name comes out with two values, because Quartus keeps the last one it reads and the other would never reach the fitter. This way, ambiguity in assignments is avoided / conflicts are flagged. The MAX 10 configuration mode is set by the device, for that reason.
 
-`raw_qsf_lines` is the escape hatch for a line that is not a `set_global_assignment`. Nothing checks what goes in it, so a global assignment written there is invisible to the collision check above, so this should be used sparingly.
+`raw_qsf_lines` is the escape hatch for a line that is not a `set_global_assignment`. Nothing checks what goes in it, so a global assignment written there is invisible to the collision check above, so this should be used sparingly. The lines go after the global assignments and before the pin table, so a pin line for the same pin and setting comes later and wins.
 
 `Board.Make` also runs `Io_bank.check` over `Pins.all` with the device's bank map. A bank holding two voltages fails at link time, which means `dune runtest` fails with:
 
