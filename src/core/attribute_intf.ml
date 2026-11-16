@@ -15,10 +15,16 @@ open Hardcaml
     Every attribute here has been through a Quartus 18.1 compile on the DE10-Lite and
     the expected changes in the fit report were observed, except (TODO):
     - [Rom_style] cannot be reached by any design.
-    - [Mult_style.dsp], [Fsm_encoding.one_hot] and [Fsm_encoding.auto] matched what
-      Quartus chose without them on the test design. They are accepted, but were not
-      seen to change anything.
-    - [Ram_style.mlab] falls back to block RAM, since neither family here has an MLAB. *)
+    - [Ram_style.mlab] falls back to block RAM, since neither family here has an MLAB.
+
+    [Mult_style.dsp], [Fsm_encoding.one_hot] and [Fsm_encoding.auto] match Quartus'
+    defaults, so they act only where the default differs. [dsp] put a 2 by 2 and a 4 by 4
+    multiply, which Quartus builds in logic, into an embedded multiplier. [one_hot] and
+    [auto] each gave a five-state machine 5 one-hot state bits under the project-wide
+    STATE_MACHINE_PROCESSING "MINIMAL BITS", which alone gives it 3. Quartus applies an
+    encoding to the register it extracts as the state machine. A register loaded with a
+    constant per state can be extracted in place of the state register, and the
+    attribute on the state register then has no effect. *)
 
 module type S = sig
   (** Keeps the node and its name through synthesis. Cannot be applied to a port. *)
