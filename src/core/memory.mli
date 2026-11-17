@@ -15,6 +15,9 @@ open Hardcaml
     - A memory larger than the part fails a few minutes into the fitter. [check_fits]
       answers the same question from the part's own numbers, and every constructor
       calls it.
+    - Memories that each fit but together do not fail the same way. Each constructor
+      contributes its block count to [Build_inputs], and [check_design_fits] compares
+      the sum with the part. [Rtl_generator] and [Board_sim] call it after elaboration.
 
     A ROM is a separate case. Quartus infers no initialised memory from Verilog on MAX 10:
     an array with [ram_init_file] reports "RAM logic is uninferred because MIF is not
@@ -49,14 +52,25 @@ module Make (_ : Device_intf.S) : sig
       avoid the ones they can. *)
   val check_fits : width:int -> depth:int -> unit Or_error.t
 
+  (** Whether the memories a design contributed fit the part's block RAM together. The
+      error names the part, the total, the capacity and each memory, largest first.
+
+      Counts the [Build_inputs.block_ram_use] contributions only. A [`Logic] memory
+      contributes none, and neither does vendor IP that holds block RAM inside its own
+      files (e.g., the JTAG UART's FIFOs). [blocks_used] is a lower bound. A design
+      within a block or two of the limit can pass this and still fail the fitter. *)
+  val check_design_fits : Build_inputs.t -> unit Or_error.t
+
   (** {1 Memories}
 
       Each of these reads with one cycle of latency, as the block RAM does. The address is
       registered inside the block and the data appears the cycle after.
 
-      [style] defaults to [`Block]. [`Logic] asks for registers and logic, which suits a
-      memory of a few words and nothing larger. [depth] need not be a power of two, but the
-      address must be exactly [Signal.address_bits_for depth] wide. Mismatch raises. *)
+      [style] defaults to [`Block]. A [`Block] memory contributes its block count to
+      [Build_inputs] under [name] (default ["memory"]). [`Logic] asks for registers and logic,
+      which suits a memory of a few words and nothing larger. [depth] need not be a power of
+      two, but the address must be exactly [Signal.address_bits_for depth] wide. Mismatch
+      raises. *)
 
   (** One address shared by the read and the write. Reads every cycle, and writes when
       [write_enable] is high.
@@ -109,8 +123,8 @@ module Make (_ : Device_intf.S) : sig
   (** A ROM storing [contents] one word per element, every word has the same width.
       Reads with one cycle of latency.
 
-      Contributes three things to the project: the .mif with the contents, the MIF_FILE
-      assignment naming it, and the device's
+      Contributes its block count (see [check_design_fits]), and three things to the
+      project: the .mif with the contents, the MIF_FILE assignment naming it, and the device's
       [Device_intf.S.memory_initialisation_assignments] (required on MAX 10, without it
       the fitter stops at error 16031).
 

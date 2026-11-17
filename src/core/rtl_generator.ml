@@ -267,6 +267,8 @@ module Make (B : Board_intf.S) = struct
     check ~direction:`Output ~board:top_outputs (Circuit.outputs circuit)
   ;;
 
+  module Memory = Memory.Make (B.Device)
+
   let circuit user_create =
     let module Circuit = Circuit.With_interface (Top.I) (Top.O) in
     let scope = Scope.create ~flatten_design:false () in
@@ -289,6 +291,7 @@ module Make (B : Board_intf.S) = struct
           top))
     in
     check_ports circuit !declared;
+    Or_error.ok_exn (Memory.check_design_fits build_inputs);
     let core_ports =
       List.map !declared ~f:(fun (port : Core_port.declared) -> port.name, port.width)
     in

@@ -28,6 +28,16 @@ module File_origin = struct
   ;;
 end
 
+module Block_ram_use = struct
+  type t =
+    { name : string
+    ; width : int
+    ; depth : int
+    ; blocks : int
+    }
+  [@@deriving sexp_of, equal]
+end
+
 type t =
   { assignments : (string * string) list
   ; instance_assignments : Instance_assignment.t list
@@ -36,6 +46,7 @@ type t =
   ; top_level_entity : string option
   ; pins_left_off : string list
   ; wrapper_instances : Wrapper_instance.t list
+  ; block_ram_uses : Block_ram_use.t list
   }
 [@@deriving sexp_of, equal]
 
@@ -47,6 +58,7 @@ let empty =
   ; top_level_entity = None
   ; pins_left_off = []
   ; wrapper_instances = []
+  ; block_ram_uses = []
   }
 ;;
 
@@ -199,6 +211,8 @@ let combine left right =
                 ~instance:(instance.instance_name : string)]
         | None -> ());
        instances)
+  ;
+    block_ram_uses = left.block_ram_uses @ right.block_ram_uses
   }
 ;;
 
@@ -331,6 +345,16 @@ let leave_pins_off pins = { empty with pins_left_off = pins }
 let pins_left_off t = t.pins_left_off
 let wrapper_instance instance = { empty with wrapper_instances = [ instance ] }
 let wrapper_instances t = t.wrapper_instances
+
+let block_ram_use ~name ~width ~depth ~blocks =
+  { empty with block_ram_uses = [ { Block_ram_use.name; width; depth; blocks } ] }
+;;
+
+let block_ram_uses t = t.block_ram_uses
+
+let block_ram_blocks_used t =
+  List.sum (module Int) t.block_ram_uses ~f:(fun use -> use.blocks)
+;;
 
 (* A stack instead of one accumulator, so a nested [collect] takes its own contributions and
    nothing else. *)

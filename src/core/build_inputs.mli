@@ -26,6 +26,17 @@ module Instance_assignment : sig
   val to_qsf_line : t -> string
 end
 
+(** One memory's share of the device's block RAM. *)
+module Block_ram_use : sig
+  type t =
+    { name : string
+    ; width : int
+    ; depth : int
+    ; blocks : int (** From [Memory.blocks_used]. *)
+    }
+  [@@deriving sexp_of, equal]
+end
+
 type t [@@deriving sexp_of, equal]
 
 val empty : t
@@ -141,6 +152,14 @@ val generated_file : name:string -> contents:string -> t
     combined. *)
 val wrapper_instance : Wrapper_instance.t -> t
 
+(** One memory in block RAM, [blocks] of the device's blocks. Every [`Block] memory and
+    every ROM [Memory] builds contributes one, so the design's total can be checked against
+    the part (see [Memory.check_design_fits]).
+
+    [combine] keeps every one of these. Two memories with the same name and shape are two
+    memories and count twice. *)
+val block_ram_use : name:string -> width:int -> depth:int -> blocks:int -> t
+
 (** {1 What the project generator reads back} *)
 
 (** The name and value of each global assignment in contribution order. *)
@@ -180,6 +199,13 @@ val top_level_entity_override : t -> string option
 val pins_left_off : t -> string list
 
 val wrapper_instances : t -> Wrapper_instance.t list
+
+(** Each memory in block RAM, in contribution order. *)
+val block_ram_uses : t -> Block_ram_use.t list
+
+(** The sum of [blocks] over [block_ram_uses]. Block RAM that vendor IP uses inside its own
+    files is not counted. *)
+val block_ram_blocks_used : t -> int
 
 (** Whether a .qsf can carry more than one line for this assignment name. True for the names
     that list files or search paths, where each line adds an entry. False for everything
