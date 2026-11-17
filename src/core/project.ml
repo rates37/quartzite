@@ -83,72 +83,185 @@ module Make (B : Board_intf.S) = struct
         [ Message_policy.always_allowed; B.message_policy; design_policy ])
   ;;
 
-  let main ?quartus_version ?message_policy create =
-    let emit_project = ref None in
-    let hil = ref false in
-    let output_file = ref None in
-    let project = ref default_project_name in
-    let version = ref quartus_version in
-    let compile = ref false in
-    let program = ref false in
-    let flash = ref false in
-    let fit = ref false in
-    let sta = ref false in
-    let assemble = ref false in
-    let estimate = ref false in
-    let quartus_root = ref None in
-    let usage =
-      Printf.sprintf
-        "%s: generate RTL and Quartus project files for the %s.\nOptions:"
-        (Stdlib.Filename.basename Stdlib.Sys.argv.(0))
-        B.name
+  type flags =
+    { emit_project : string option ref
+    ; hil : bool ref
+    ; output_file : string option ref
+    ; project : string option ref
+    ; version : string option ref
+    ; compile : bool ref
+    ; program : bool ref
+    ; flash : bool ref
+    ; fit : bool ref
+    ; sta : bool ref
+    ; assemble : bool ref
+    ; estimate : bool ref
+    ; quartus_root : string option ref
+    }
+
+  let new_flags ?quartus_version () =
+    { emit_project = ref None
+    ; hil = ref false
+    ; output_file = ref None
+    ; project = ref None
+    ; version = ref quartus_version
+    ; compile = ref false
+    ; program = ref false
+    ; flash = ref false
+    ; fit = ref false
+    ; sta = ref false
+    ; assemble = ref false
+    ; estimate = ref false
+    ; quartus_root = ref None
+    }
+  ;;
+
+  let builtin_spec ~project_given flags =
+    let { emit_project
+        ; hil
+        ; output_file
+        ; project
+        ; version
+        ; compile
+        ; program
+        ; flash
+        ; fit
+        ; sta
+        ; assemble
+        ; estimate
+        ; quartus_root
+        }
+      =
+      flags
     in
-    Stdlib.Arg.parse
-      [ ( "-emit-project"
-        , Stdlib.Arg.String (fun dir -> emit_project := Some dir)
-        , "DIR  Write the Verilog and all three Quartus project files into DIR" )
-      ; ( "-compile"
-        , Stdlib.Arg.Set compile
-        , "  Run a full Quartus compile on the emitted project" )
-      ; "-program", Stdlib.Arg.Set program, "  Compile, then program the board over JTAG"
-      ; ( "-flash"
-        , Stdlib.Arg.Set flash
-        , "  Compile, then write the design into configuration flash so it survives a \
-           power cycle" )
-      ; ( "-fit"
-        , Stdlib.Arg.Set fit
-        , "  Run the fitter alone on the emitted project, which needs a netlist from an \
-           earlier -compile" )
-      ; ( "-sta"
-        , Stdlib.Arg.Set sta
-        , "  Re-run timing analysis against the fit already there, in seconds. The fast \
-           way to try a constraint" )
-      ; ( "-assemble"
-        , Stdlib.Arg.Set assemble
-        , "  Write the bitstream from the fit already there" )
-      ; ( "-estimate"
-        , Stdlib.Arg.Set estimate
-        , "  Estimate Fmax off an early placement, with no full fit and no bitstream" )
-      ; ( "-hil"
-        , Stdlib.Arg.Set hil
-        , "  Build for hardware-in-the-loop tests: a host drives the switches and keys \
-           over JTAG and reads the LEDs and displays. The physical switches and keys do \
-           nothing" )
-      ; ( "-o"
-        , Stdlib.Arg.String (fun file -> output_file := Some file)
-        , "FILE  Write Verilog to FILE instead of stdout" )
-      ; ( "-project"
-        , Stdlib.Arg.Set_string project
-        , Printf.sprintf "NAME  Project name (default %s)" default_project_name )
-      ; ( "-quartus-version"
-        , Stdlib.Arg.String (fun v -> version := Some v)
-        , "V  Version to declare in the .qpf (default: the installed toolchain's)" )
-      ; ( "-quartus-root"
-        , Stdlib.Arg.String (fun dir -> quartus_root := Some dir)
-        , "DIR  Use the Quartus install at DIR instead of looking for one" )
-      ]
-      (fun argument -> raise_s [%message "Unexpected argument" ~_:(argument : string)])
-      usage;
+    let project_doc =
+      if project_given
+      then "NAME  Project name (default set by the design)"
+      else Printf.sprintf "NAME  Project name (default %s)" default_project_name
+    in
+    [ ( "-emit-project"
+      , Stdlib.Arg.String (fun dir -> emit_project := Some dir)
+      , "DIR  Write the Verilog and all three Quartus project files into DIR" )
+    ; ( "-compile"
+      , Stdlib.Arg.Set compile
+      , "  Run a full Quartus compile on the emitted project" )
+    ; "-program", Stdlib.Arg.Set program, "  Compile, then program the board over JTAG"
+    ; ( "-flash"
+      , Stdlib.Arg.Set flash
+      , "  Compile, then write the design into configuration flash so it survives a \
+         power cycle" )
+    ; ( "-fit"
+      , Stdlib.Arg.Set fit
+      , "  Run the fitter alone on the emitted project, which needs a netlist from an \
+         earlier -compile" )
+    ; ( "-sta"
+      , Stdlib.Arg.Set sta
+      , "  Re-run timing analysis against the fit already there, in seconds. The fast \
+         way to try a constraint" )
+    ; ( "-assemble"
+      , Stdlib.Arg.Set assemble
+      , "  Write the bitstream from the fit already there" )
+    ; ( "-estimate"
+      , Stdlib.Arg.Set estimate
+      , "  Estimate Fmax off an early placement, with no full fit and no bitstream" )
+    ; ( "-hil"
+      , Stdlib.Arg.Set hil
+      , "  Build for hardware-in-the-loop tests: a host drives the switches and keys \
+         over JTAG and reads the LEDs and displays. The physical switches and keys do \
+         nothing" )
+    ; ( "-o"
+      , Stdlib.Arg.String (fun file -> output_file := Some file)
+      , "FILE  Write Verilog to FILE instead of stdout" )
+    ; "-project", Stdlib.Arg.String (fun name -> project := Some name), project_doc
+    ; ( "-quartus-version"
+      , Stdlib.Arg.String (fun v -> version := Some v)
+      , "V  Version to declare in the .qpf (default: the installed toolchain's)" )
+    ; ( "-quartus-root"
+      , Stdlib.Arg.String (fun dir -> quartus_root := Some dir)
+      , "DIR  Use the Quartus install at DIR instead of looking for one" )
+    ]
+  ;;
+
+  (* [Stdlib.Arg] adds these two itself. *)
+  let reserved_keys = [ "-help"; "--help" ]
+
+  let spec ~project_given ~extra_args flags =
+    let builtin = builtin_spec ~project_given flags in
+    let taken = reserved_keys @ List.map builtin ~f:(fun (key, _, _) -> key) in
+    List.iter extra_args ~f:(fun (key, _, _) ->
+      if List.mem taken key ~equal:String.equal
+      then
+        raise_s
+          [%message
+            "A design's extra argument has the same key as one of main's own"
+              ~(key : string)
+              ~hint:"rename the design's argument"]);
+    (match
+       List.find_a_dup extra_args ~compare:(fun (a, _, _) (b, _, _) -> String.compare a b)
+     with
+     | Some (key, _, _) ->
+       raise_s [%message "A design gives the same extra argument twice" ~(key : string)]
+     | None -> ());
+    builtin @ extra_args
+  ;;
+
+  let usage_header () =
+    Printf.sprintf
+      "%s: generate RTL and Quartus project files for the %s.\nOptions:"
+      (Stdlib.Filename.basename Stdlib.Sys.argv.(0))
+      B.name
+  ;;
+
+  let usage ?(extra_args = []) ?project () =
+    Stdlib.Arg.usage_string
+      (spec ~project_given:(Option.is_some project) ~extra_args (new_flags ()))
+      (usage_header ())
+  ;;
+
+  let main
+        ?quartus_version
+        ?message_policy
+        ?(extra_args = [])
+        ?project:default_project
+        ?(argv = Stdlib.Sys.argv)
+        create
+    =
+    let flags = new_flags ?quartus_version () in
+    let spec = spec ~project_given:(Option.is_some default_project) ~extra_args flags in
+    let anonymous argument =
+      raise_s [%message "Unexpected argument" ~_:(argument : string)]
+    in
+    (try Stdlib.Arg.parse_argv ~current:(ref 0) argv spec anonymous (usage_header ()) with
+     | Stdlib.Arg.Help message ->
+       Stdio.print_string message;
+       Stdlib.exit 0
+     | Stdlib.Arg.Bad message ->
+       Stdio.eprintf "%s" message;
+       Stdlib.exit 2);
+    let { emit_project
+        ; hil
+        ; output_file
+        ; project
+        ; version
+        ; compile
+        ; program
+        ; flash
+        ; fit
+        ; sta
+        ; assemble
+        ; estimate
+        ; quartus_root
+        }
+      =
+      flags
+    in
+    let project =
+      ref
+        (match !project, default_project with
+         | Some name, _ -> name
+         | None, Some default -> Lazy.force default
+         | None, None -> default_project_name)
+    in
     let message_policy =
       combined_policy
         (if !hil
@@ -238,7 +351,8 @@ module Make (B : Board_intf.S) = struct
               ()))
   ;;
 
-  let main_simple ?quartus_version ?message_policy create =
-    main ?quartus_version ?message_policy (fun _scope input -> create input)
+  let main_simple ?quartus_version ?message_policy ?extra_args ?project ?argv create =
+    main ?quartus_version ?message_policy ?extra_args ?project ?argv (fun _scope input ->
+      create input)
   ;;
 end

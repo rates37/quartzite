@@ -69,14 +69,48 @@ module Make (B : Board_intf.S) : sig
       [Message_policy.always_allowed] and the board's own policy are combined in here, with
       the design's rules last so they can override either. State only what this design
       causes. Omitting the argument skips the check. A design with nothing of its own
-      passes [Message_policy.empty]. *)
+      passes [Message_policy.empty].
+
+      [extra_args] adds the design's own arguments after main's, for a design built from
+      parameters given on the command line. [create] runs after parsing, so it can read
+      the references the design's specs set:
+
+      {[
+        let period_ms = ref 500
+
+        let () =
+          main
+            ~extra_args:[ "-period", Stdlib.Arg.Set_int period_ms, "MS  Blink period" ]
+            ~project:(lazy (Printf.sprintf "blinker_%dms" !period_ms))
+            (fun scope i -> Blinker.create ~period_ms:!period_ms scope i)
+      ]}
+
+      A key in [extra_args] that is one of main's own (including [-help]), or that appears
+      twice, raises before parsing. [-help] lists the design's arguments after main's. An
+      anonymous argument raises.
+
+      [project] is the default project name, forced after parsing so it can depend on the
+      design's arguments. [-project] overrides it. Without either, the name is the board's.
+
+      [argv] defaults to [Sys.argv]. *)
   val main
     :  ?quartus_version:string
     -> ?message_policy:Message_policy.t
+    -> ?extra_args:(Stdlib.Arg.key * Stdlib.Arg.spec * Stdlib.Arg.doc) list
+    -> ?project:string Lazy.t
+    -> ?argv:string array
     -> Rtl_generator.Make(B).User_application.create_fn
     -> unit
 
-  (** [main] for a design that takes no [Scope.t].
+  (** The text [-help] prints for [main] given the same [extra_args] and [project]. Raises
+      as [main] does on a clashing key. *)
+  val usage
+    :  ?extra_args:(Stdlib.Arg.key * Stdlib.Arg.spec * Stdlib.Arg.doc) list
+    -> ?project:string Lazy.t
+    -> unit
+    -> string
+
+  (** [main] for a design that takes no [Scope.t]. The optional arguments are [main]'s.
 
       A [create_fn] takes a scope because [User_application.hierarchical] needs one. A
       hierarchical module is registered in a scope so synthesis keeps it as its own entity
@@ -88,6 +122,9 @@ module Make (B : Board_intf.S) : sig
   val main_simple
     :  ?quartus_version:string
     -> ?message_policy:Message_policy.t
+    -> ?extra_args:(Stdlib.Arg.key * Stdlib.Arg.spec * Stdlib.Arg.doc) list
+    -> ?project:string Lazy.t
+    -> ?argv:string array
     -> (Hardcaml.Signal.t Rtl_generator.Make(B).User_application.I.t
         -> Hardcaml.Signal.t Rtl_generator.Make(B).User_application.O.t)
     -> unit
