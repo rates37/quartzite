@@ -31,9 +31,25 @@ end
 (** The bits a framebuffer of this size holds. *)
 val bits : width:int -> height:int -> bpp:int -> int
 
+(** The pins from [create_with_status], and the raster's vertical blanking taken into the
+    writer's clock domain. *)
+module Status : sig
+  type 'a t =
+    { video : 'a
+    ; frame_tick : Signal.t
+      (** High for one [write_clock] cycle per displayed frame at the start of vertical
+        blanking. *)
+    ; in_vertical_blank : Signal.t
+      (** High on [write_clock] while the raster is below the visible lines. A write in
+        this window changes the picture between two frames so it doesn't tear. *)
+    }
+end
+
 module type S = sig
   type rgb
   type video
+
+  module Status = Status
 
   (** The VGA pins showing the framebuffer, written through [write] on [write_clock].
       [palette] has [2 ** bpp] colours, e.g., built with [of_rgb24]. [address] is
@@ -41,8 +57,8 @@ module type S = sig
 
       Returns an error if the memory does not fit [device]'s block RAM, if [palette] has
       the wrong length, if [write]'s address is not [Signal.address_bits_for (width *
-      height)] bits, its data not [bpp] bits or its enable not 1 bit, or if [width] and [height] do not scale to the visible area by a
-      power of two. *)
+      height)] bits, its data not [bpp] bits or its enable not 1 bit, or if [width] and
+      [height] do not scale to the visible area by a power of two. *)
   val create
     :  (module Device_intf.S)
     -> Vga_pixel_clock.t
@@ -53,6 +69,32 @@ module type S = sig
     -> palette:rgb array
     -> write:Signal.t Write.t
     -> video Or_error.t
+
+  (** [create], with the frame tick and the vertical blanking on [write_clock].
+
+      Both come from the raster's line count on the pixel clock, registered, then passed
+      through [Utilities.synchronizer] into [write_clock]'s domain. They follow the raster
+      by the synchroniser's two [write_clock] cycles plus up to one more. [frame_tick] is
+      the rising edge of [in_vertical_blank]. They name no sync polarity.
+
+      The raster waits in the vertical sync pulse while the pixel clock's domain is in
+      reset, so [in_vertical_blank] is high then and [frame_tick] fires once as the
+      design comes out of configuration.
+
+      In [Board_sim] the simulation's clock is both the pixel clock and [write_clock], so
+      [frame_tick] fires once every [h_total * v_total] cycles. On hardware it fires once
+      every [h_total * v_total] pixel clock cycles, which is a different number of
+      [write_clock] cycles whenever the two clocks differ. *)
+  val create_with_status
+    :  (module Device_intf.S)
+    -> Vga_pixel_clock.t
+    -> write_clock:Signal.t
+    -> width:int
+    -> height:int
+    -> bpp:int
+    -> palette:rgb array
+    -> write:Signal.t Write.t
+    -> video Status.t Or_error.t
 end
 
 module Make (Video : sig

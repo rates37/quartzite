@@ -224,3 +224,45 @@ let%expect_test "pixels written on one port, shown scaled from the other" =
     ffaa5500
     |}]
 ;;
+
+let%expect_test "one frame tick per frame, at the start of vertical blanking" =
+  let { Ladder.Framebuffer.Status.video = _; frame_tick; in_vertical_blank } =
+    Ladder.Framebuffer.create_with_status
+      (module De10_lite.Device)
+      (pixel_clock small)
+      ~write_clock:clock
+      ~width:4
+      ~height:2
+      ~bpp:2
+      ~palette:(Array.init 4 ~f:(fun _ -> Ladder.of_rgb24 0))
+      ~write:(no_writes ~width:4 ~height:2 ~bpp:2)
+    |> ok_exn
+  in
+  let circuit =
+    Circuit.create_exn
+      ~name:"framebuffer_status"
+      [ Signal.output "frame_tick" frame_tick
+      ; Signal.output "in_vertical_blank" in_vertical_blank
+      ]
+  in
+  let sim = Cyclesim.create circuit in
+  let tick = Cyclesim.out_port sim "frame_tick" in
+  let blank = Cyclesim.out_port sim "in_vertical_blank" in
+  Cyclesim.in_port sim "clear" := Bits.vdd;
+  Cyclesim.cycle sim;
+  Cyclesim.in_port sim "clear" := Bits.gnd;
+  let ticks = ref [] in
+  let blank_cycles = ref 0 in
+  for cycle = 0 to (3 * Timing.h_total small * Timing.v_total small) - 1 do
+    Cyclesim.cycle sim;
+    if Bits.to_bool !tick then ticks := cycle :: !ticks;
+    if Bits.to_bool !blank then Int.incr blank_cycles
+  done;
+  let ticks = List.rev !ticks in
+  print_s
+    [%message
+      (ticks : int list)
+        ~frame:(Timing.h_total small * Timing.v_total small : int)
+        ~blank_cycles_per_frame:(!blank_cycles / 3 : int)];
+  [%expect {| ((ticks (2 65 149 233)) (frame 84) (blank_cycles_per_frame 35)) |}]
+;;

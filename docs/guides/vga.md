@@ -24,11 +24,11 @@ The result is a value for the board's `vga` peripheral field.
 
 Three separate names are involved:
 
-| Name                                | What it is                             | Use it for                                                     |
-| ----------------------------------- | -------------------------------------- | -------------------------------------------------------------- |
-| `Quartzite_drivers.Vga`             | the driver, shared by both boards      | `Vga.Pixel_clock` and `Vga.Timing`                             |
-| `Quartzite_<board>.Peripherals.Vga` | the driver applied to this board's DAC | `create`, `Text_mode`, `Framebuffer`, `of_rgb24`, `Rgb`, `Sim` |
-| `Quartzite_drivers.Vga_text_mode`   | text mode's board-independent parts    | `Console` and `Write`                                          |
+| Name                                | What it is                             | Use it for                                                                                      |
+| ----------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| `Quartzite_drivers.Vga`             | the driver, shared by both boards      | `Vga.Pixel_clock` and `Vga.Timing`                                                              |
+| `Quartzite_<board>.Peripherals.Vga` | the driver applied to this board's DAC | `create`, `Text_mode`, `Framebuffer` (`create`, `create_with_status`), `of_rgb24`, `Rgb`, `Sim` |
+| `Quartzite_drivers.Vga_text_mode`   | text mode's board-independent parts    | `Console` and `Write`                                                                           |
 
 Anything with a colour in it comes from the board's unique `Peripherals.Vga`, since the colour widths belong to the board (e.g., 4-bit colour for DE10-lite, 8-bit colour for DE2-115). Everything else comes from the driver. A design usually opens with:
 
@@ -197,6 +197,31 @@ The design writes pixel `(x, y)` at `address = y * width + x`, with `data` of `b
 The last row has fewer bits than the DE2-115's Cyclone IV E holds. However it still does not fit, because a 12-bit word takes whole memory blocks (450 of them, but the part only has 432).
 
 It also returns an error if `palette` has the wrong number of colours, or if the size does not scale to the screen.
+
+### Frame timing on the write clock
+
+`Vga.Framebuffer.create_with_status` takes the same arguments as `create` and returns a record with three fields. `video` holds the pins. `frame_tick` is high for one `write_clock` cycle per displayed frame, at the start of vertical blanking. `in_vertical_blank` is high on `write_clock` while the raster is below the visible lines:
+
+```ocaml
+let { Vga.Framebuffer.Status.video = vga; frame_tick; in_vertical_blank } =
+  Vga.Framebuffer.create_with_status
+    (module Device)
+    pixel_clock
+    ~write_clock:i.clock
+    ~width:320
+    ~height:240
+    ~bpp:2
+    ~palette
+    ~write:{ address; data; enable }
+  |> Or_error.ok_exn
+in
+```
+
+Use `frame_tick` to step an animation once per frame, and gate writes with `in_vertical_blank` so a change lands between two frames and does not tear. Both are locked to the real frame rate, which `Utilities.With_domain.strobe_hz ~hz:60.0` is not. Both follow the raster by two or three `write_clock` cycles, the latency of the synchroniser.
+
+`frame_tick` fires once as the design leaves reset, since the raster waits in vertical sync during reset.
+
+In `Board_sim` the simulation's clock is both the pixel clock and `write_clock`, so `frame_tick` fires every `h_total * v_total` cycles. On hardware the period is `h_total * v_total` pixel clock cycles, which is a different number of `write_clock` cycles when the clocks differ.
 
 ## Two clocks
 
