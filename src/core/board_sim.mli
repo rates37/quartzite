@@ -21,7 +21,10 @@ module Make (B : Board_intf.S) : sig
       [elapse] converts a span against [clock]. Defaults to the board's primary clock.
       At 50 MHz, 1 second of simulated time = 50 million cycles (way too much for
       cyclesim). The frequency the design was elaborated with and the frequency
-      the simulation counts in have to move together. *)
+      the simulation counts in have to move together.
+
+      Raises if the design's block RAM memories together exceed the part, as emitting the
+      project does (see [Memory.check_design_fits]). *)
   val create
     :  ?waves:bool
     -> ?clock:Clock.t

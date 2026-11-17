@@ -470,3 +470,131 @@ let%expect_test "a synthesised ROM instantiates the memory primitive" =
     endmodule
     |}]
 ;;
+
+(* Two memories of 8 by 131,072 words is 128 M9Ks each. Each alone would fit the 10M50's 182
+   blocks. The pair does not, and fits the EP4CE115's 432. *)
+let two_memories ?(style = `Block) ~single_port scope (i : Signal.t Board.I.t) =
+  ignore scope;
+  let depth = 131_072 in
+  let address =
+    Signal.uresize (Signal.concat_lsb (De10_lite.Switches.to_list i.switches)) 17
+  in
+  let memory name =
+    single_port
+      ?style:(Some style)
+      ?name:(Some name)
+      ?collision_mode:None
+      ~clock:i.clock
+      ~address
+      ~write_enable:Signal.vdd
+      ~write_data:(Signal.uresize address 8)
+      ~depth
+      ()
+  in
+  let a = memory "framebuffer" in
+  let b = memory "bg_layer" in
+  { Board.User_application.empty_output with
+    leds = Signal.uresize Signal.(a ^: b) De10_lite.num_leds
+  }
+;;
+
+let%expect_test "memories that each fit and together do not raise when emitted" =
+  show_raise (fun () ->
+    let (_ : Circuit.t), (_ : Scope.t), (_ : Build_inputs.t) =
+      Board.Rtl_generator.circuit (two_memories ~single_port:Memory.single_port)
+    in
+    Signal.gnd);
+  [%expect
+    {|
+    ("The design's memories do not fit the block RAM on this device"
+     (device 10M50) (blocks_needed 256) (blocks_available 182)
+     (memories
+      (((name framebuffer) (width 8) (depth 131072) (blocks 128))
+       ((name bg_layer) (width 8) (depth 131072) (blocks 128))))
+     (hint "shrink the largest, lower a framebuffer's bpp, or move one off-chip"))
+    |}]
+;;
+
+let%expect_test "and the board simulation raises the same" =
+  show_raise (fun () ->
+    let (_ : Board.Sim.t) =
+      Board.Sim.create (two_memories ~single_port:Memory.single_port)
+    in
+    Signal.gnd);
+  [%expect
+    {|
+    ("The design's memories do not fit the block RAM on this device"
+     (device 10M50) (blocks_needed 256) (blocks_available 182)
+     (memories
+      (((name framebuffer) (width 8) (depth 131072) (blocks 128))
+       ((name bg_layer) (width 8) (depth 131072) (blocks 128))))
+     (hint "shrink the largest, lower a framebuffer's bpp, or move one off-chip"))
+    |}]
+;;
+
+let design_with_memories f =
+  snd
+    (Build_inputs.collect (fun () ->
+       let clock = input "clock" 1 in
+       f ~clock))
+;;
+
+let large_memory single_port ?style ~clock () =
+  single_port
+    ?style
+    ?name:None
+    ?collision_mode:None
+    ~clock
+    ~address:(input "address" 17)
+    ~write_enable:(input "we" 1)
+    ~write_data:(input "d" 8)
+    ~depth:131_072
+    ()
+;;
+
+let%expect_test "the same pair fits the EP4CE115" =
+  let build_inputs =
+    design_with_memories (fun ~clock ->
+      ignore (large_memory Cyclone_iv_e.single_port ~clock () : Signal.t);
+      ignore (large_memory Cyclone_iv_e.single_port ~clock () : Signal.t))
+  in
+  print_s [%sexp (Cyclone_iv_e.check_design_fits build_inputs : unit Or_error.t)];
+  [%expect {| (Ok ()) |}]
+;;
+
+let%expect_test "two identical memories count twice, and a logic memory not at all" =
+  let build_inputs =
+    design_with_memories (fun ~clock ->
+      ignore (large_memory Memory.single_port ~clock () : Signal.t);
+      ignore (large_memory Memory.single_port ~clock () : Signal.t);
+      ignore (large_memory Memory.single_port ~style:`Logic ~clock () : Signal.t))
+  in
+  print_s
+    [%sexp
+      (Build_inputs.block_ram_uses build_inputs : Build_inputs.Block_ram_use.t list)
+    , (Build_inputs.block_ram_blocks_used build_inputs : int)];
+  [%expect
+    {|
+    ((((name memory) (width 8) (depth 131072) (blocks 128))
+      ((name memory) (width 8) (depth 131072) (blocks 128)))
+     256)
+    |}]
+;;
+
+let%expect_test "a ROM counts toward the total" =
+  let build_inputs =
+    design_with_memories (fun ~clock ->
+      let scope = Scope.create ~flatten_design:false () in
+      ignore
+        (Memory.rom
+           scope
+           ~name:"font"
+           ~contents:rom_contents
+           ~clock
+           ~address:(input "address" 3)
+         : Signal.t))
+  in
+  print_s
+    [%sexp (Build_inputs.block_ram_uses build_inputs : Build_inputs.Block_ram_use.t list)];
+  [%expect {| (((name font) (width 6) (depth 8) (blocks 1))) |}]
+;;

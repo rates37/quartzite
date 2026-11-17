@@ -50,6 +50,31 @@ module Make (D : Device_intf.S) = struct
                RAM"]
   ;;
 
+  let check_design_fits build_inputs =
+    let uses = Build_inputs.block_ram_uses build_inputs in
+    let blocks_needed = Build_inputs.block_ram_blocks_used build_inputs in
+    if blocks_needed <= D.block_ram_blocks
+    then Ok ()
+    else (
+      let memories =
+        List.stable_sort uses ~compare:(fun (a : Build_inputs.Block_ram_use.t) b ->
+          Int.compare b.blocks a.blocks)
+      in
+      Or_error.error_s
+        [%message
+          "The design's memories do not fit the block RAM on this device"
+            ~device:(D.part : string)
+            (blocks_needed : int)
+            ~blocks_available:(D.block_ram_blocks : int)
+            (memories : Build_inputs.Block_ram_use.t list)
+            ~hint:"shrink the largest, lower a framebuffer's bpp, or move one off-chip"])
+  ;;
+
+  let contribute_block_ram_use ~name ~width ~depth =
+    Build_inputs.contribute
+      (Build_inputs.block_ram_use ~name ~width ~depth ~blocks:(blocks_used ~width ~depth))
+  ;;
+
   let check_address ~name ~address ~depth =
     let expected = Signal.address_bits_for depth in
     if Signal.width address <> expected
@@ -94,6 +119,10 @@ module Make (D : Device_intf.S) = struct
                writes has no width; a read-only memory is a [rom]"];
     let width = Signal.width write_ports.(0).Write_port.write_data in
     check_style style ~width ~depth;
+    (match style with
+     | `Logic -> ()
+     | `Block ->
+       contribute_block_ram_use ~name:(Option.value name ~default:"memory") ~width ~depth);
     Ram.create
       ~attributes:[ ram_style style ]
       ?name
@@ -205,6 +234,7 @@ module Make (D : Device_intf.S) = struct
     let depth = Array.length contents in
     Or_error.ok_exn (check_fits ~width ~depth);
     check_address ~name:"rom" ~address ~depth;
+    contribute_block_ram_use ~name ~width ~depth;
     let mif = name ^ ".mif" in
     Build_inputs.contribute
       (Build_inputs.concat

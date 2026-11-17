@@ -28,6 +28,19 @@ A memory larger than the part raises where it is built, not in the Quartus fitte
  (hint "make it smaller, put it off-chip, or build it for a part with more block RAM"))
 ```
 
+Memories that each individually fit can still exceed the part's capacity together. Each block memory and each ROM records its block count, and emitting the project or creating a `Sim` checks the sum. For example, two 8 by 131,072 memories on the DE10-Lite raise:
+
+```
+("The design's memories do not fit the block RAM on this device"
+ (device 10M50) (blocks_needed 256) (blocks_available 182)
+ (memories
+  (((name framebuffer) (width 8) (depth 131072) (blocks 128))
+   ((name bg_layer) (width 8) (depth 131072) (blocks 128))))
+ (hint "shrink the largest, lower a framebuffer's bpp, or move one off-chip"))
+```
+
+The count is a lower bound. A design that is a block or two under the limit can pass this check and still fail the fitter. Block RAM inside vendor IP, such as the JTAG UART's FIFOs, is not counted. `Build_inputs.block_ram_blocks_used` gives the total.
+
 `rom` takes contents and writes them out as a `.mif`:
 
 ```ocaml

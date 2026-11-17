@@ -6,6 +6,7 @@ module Wave_data = Hardcaml_waveterm_cyclesim.Data
 
 module Make (B : Board_intf.S) = struct
   module Generator = Rtl_generator.Make (B)
+  module Memory = Memory.Make (B.Device)
   module Sim = Cyclesim.With_interface (Generator.Top.I) (Generator.Top.O)
 
   type t =
@@ -186,11 +187,13 @@ module Make (B : Board_intf.S) = struct
     (* [reset_input] is an input [Generator.Top.I] does not declare, so the port sets
        differ by that one name. [Relaxed] also skips the width check, so
        [check_port_widths] does it. *)
-    let sim =
-      Sim.create
-        ~circuit_config:{ Circuit.Config.default with port_checks = Relaxed }
-        (Generator.create design scope)
+    let sim, build_inputs =
+      Build_inputs.collect (fun () ->
+        Sim.create
+          ~circuit_config:{ Circuit.Config.default with port_checks = Relaxed }
+          (Generator.create design scope))
     in
+    Or_error.ok_exn (Memory.check_design_fits build_inputs);
     check_port_widths sim;
     let waveform, sim =
       if waves

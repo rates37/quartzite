@@ -122,7 +122,10 @@ module Make (B : Board_intf.S) : sig
       [inout] port.
 
       The contributions come out of elaboration because a driver contributes while it
-      builds signals. The .qip a design needs is known only once the design has run. *)
+      builds signals. The .qip a design needs is known only once the design has run.
+
+      Raises if the design's block RAM memories together exceed the part (see
+      [Memory.check_design_fits]). *)
   val circuit : User_application.create_fn -> Circuit.t * Scope.t * Build_inputs.t
 
   (** [circuit] with the Verilog written to [output_mode]. Returns the same
