@@ -7,6 +7,9 @@
      backspace removes a character, and the screen scrolls up at the bottom
    - HEX1:HEX0 show the last byte received, in hex
    - LEDR0 is lit once the pixel clock's PLL has locked
+   - The bottom row, where new lines appear once the screen is full, has a blue
+     background. The text is one layer and the band another, drawn together by
+     [Vga.compose]
 
    The screen is 80 columns by 30 rows at 640x480. Run 'make program', then
    'make terminal' (or 'quartzite terminal'), and type. *)
@@ -47,8 +50,8 @@ let create scope (i : Signal.t I.t) =
   in
   let console = Text.Console.create domain timing ~byte in
   ready <== console.ready;
-  let vga =
-    Vga.Text_mode.create
+  let text =
+    Vga.Text_mode.layer
       (module Device)
       scope
       pixel_clock
@@ -56,6 +59,23 @@ let create scope (i : Signal.t I.t) =
       ~write:console.write
       ~scroll:console.scroll
   in
+  (* The band is computed from the raster position alone, so its latency is 0.
+     [Vga.compose] delays it to line up with the text. *)
+  let bottom_row_top = timing.v_visible - (timing.v_visible / Text.rows timing) in
+  let band =
+    { Quartzite_drivers.Vga.Layer.latency = 0
+    ; pixel =
+        (fun ~x:_ ~y ->
+          { colour =
+              Vga.Rgb.Of_signal.mux2
+                (y >=:. bottom_row_top &: (y <:. timing.v_visible))
+                (Vga.of_rgb24 0x0000aa)
+                (Vga.of_rgb24 0x000000)
+          ; opaque = vdd
+          })
+    }
+  in
+  let vga = Vga.of_layer pixel_clock (Vga.compose pixel_clock [ text; band ]) in
   let locked = ~:((Quartzite_drivers.Vga.Pixel_clock.domain pixel_clock).clear) in
   let last = reg spec ~enable:uart.rx.valid uart.rx.value in
   { empty_output with

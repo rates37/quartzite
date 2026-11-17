@@ -50,6 +50,7 @@ end
 
 (** The result of [Make], given the board's VGA output type [video]. *)
 module type S = sig
+  type rgb
   type video
 
   (** The VGA pins showing the character buffer written through [write] on
@@ -73,6 +74,26 @@ module type S = sig
     -> write:Signal.t Write.t
     -> scroll:Signal.t
     -> video
+
+  (** The text as a layer for [Vga.compose] or [Vga.of_layer]. [create] is [layer]
+      followed by [Vga.of_layer]. Takes the same arguments as [create] and raises in the
+      same cases.
+
+      A pixel of a character's glyph is opaque and [foreground]. Every other pixel is
+      [background] and not opaque, so over another layer the text is drawn without its
+      background. The buffer, the font and the [scroll] synchronizer are built here.
+      [latency] is 2. *)
+
+  val layer
+    :  ?foreground:int
+    -> ?background:int
+    -> (module Device_intf.S)
+    -> Scope.t
+    -> Vga_pixel_clock.t
+    -> write_clock:Signal.t
+    -> write:Signal.t Write.t
+    -> scroll:Signal.t
+    -> rgb Vga_layer.t
 end
 
 module Make (Video : sig
@@ -87,7 +108,7 @@ module Make (Video : sig
       -> video
 
     val of_rgb24 : int -> Signal.t Rgb.t
-  end) : S with type video := Video.video
+  end) : S with type rgb := Signal.t Video.Rgb.t and type video := Video.video
 
 (** A text console: bytes in, characters on the screen, and scrolling once the cursor
     reaches the bottom.

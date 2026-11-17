@@ -266,3 +266,103 @@ let%expect_test "one frame tick per frame, at the start of vertical blanking" =
         ~blank_cycles_per_frame:(!blank_cycles / 3 : int)];
   [%expect {| ((ticks (2 65 149 233)) (frame 84) (blank_cycles_per_frame 35)) |}]
 ;;
+
+let%expect_test "a border composed over a framebuffer, lined up with it" =
+  let address = Signal.input "address" 3 in
+  let data = Signal.input "data" 2 in
+  let enable = Signal.input "enable" 1 in
+  let pixel_clock = pixel_clock small in
+  let picture =
+    Ladder.Framebuffer.layer
+      (module De10_lite.Device)
+      pixel_clock
+      ~write_clock:clock
+      ~width:4
+      ~height:2
+      ~bpp:2
+      ~palette:(Array.map [| 0x000000; 0x550000; 0xaa0000; 0xff0000 |] ~f:Ladder.of_rgb24)
+      ~write:{ address; data; enable }
+    |> ok_exn
+  in
+  (* A latency-0 layer: the left column and the top row, in red level 0xf. *)
+  let border =
+    { Quartzite_drivers.Vga.Layer.latency = 0
+    ; pixel =
+        (fun ~x ~y ->
+          { colour = Ladder.of_rgb24 0xff0000; opaque = Signal.(x ==:. 0 |: (y ==:. 0)) })
+    }
+  in
+  let o = Ladder.of_layer pixel_clock (Ladder.compose pixel_clock [ border; picture ]) in
+  let circuit =
+    Circuit.create_exn
+      ~name:"composed"
+      (Ladder.O.to_list (Ladder.O.map2 Ladder.O.port_names o ~f:Signal.output))
+  in
+  let sim = Cyclesim.create circuit in
+  let pins = Ladder.O.map Ladder.O.port_names ~f:(Cyclesim.out_port sim) in
+  let monitor = Ladder.Sim.monitor small in
+  let cycle () =
+    Ladder.Sim.model monitor pins;
+    Cyclesim.cycle sim
+  in
+  Cyclesim.in_port sim "clear" := Bits.vdd;
+  cycle ();
+  Cyclesim.in_port sim "clear" := Bits.gnd;
+  (* Every framebuffer pixel at red level 0x5. *)
+  for n = 0 to 7 do
+    Cyclesim.in_port sim "address" := Bits.of_int ~width:3 n;
+    Cyclesim.in_port sim "data" := Bits.of_int ~width:2 1;
+    Cyclesim.in_port sim "enable" := Bits.vdd;
+    cycle ()
+  done;
+  Cyclesim.in_port sim "enable" := Bits.gnd;
+  while Ladder.Sim.num_frames monitor < 2 do
+    cycle ()
+  done;
+  let ppm = Ladder.Sim.ppm monitor 1 in
+  let body = String.drop_prefix ppm (String.length "P6\n8 4\n255\n") in
+  for y = 0 to 3 do
+    print_endline
+      (String.init 8 ~f:(fun x ->
+         (Printf.sprintf "%x" (Char.to_int body.[3 * ((y * 8) + x)] lsr 4)).[0]))
+  done;
+  [%expect
+    {|
+    ffffffff
+    f5555555
+    f5555555
+    f5555555
+    |}]
+;;
+
+let%expect_test "a layer's pixel applied twice, and an empty composition" =
+  let layer =
+    Ladder.Framebuffer.layer
+      (module De10_lite.Device)
+      (pixel_clock small)
+      ~write_clock:clock
+      ~width:4
+      ~height:2
+      ~bpp:2
+      ~palette:(Array.init 4 ~f:(fun _ -> Ladder.of_rgb24 0))
+      ~write:(no_writes ~width:4 ~height:2 ~bpp:2)
+    |> ok_exn
+  in
+  let x = Signal.zero (Timing.x_bits small) in
+  let y = Signal.zero (Timing.y_bits small) in
+  ignore (layer.pixel ~x ~y : _ Quartzite_drivers.Vga.Layer.pixel);
+  let show_raise f =
+    match f () with
+    | (_ : _) -> print_endline "did not raise"
+    | exception exn -> print_s (Exn.sexp_of_t exn)
+  in
+  show_raise (fun () -> ignore (layer.pixel ~x ~y : _ Quartzite_drivers.Vga.Layer.pixel));
+  show_raise (fun () ->
+    ignore (Ladder.compose (pixel_clock small) [] : _ Quartzite_drivers.Vga.Layer.t));
+  [%expect
+    {|
+    ("A VGA layer's [pixel] is applied once"
+     (hint "pass each layer to [Vga.compose] or [Vga.of_layer] once"))
+    "[Vga.compose] takes at least one layer"
+    |}]
+;;

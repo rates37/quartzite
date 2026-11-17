@@ -31,11 +31,11 @@ end
 (** The bits a framebuffer of this size holds. *)
 val bits : width:int -> height:int -> bpp:int -> int
 
-(** The pins from [create_with_status], and the raster's vertical blanking taken into the
-    writer's clock domain. *)
+(** The pins from [create_with_status] or the layer from [layer_with_status], with the
+    raster's vertical blanking taken into the writer's clock domain. *)
 module Status : sig
   type 'a t =
-    { video : 'a
+    { video : 'a (** The VGA pins, or the layer. *)
     ; frame_tick : Signal.t
       (** High for one [write_clock] cycle per displayed frame at the start of vertical
         blanking. *)
@@ -95,6 +95,37 @@ module type S = sig
     -> palette:rgb array
     -> write:Signal.t Write.t
     -> video Status.t Or_error.t
+
+  (** The framebuffer as a layer, for [Vga.compose] or [Vga.of_layer]. [create] is
+      [layer] followed by [Vga.of_layer]. Takes the same arguments as [create] and returns
+      the same errors.
+
+      The memory is built here so its block RAM and the read-during-write warning
+      (276027) on its two clocks are part of the design, regardless of how the layer is used.
+      Every pixel is opaque. [latency] is 2. *)
+  val layer
+    :  (module Device_intf.S)
+    -> Vga_pixel_clock.t
+    -> write_clock:Signal.t
+    -> width:int
+    -> height:int
+    -> bpp:int
+    -> palette:rgb array
+    -> write:Signal.t Write.t
+    -> rgb Vga_layer.t Or_error.t
+
+  (** [layer], with the frame tick and the vertical blanking of [create_with_status]. Both
+      follow the raster only once the layer's [pixel] is applied. *)
+  val layer_with_status
+    :  (module Device_intf.S)
+    -> Vga_pixel_clock.t
+    -> write_clock:Signal.t
+    -> width:int
+    -> height:int
+    -> bpp:int
+    -> palette:rgb array
+    -> write:Signal.t Write.t
+    -> rgb Vga_layer.t Status.t Or_error.t
 end
 
 module Make (Video : sig

@@ -41,6 +41,12 @@ val h_total : t -> int
 (** Lines per frame, including blanking. *)
 val v_total : t -> int
 
+(** The width of the raster's [x]: enough bits for [h_total - 1]. *)
+val x_bits : t -> int
+
+(** The width of the raster's [y]: enough bits for [v_total - 1]. *)
+val y_bits : t -> int
+
 (** Frames per second. *)
 val refresh_hz : t -> float
 
