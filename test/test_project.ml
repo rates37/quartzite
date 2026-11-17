@@ -124,3 +124,82 @@ let%expect_test "[-emit-project] produces the project files and a manifest" =
     quartzite-manifest.txt
     |}]
 ;;
+
+let show_raise f =
+  match f () with
+  | () -> print_endline "no exception"
+  | exception exn -> print_s [%sexp (exn : exn)]
+;;
+
+let%expect_test "a design's extra argument is parsed before [create] runs" =
+  let width = ref 1 in
+  let read_by_create = ref None in
+  let file = Filename_unix.temp_file "extra_args" ".v" in
+  main
+    ~argv:[| "main.exe"; "-width"; "3"; "-o"; file |]
+    ~extra_args:[ "-width", Stdlib.Arg.Set_int width, "N  LEDs to drive" ]
+    (fun _scope _ ->
+       read_by_create := Some !width;
+       empty_output);
+  print_s [%message (!read_by_create : int option)];
+  [%expect {| (!read_by_create (3)) |}]
+;;
+
+let%expect_test "an extra argument with one of main's keys raises, naming it" =
+  show_raise (fun () ->
+    main
+      ~argv:[| "main.exe" |]
+      ~extra_args:[ "-project", Stdlib.Arg.Unit ignore, "  clashes" ]
+      (fun _scope _ -> empty_output));
+  show_raise (fun () ->
+    ignore
+      (Project.usage ~extra_args:[ "-help", Stdlib.Arg.Unit ignore, "  clashes" ] ()
+       : string));
+  [%expect
+    {|
+    ("A design's extra argument has the same key as one of main's own"
+     (key -project) (hint "rename the design's argument"))
+    ("A design's extra argument has the same key as one of main's own"
+     (key -help) (hint "rename the design's argument"))
+    |}]
+;;
+
+let%expect_test "-help lists the design's arguments after main's" =
+  Project.usage
+    ~extra_args:[ "-period", Stdlib.Arg.Int ignore, "MS  Blink period" ]
+    ~project:(lazy "unused")
+    ()
+  |> String.split_lines
+  |> List.filter ~f:(fun line ->
+    List.exists [ "-quartus-root"; "-project"; "-period"; "-help" ] ~f:(fun key ->
+      String.is_prefix (String.strip line) ~prefix:key))
+  |> List.iter ~f:print_endline;
+  [%expect
+    {|
+    -project NAME  Project name (default set by the design)
+    -quartus-root DIR  Use the Quartus install at DIR instead of looking for one
+    -period MS  Blink period
+    -help  Display this list of options
+    |}]
+;;
+
+let%expect_test "an anonymous argument still raises" =
+  show_raise (fun () ->
+    main ~argv:[| "main.exe"; "stray" |] (fun _scope _ -> empty_output));
+  [%expect {| ("Unexpected argument" stray) |}]
+;;
+
+let%expect_test "the design's default project name is forced after parsing" =
+  let period_ms = ref 500 in
+  let dir = Filename_unix.temp_dir "project_default" "" in
+  main
+    ~quartus_version:"18.1"
+    ~argv:[| "main.exe"; "-period"; "250"; "-emit-project"; dir |]
+    ~extra_args:[ "-period", Stdlib.Arg.Set_int period_ms, "MS  Blink period" ]
+    ~project:(lazy (sprintf "blinker_%dms" !period_ms))
+    (fun _scope _ -> empty_output);
+  (* The listing names the temporary directory, which differs on each run. *)
+  let (_ : string) = [%expect.output] in
+  print_s [%message (Sys_unix.file_exists_exn (dir ^/ "blinker_250ms.qsf") : bool)];
+  [%expect {| ("Sys_unix.file_exists_exn (dir ^/ \"blinker_250ms.qsf\")" true) |}]
+;;

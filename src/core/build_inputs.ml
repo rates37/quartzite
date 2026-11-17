@@ -211,8 +211,7 @@ let combine left right =
                 ~instance:(instance.instance_name : string)]
         | None -> ());
        instances)
-  ;
-    block_ram_uses = left.block_ram_uses @ right.block_ram_uses
+  ; block_ram_uses = left.block_ram_uses @ right.block_ram_uses
   }
 ;;
 

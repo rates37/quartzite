@@ -47,6 +47,26 @@ Flags take one dash, as they do for an example's executable, and `-help` lists t
 | `-flash`            | compile then write the design into configuration flash         |
 | `-quartus-root DIR` | use the Quartus install at `DIR` instead of looking for one    |
 
+### A design's own arguments
+
+A design built from parameters can add its own flags with `~extra_args`, in `Stdlib.Arg`'s `(key, spec, doc)` form. They are parsed before `create` runs, so `create` reads the references they set. `~project` gives the default project name as a `Lazy.t`, forced after parsing, so the name can follow those flags. `-project` still overrides it:
+
+```ocaml
+let period_ms = ref 500
+
+let () =
+  main_simple
+    ~extra_args:[ "-period", Stdlib.Arg.Set_int period_ms, "MS  Blink period" ]
+    ~project:(lazy (Printf.sprintf "blinker_%dms" !period_ms))
+    (fun i -> Blinker.create ~period_ms:!period_ms i)
+```
+
+```
+$ dune exec ./main.exe -- -period 250 -emit-project build -compile
+```
+
+`-help` lists the design's flags after `main`'s. A design flag with the same key as one of `main`'s, `-help` included, raises before anything is parsed and names the key. An argument without a flag still raises `"Unexpected argument"`. `Project.usage` returns the `-help` text, for a test.
+
 A compile takes a few minutes (or more), so Quartus' output goes to stderr line by line as it arrives, not at the end, so you can see progress live. `Toolchain.compile` takes `?on_output` to send it somewhere else, and `~on_output:ignore` for silence.
 
 ## Running one stage
