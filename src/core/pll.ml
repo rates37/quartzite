@@ -247,11 +247,7 @@ module Make (Device : sig
     ;;
 
     (* The input frequency is period in picoseconds. The phase shift is in picoseconds as
-       a string, in the format the IP catalogue writes.
-
-       TODO: Only tested the phase shift and the duty cycle of 0 and 50 in compiled designs.
-       Compile an output shifted by 90 degrees and read the phase in the Clocks panel of
-       the .sta.rpt. *)
+       a string, in the format the IP catalogue writes. *)
     let parameters t =
       let string name value = Parameter.create ~name ~value:(String value) in
       let int name value = Parameter.create ~name ~value:(Int value) in

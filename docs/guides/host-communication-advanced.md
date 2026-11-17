@@ -71,6 +71,13 @@ Other choices:
 - Reads return the value at the cycle the read is accepted, `read_latency` cycles later (default 1). A latency above 1 adds pipeline registers on the read path, which helps timing on a register file with many entries
 - `?stall` drives `waitrequest`. A design raises it while it cannot take a command. A test raises it to inject stalls
 - No bursts. The slave ignores `burstcount`. Platform Designer issues single-word transfers to a slave whose component declares no `burstcount` port.
+- Behind a Platform Designer interconnect, the slave is a component that is written by hand. quartzite does not generate the `_hw.tcl`. Its Avalon interface needs `addressUnits WORDS`, `readLatency` set to the `read_latency` you passed, and a `waitrequest` port. Leave `readdatavalid` undeclared, because the fixed latency covers it. The file starts with `package require -exact qsys <version>`, and the version is the component API's, not Quartus'. Use the newest one your install provides. This command lists them:
+
+  ```bash
+  qsys-script --cmd='puts [package versions qsys]'
+  ```
+
+  For example, Quartus Prime Lite 18.1 lists 12.0 to 16.1, so a component for it starts with `package require -exact qsys 16.1`. A component naming a version the install doesn't list still shows up in `ip-catalog`, but `qsys-script` cannot add it to a system, and `add_instance` fails with an error stating "No module type named". Pass the component's directory followed by `$` (the built-in IP) as `--search-path` to `qsys-script` and `qsys-generate`, and set the project's `IP_SEARCH_PATHS` to the directory with `/*` on the end, e.g., `"C:/path/to/component/*"`, so the compile can find it when it generates the system.
 - Registers clear to 0 on `clear`.
 - `create` raises on:
   - a duplicate name

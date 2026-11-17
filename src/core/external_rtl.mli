@@ -54,18 +54,20 @@ module Source : sig
       or .sdc that a .qip lists and Quartus reads through the .qip. Listing such a file as a
       source as well compiles its entity twice.
 
-      TODO: no .qip has been tested with this yet. A .qip names its files by paths
-      relative to itself, so whether a copy resolves them depends on [name] preserving
-      that layout,. *)
+      A .qip names its files by paths relative to itself, so give each copy a [name] that
+      keeps that layout. A Platform Designer .qip with its synthesis/ tree copied this way
+      compiles. *)
   val copy_only : ?name:string -> string -> t
 
   (** A directory for Quartus to search, as a SEARCH_PATH assignment. This brings a set of
       Verilog headers, or an encrypted core delivered as a tree, into a compile without
       copying it. Quartus resolves the path, so the directory has to be one the Quartus
-      process can read: under WSL with a Windows install, a path below /mnt/.
+      process can read: under WSL with a Windows install, a path below /mnt/, on the same
+      drive as the project.
 
-      TODO: no compile has read a file through a SEARCH_PATH here. Whether a Windows Quartus
-      resolves one outside the project directory is untested. *)
+      The .qsf names an absolute directory by its path relative to the project directory,
+      because a Windows Quartus cannot read /mnt/c/... and fails with Error (12006) on each
+      entity it should have found there. *)
   val directory : string -> t
 
   (** What this source contributes to the project. [Make] contributes it during

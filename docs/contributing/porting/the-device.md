@@ -6,7 +6,7 @@ Skip to [`Part`: what varies between parts](#part-what-varies-between-parts) and
 
 ### The family
 
-The families are listed in `src/core/family.ml`. If your target is already there (`Max_10`, `Cyclone_iv_e`, `Cyclone_iv_gx`, `Cyclone_10_lp`, `Cyclone_v`), use it. `to_string` gives the `.qsf` `FAMILY` line and the PLL's `intended_device_family`, so the string has to be exactly Quartus' spelling. Only `Max_10` and `Cyclone_iv_e` have been through a compile.
+The families are listed in `src/core/family.ml`. If your target is already there (`Max_10`, `Cyclone_iv_e`, `Cyclone_iv_gx`, `Cyclone_10_lp`, `Cyclone_v`), use it. `to_string` gives the `.qsf` `FAMILY` line and the PLL's `intended_device_family`, so the string has to be exactly Quartus' spelling. All but `Cyclone_10_lp` have been through a compile.
 
 Adding a constructor is a core edit (expected): the type has no `Other` case by design, so a new family is a new constructor and a new `to_string` implementation.
 
@@ -255,9 +255,11 @@ let pin_banks =
   ...
 ```
 
-Check the count against the fit report's "Total pins" denominator. It should match: 360 for the 10M50DAF484, 529 for the EP4CE115F29. If it is higher, the tool kept pins that cannot carry a signal. The tool drops power, ground, VCCIO and the dedicated pins named `TCK`, `TDI`, `TDO`, `TMS`, `nCONFIG`, `nSTATUS`, `nCE`, `CONF_DONE` and `MSEL<n>`. Another family may name one differently.
+Use the `.pin` file of a project with no JTAG node in it. A JTAG master, a probe or Signal Tap renames the JTAG pins `altera_reserved_tck` and so on, and the tool refuses that file: the JTAG pins are dedicated on Cyclone IV E and dual-purpose on MAX 10, but the renamed rows don't say which.
 
-Signal-capable rows are `RESERVED_*`, `GND+`, dual-purpose pins written in tildes (`~ALTERA_DCLK~`), and the design's own ports. Anything else with a bank is a dedicated pin. Add its name to `is_dedicated` in `tools/extract_banks.ml` and regenerate every map, which should leave the existing ones unchanged apart from any comment. If the count is lower, the `.pin` file is probably a trimmed one.
+Check the count against the fit report's "Total pins" denominator. It should match: e.g., 360 for the 10M50DAF484, 529 for the EP4CE115F29. The rules also give the fit report's count for an EP4CGX15BF14C6 (81, Cyclone IV GX), a 5CGXFC7C7F23C8 (268, Cyclone V) and a 5CSEMA5F31C6 (457, Cyclone V SoC). If it is higher, the tool kept pins that cannot carry a signal. The tool drops power, ground, VCCIO and the dedicated pins named `TCK`, `TDI`, `TDO`, `TMS`, `nCONFIG`, `nSTATUS`, `nCE`, `CONF_DONE`, `MSEL<n>`, `DCLK`, `nCSO`, `AS_DATA<n>`, `HPS_*` and `VCCRSTCLK_HPS`, and a `GND` row in a numbered I/O bank. Another family may name one differently.
+
+Signal-capable rows are `RESERVED_*`, `GND+`, dual-purpose pins written in tildes (`~ALTERA_DCLK~`), the design's own ports, and on a part with transceivers, the `GXB_*` rows and the `GND` rows in a transceiver bank such as `B0L`. Anything else with a bank is a dedicated pin. Add its name to `is_dedicated` in `tools/extract_banks.ml` and regenerate every map, which should leave the existing ones unchanged apart from any comment. If the count is lower, the `.pin` file is probably a trimmed one.
 
 Give the map a short `.mli`:
 

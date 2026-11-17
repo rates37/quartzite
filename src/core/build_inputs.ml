@@ -65,8 +65,9 @@ let append_new existing added ~equal =
    that names a setting. So one name with two values leaves the earlier one out of the
    build.
 
-   TODO: five of these have been through a compile. SYSTEMVERILOG_FILE, VHDL_FILE,
-   SOURCE_FILE, QSYS_FILE and HEX_FILE come from the settings handbook. *)
+   Each name below holds a list. A compile given two of each read both files, and Quartus
+   kept both lines when it wrote the .qsf back. TOP_LEVEL_ENTITY given twice kept only the
+   last. *)
 let repeatable_assignments =
   [ "VERILOG_FILE"
   ; "SYSTEMVERILOG_FILE"
@@ -255,6 +256,61 @@ let generated_file ~name ~contents =
 
 let qsf_line ~name ~value = Printf.sprintf "set_global_assignment -name %s %s" name value
 let assignments t = t.assignments
+
+(* The components of an absolute path, with "." dropped and ".." applied. *)
+let path_components path =
+  String.split path ~on:'/'
+  |> List.fold ~init:[] ~f:(fun reversed component ->
+    match component, reversed with
+    | ("" | "."), _ -> reversed
+    | "..", _ :: rest -> rest
+    | "..", [] -> []
+    | component, _ -> component :: reversed)
+  |> List.rev
+;;
+
+(* The Windows drive of a WSL path such as /mnt/c/..., if it has one. *)
+let wsl_drive = function
+  | "mnt" :: drive :: _ when String.length drive = 1 -> Some drive
+  | _ -> None
+;;
+
+let relative_path ~from ~to_ =
+  let from = path_components from in
+  let target = path_components to_ in
+  (match wsl_drive from, wsl_drive target with
+   | Some project_drive, Some directory_drive
+     when not (String.equal project_drive directory_drive) ->
+     raise_s
+       [%message
+         "A SEARCH_PATH directory is on a different drive from the project"
+           ~directory:(to_ : string)
+           ~project_directory:(String.concat ~sep:"/" ("" :: from) : string)
+           ~hint:
+             "the path is written relative to the project, and no relative path crosses \
+              drives; copy the files in with [Source.copy_only] or move the project"]
+   | _ -> ());
+  let rec drop_common from target =
+    match from, target with
+    | a :: from, b :: target when String.equal a b -> drop_common from target
+    | _ -> from, target
+  in
+  let up, down = drop_common from target in
+  match List.map up ~f:(fun _ -> "..") @ down with
+  | [] -> "."
+  | components -> String.concat ~sep:"/" components
+;;
+
+let relative_search_paths t ~project_directory =
+  { t with
+    assignments =
+      List.map t.assignments ~f:(fun ((name, value) as assignment) ->
+        if String.equal name "SEARCH_PATH" && String.is_prefix value ~prefix:"/"
+        then name, relative_path ~from:project_directory ~to_:value
+        else assignment)
+  }
+;;
+
 let instance_assignments t = t.instance_assignments
 let sdc_constraints t = t.sdc_constraints
 

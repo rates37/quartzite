@@ -22,9 +22,10 @@ open Hardcaml
     test description then produces both simulations (the fast approximate one and the slow
     accurate one).
 
-    TODO: a design with an altpll in it has been through vsim on both boards. A design with
-    an instantiated memory has not, and nothing compares the pins of the two simulations
-    against each other. *)
+    A design with an altpll has been through vsim on both boards. On the DE10-Lite, a
+    [Memory.rom] read back its .mif through altsyncram, and its LED pins matched the
+    Cyclesim run at every clock edge, as did a design with no vendor primitive. No test can
+    run that comparison since it needs ModelSim. *)
 
 (** What a run drove the top level inputs with. The clock ports are not here as the
     testbench generates them itself *)

@@ -16,6 +16,8 @@ type t =
         touch. *)
   ; adc_blocks : int (** On-die ADC blocks. *)
   ; adc_channels_per_block : int
+    (** Analogue inputs on one ADC block, the dedicated ANAIN pin included. 9 on the 10M50,
+        from Intel's Modular ADC IP. ADC1 also has the temperature sensing diode. *)
   ; block_ram_blocks : int
     (** M9K blocks. The 10M50 has 182: the 1,638 Kbit its overview quotes divided by the
         9216 bits of an M9K.

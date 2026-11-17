@@ -30,6 +30,33 @@ module Cyclone_iv_e = Quartzite.Memory.Make (struct
     let user_flash = None
   end)
 
+(* A Cyclone V part, for the M10K rows. No supported board here has one.
+   The PLL and attribute modules only complete the signature, and nothing
+   below uses them. *)
+module Cyclone_v = Quartzite.Memory.Make (struct
+    let family = Family.Cyclone_v
+    let part = "5CSEMA5"
+    let jtag_idcode = 0x02D020DD
+    let block_ram = Block_ram.M10k
+    let block_ram_blocks = 397
+    let memory_primitive = "altsyncram"
+    let capacity = Capacity.none
+    let memory_initialisation_assignments = []
+
+    module Pll = Quartzite.Pll.Make (struct
+        let family = Family.Cyclone_v
+
+        module Attribute = Quartzite_cyclone4.Attribute
+      end)
+
+    module Attribute = Quartzite_cyclone4.Attribute
+
+    let configuration_image = `Jic "EPCS64"
+    let pin_banks = None
+    let on_die_adc = None
+    let user_flash = None
+  end)
+
 let%expect_test "the block RAM the DE10-Lite's part has" =
   printf
     "%d M9K blocks, %d bits, %d Kbit\n"
@@ -57,6 +84,34 @@ let%expect_test "how many blocks a shape costs" =
      8 x 4096     4 blocks
     72 x 256      2 blocks
     12 x 512      1 blocks
+    |}]
+;;
+
+(* The fitter spends 9 blocks on 9 by 8192, one more than this lower bound. *)
+let%expect_test "how many M10K blocks a shape costs" =
+  let show ~width ~depth =
+    printf "%3d x %-6d %3d blocks\n" width depth (Cyclone_v.blocks_used ~width ~depth)
+  in
+  show ~width:5 ~depth:2048;
+  show ~width:4 ~depth:2048;
+  show ~width:10 ~depth:1024;
+  show ~width:12 ~depth:4096;
+  show ~width:1 ~depth:65536;
+  show ~width:36 ~depth:256;
+  show ~width:72 ~depth:256;
+  show ~width:40 ~depth:1024;
+  show ~width:9 ~depth:8192;
+  [%expect
+    {|
+     5 x 2048     1 blocks
+     4 x 2048     1 blocks
+    10 x 1024     1 blocks
+    12 x 4096     6 blocks
+     1 x 65536    8 blocks
+    36 x 256      1 blocks
+    72 x 256      2 blocks
+    40 x 1024     4 blocks
+     9 x 8192     8 blocks
     |}]
 ;;
 

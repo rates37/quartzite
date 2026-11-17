@@ -28,9 +28,9 @@ open! Base
     on the direction of the pin. A pin with an unknown voltage is left out of the
     comparison, and [unknown_vccio] lists them.
 
-    TODO: the other rows read the voltage from the standard's name and no compile has
-    covered them. [Sstl_2_class_i] at 2.5 V and [Sstl_18_class_i] at 1.8 V are the two
-    whose names do not give their voltage. *)
+    A compile for the 10M50 and one for the EP4CE115, with pins left unplaced, put each
+    known standard in a bank at this voltage. That includes [Sstl_2_class_i] at 2.5 V and
+    [Sstl_18_class_i] at 1.8 V, whose names do not give their voltage. *)
 val vccio_volts : Io_standard.t -> float option
 
 (** The pins [check] skips because [vccio_volts] of their I/O standard is [None].

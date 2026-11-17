@@ -12,6 +12,8 @@ open! Hardcaml
       layout     read only    the board's counts, see [layout]
       switches   read/write   what the design reads as the switches
       keys       read/write   what the design reads as the keys, 1 for pressed
+      reset      read/write   1 holds the design's clear high. The harness's own
+                              registers are not cleared
       leds       read only    what the design drives on the LEDs
       display<n> read only    display n as the design drives it: dp in bit 7, segments
                               a to g in bits 0 to 6, active high
@@ -26,7 +28,7 @@ open! Hardcaml
 module Make (B : Board_intf.S) : sig
   module Bus : Avalon.Mm
 
-  (** 0x48494C01, "HIL" and a format version. *)
+  (** 0x48494C02, "HIL" and a format version. *)
   val magic : int
 
   (** The board's switch, key, LED and display counts, one byte each from the low byte

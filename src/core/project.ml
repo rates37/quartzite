@@ -45,6 +45,14 @@ module Make (B : Board_intf.S) = struct
                    or run from the directory it is relative to"]
       in
       write_into_project ~name ~contents);
+    let project_directory =
+      if Stdlib.Filename.is_relative dir
+      then Stdlib.Filename.concat (Stdlib.Sys.getcwd ()) dir
+      else dir
+    in
+    let build_inputs =
+      Build_inputs.relative_search_paths build_inputs ~project_directory
+    in
     Constraints.write_all ~build_inputs ~dir ~project ~top:top_name ~quartus_version ();
     build_inputs
   ;;

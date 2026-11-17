@@ -213,7 +213,10 @@ module type Without_pins = sig
   val global_assignments : (string * string) list
 
   (** .qsf lines other than set_global_assignment, written verbatim after the global
-      assignments. TODO: No board has used this yet.
+      assignments and before the design's instance assignments, e.g.,
+      ["set_instance_assignment -name FAST_OUTPUT_REGISTER ON -to ledr[*]"]. No board
+      uses this yet. Tested on a DE10-Lite with registered LEDs, packed all 10 LED registers
+      into their output pins.
 
       These lines are not checked. A global assignment written here skips the collision
       check, so put anything that fits in [global_assignments]. *)
@@ -301,6 +304,10 @@ module type Runtime = sig
   (** Advances time. A simulation runs the equivalent number of clock cycles. Hardware
       would wait. *)
   val elapse : t -> Time_ns.Span.t -> unit
+
+  (** Holds the design's clear high, then releases it, so the design starts again from its
+      cleared state without reprogramming the board. On return, the design is out of reset. *)
+  val reset : t -> unit
 
   val leds : t -> bool array
 

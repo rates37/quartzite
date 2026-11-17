@@ -112,3 +112,5 @@ modelsim  ledr[1] pixel blinker   toggles every  993.103 ns
 ```
 
 The PLL output measures 25.1736 MHz, which is the 145/288 ratio that the `Pll.Config` solved for against the requested 25.175 MHz. The 6.9 ns the blinkers differ by is that ratio's quantisation plus the integer strobe divider.
+
+A ROM is the other case. Under ModelSim, `Memory.rom` is Intel's `altsyncram`, which reads the `.mif` that the project contains. Simulating this with modelsim and Cyclesim, the two simulations agree: a DE10-Lite design driving the LEDs from a 16-word ROM addressed by the switches gave the same `ledr` at every clock edge in both VCDs. vsim prints Warning (vsim-3722), "Missing connection for port", once for each `altsyncram` port the ROM leaves unconnected. These can be ignored.

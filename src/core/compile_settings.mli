@@ -29,12 +29,14 @@ open! Base
 
     The Fitter Settings table of DIR/output_files/PROJECT.fit.rpt gives each setting with
     the value the fitter used and its default, which is where to check that a setting
-    reached a compile.
+    reached a compile. Every non-default optimisation mode also logs Info (16303) naming
+    itself, e.g., "High Power Effort optimization mode selected". [High_power_effort]
+    doesn't change any row in the table, so that message is the only confirmation that it
+    was applied.
 
-    TODO: a compile has been given [Aggressive_performance], [Standard], the three switches
-    on, and AUTO_GLOBAL_CLOCK off. The other five optimisation modes, [Auto], and the off
-    value of the three switches have only been through the validation [quartus_sh] does on a
-    set_global_assignment, which rejects a value outside an assignment's legal set. *)
+    Every value here has been through a Quartus compile to check. Switching the three
+    physical-synthesis switches off overrides [Aggressive_performance], which turns two of
+    them on. *)
 
 (** What the synthesiser and the fitter optimise for. [Balanced] is the Quartus default:
     timing first, then area, with effort spent where the design is critical.

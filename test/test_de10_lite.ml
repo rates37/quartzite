@@ -120,7 +120,7 @@ let%expect_test "MAX 10 has both an ADC and user flash" =
   [%expect
     {|
     (((primitive altera_modular_adc) (resolution_bits 12) (blocks 2)
-      (channels_per_block 16) (cumulative_samples_per_second 1000000)))
+      (channels_per_block 9) (cumulative_samples_per_second 1000000)))
     (((primitive altera_onchip_flash) (total_bits 524288)
       (sector_bits (262144 262144))))
     |}]

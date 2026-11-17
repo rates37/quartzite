@@ -15,7 +15,7 @@ let synchronizer ~clock ~stages signal =
 ;;
 ```
 
-`preserve` and `dont_merge` keep a synchroniser two registers deep instead of them being merged into one. `Ram_style.block` asks for the family's block RAM, `Ram_style.logic` refuses it, `Fsm_encoding` sets the state encoding.
+`preserve` and `dont_merge` keep a synchroniser two registers deep instead of them being merged into one. `Ram_style.block` asks for the family's block RAM, `Ram_style.logic` refuses it, `Fsm_encoding` sets the state encoding. Quartus applies it to the register it extracts as the state machine. A register loaded with a constant in each state, such as a registered output, can be extracted in place of the state register, and an encoding on the state register then has no effect. Check the "State Machine" table in the `.map.rpt` names the register you put the attribute on.
 
 The attributes come out in the Verilog as `(* preserve=1 *)` on the declaration of the signal, so name signals with `--` to be able to read the result. Quartus ignores an attribute it does not recognise instead of reporting it. Every one of the supported attributes was manually compiled and checked against the fit report with Quartus 18.1 Lite, each attribute once with it and once without to confirm the attribute takes effect. `Rom_style` is the one you cannot use yet, because Quartus accepts the attribute, but inferring a ROM needs a memory with initial contents (not supported in Hardcaml). `Memory.rom` instantiates the vendor memory primitive for that reason.
 

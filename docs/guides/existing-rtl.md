@@ -154,7 +154,9 @@ The `.qip` refers to its files by paths relative to itself, so the copies have t
 External_rtl.Source.directory "/mnt/c/ip/ddr3"
 ```
 
-Quartus resolves a search path, so it has to be a directory the Quartus process can read. Under WSL, see below.
+The `.qsf` names the directory by a path relative to the project directory, so a Windows Quartus driven from WSL and a Linux Quartus both resolve it. A directory on a different Windows drive from the project (`/mnt/d/...` for a project under `/mnt/c/`) has no relative path, and emitting the project raises. Copy the files in with `Source.copy_only` instead.
+
+A `.qip` from Platform Designer also lists files above its own directory, such as `../../system.sopcinfo`. Leave one out and the compile still succeeds, with Warning (12914) saying the `.sopcinfo` is not embedded in the `.sof`. System Console reads that file, so copy it in, at the same place relative to the `.qip`, if you use System Console with the system.
 
 The PLL is worth noting: quartzite instantiates `altpll` directly, with parameters solved in OCaml, so a derived clock doesn't need a separate `.qip` file, contrary to how a Quartus user might expect. See [Deriving a clock](clocks-and-plls.md#deriving-a-clock).
 
@@ -167,7 +169,7 @@ That is because of how this gets driven under WSL. In the supported WSL setup, Q
 So on WSL:
 
 - a source anywhere on disk is fine, because it is copied
-- a `Source.directory` is not copied, so it must be under `/mnt/` for a Windows Quartus to reach it
+- a `Source.directory` is not copied, so it must be under `/mnt/` for a Windows Quartus to reach it, on the same drive as the project
 - the project directory itself must be under `/mnt/`, which was already a precondition
 
 A path that does not resolve is an error at emit time:

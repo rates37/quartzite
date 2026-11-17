@@ -6,10 +6,12 @@ open! Base
     src/devices regardless, and adding the constructor in the same change keeps every
     family string in this module.
 
-    TODO: only [Max_10] and [Cyclone_iv_e] have been tested with a Quartus compile. The
-    strings for the other three come from Intel's documentation, but are not actually
-    tested. Quartus cannot open a project with an unrecognised FAMILY, so a wrong string
-    will cause the build to fail. *)
+    Every family except [Cyclone_10_lp] has been through a Quartus 18.1 compile, and its
+    simulation netlist uses the atoms in its [simulation_library]. [Cyclone_iv_gx] uses
+    [cycloneiv_*] atoms, not the [cycloneive_*] ones of [Cyclone_iv_e].
+
+    TODO: [Cyclone_10_lp]'s strings come from Intel's documentation. Quartus cannot open
+    a project with an unrecognised FAMILY, so a wrong string fails the build. *)
 
 type t =
   | Max_10
