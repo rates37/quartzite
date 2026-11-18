@@ -77,6 +77,7 @@ Note: the two 50 MHz oscillators are independent. A signal from one's domain to 
 | `arduino_loopback` | checks every Arduino header pin with a jumper wire                   |
 | `vga_bars`         | colour bars over VGA at 640x480                                      |
 | `vga_console`      | a text console on a monitor. Typed into from the host                |
+| `vga_trails`       | a pen bouncing round a framebuffer, with a crosshair layer over it   |
 | `sdram_test`       | writes and reads back every word of the SDRAM                        |
 | `tilt_meter`       | a level on the LEDs from the accelerometer                           |
 
