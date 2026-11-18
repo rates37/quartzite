@@ -57,6 +57,7 @@ A blank cell means the board does not have the part, or is not applicable.
 | VGA: colour bars                  | board     | board     |
 | VGA: text console                 | board     | board     |
 | VGA: framebuffer                  | unchecked | unchecked |
+| VGA: layers, `compose`            | board     | board     |
 | SDRAM, native controller          | board     | board     |
 | SDRAM, Intel's controller         | board     | unchecked |
 | SRAM                              |           | board     |
@@ -67,11 +68,11 @@ A blank cell means the board does not have the part, or is not applicable.
 
 ## Host communication
 
-| Feature                                                        | DE10-Lite | DE2-115   |
-| -------------------------------------------------------------- | --------- | --------- |
-| `Jtag_master`: register reads and writes from OCaml            | board     | board     |
-| `Probe`: In-System Sources and Probes                          | board     | board     |
-| `Jtag_uart` and `quartzite terminal`                           | board     | board     |
-| hardware-in-the-loop tests, `dune build @hardware`             | board     | board     |
-| Avalon `Register_file` behind a Platform Designer interconnect | board     | board     |
-| Platform Designer systems and Nios II                          | not yet   | not yet   |
+| Feature                                                        | DE10-Lite | DE2-115 |
+| -------------------------------------------------------------- | --------- | ------- |
+| `Jtag_master`: register reads and writes from OCaml            | board     | board   |
+| `Probe`: In-System Sources and Probes                          | board     | board   |
+| `Jtag_uart` and `quartzite terminal`                           | board     | board   |
+| hardware-in-the-loop tests, `dune build @hardware`             | board     | board   |
+| Avalon `Register_file` behind a Platform Designer interconnect | board     | board   |
+| Platform Designer systems and Nios II                          | not yet   | not yet |

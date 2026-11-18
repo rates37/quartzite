@@ -24,11 +24,12 @@ The result is a value for the board's `vga` peripheral field.
 
 Three separate names are involved:
 
-| Name                                | What it is                             | Use it for                                                                                      |
-| ----------------------------------- | -------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| `Quartzite_drivers.Vga`             | the driver, shared by both boards      | `Vga.Pixel_clock` and `Vga.Timing`                                                              |
-| `Quartzite_<board>.Peripherals.Vga` | the driver applied to this board's DAC | `create`, `Text_mode`, `Framebuffer` (`create`, `create_with_status`), `of_rgb24`, `Rgb`, `Sim` |
-| `Quartzite_drivers.Vga_text_mode`   | text mode's board-independent parts    | `Console` and `Write`                                                                           |
+| Name                                | What it is                             | Use it for                                                                            |
+| ----------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------- |
+| `Quartzite_drivers.Vga`             | the driver, shared by both boards      | `Vga.Pixel_clock` and `Vga.Timing`                                                    |
+| `Quartzite_<board>.Peripherals.Vga` | the driver applied to this board's DAC | `create`, `of_layer`, `compose`, `Text_mode`, `Framebuffer`, `of_rgb24`, `Rgb`, `Sim` |
+| `Quartzite_drivers.Vga_text_mode`   | text mode's board-independent parts    | `Console` and `Write`                                                                 |
+| `Quartzite_drivers.Vga.Layer`       | a picture as a pixel source            | building a layer of your own for `compose`                                            |
 
 Anything with a colour in it comes from the board's unique `Peripherals.Vga`, since the colour widths belong to the board (e.g., 4-bit colour for DE10-lite, 8-bit colour for DE2-115). Everything else comes from the driver. A design usually opens with:
 
@@ -40,7 +41,7 @@ open Board
 let timing = Quartzite_drivers.Vga.Timing.vga_640x480_60
 ```
 
-Moving the design to the DE2-115 is these two lines with `de2_115` in place of `de10_lite`. The `vga_bars` and `vga_console` examples have a copy for each board, and the copies differ only there.
+Moving the design to the DE2-115 is these two lines with `de2_115` in place of `de10_lite`. The `vga_bars`, `vga_console` and `vga_trails` examples have a copy for each board, and the copies differ only there.
 
 ### Generating an image from a function:
 
@@ -222,6 +223,163 @@ Use `frame_tick` to step an animation once per frame, and gate writes with `in_v
 `frame_tick` fires once as the design leaves reset, since the raster waits in vertical sync during reset.
 
 In `Board_sim` the simulation's clock is both the pixel clock and `write_clock`, so `frame_tick` fires every `h_total * v_total` cycles. On hardware the period is `h_total * v_total` pixel clock cycles, which is a different number of `write_clock` cycles when the clocks differ.
+
+## Layers
+
+`Vga.create`, `Text_mode.create` and `Framebuffer.create` each return a complete set of VGA pins. But a board has one VGA connector and two sets of pins cannot be combined logically. To put several pictures on one screen, such as text over a framebuffer, a border, a cursor or a status bar, you can build the logic to generate each picture as a layer, and then stack the layers with `Vga.compose`, and turn the result into pins with `Vga.of_layer`.
+
+<img src="../img/vga-layers-stack.png" alt="A text layer whose glyphs are opaque and whose background is transparent, drawn over a band layer that is opaque everywhere. The result has the text over a black screen with a blue band on the bottom row." width="1080" />
+
+### What a layer is
+
+A layer is a record, `Vga.Layer.t`, with two fields:
+
+| Field     | What it is                                                                                                   |
+| --------- | ------------------------------------------------------------------------------------------------------------ |
+| `pixel`   | a function from the raster position `~x ~y` to a `Vga.Layer.pixel`: a `colour` and a one-bit `opaque` signal |
+| `latency` | how many pixel clock cycles after `x` and `y` the colour and `opaque` are valid                              |
+
+`opaque` says whether the layer covers that pixel. Where it is low, the layers below show through. `pixel` takes the same `x` and `y` as `Vga.create`'s, so a new layer can be written the same way as any `pixel` function.
+
+The drivers provide two layers:
+
+| Function                                             | Opaque where       | Colour elsewhere | `latency` |
+| ---------------------------------------------------- | ------------------ | ---------------- | --------- |
+| `Text_mode.layer`                                    | a pixel of a glyph | `background`     | 2         |
+| `Framebuffer.layer`, `Framebuffer.layer_with_status` | everywhere         | does not occur   | 2         |
+
+Each takes the same arguments as the matching `create`, and returns or raises the same errors. `Text_mode.create` and `Framebuffer.create` are now their `layer` followed by `Vga.of_layer`.
+
+### Combining layers
+
+`Vga.compose pixel_clock layers` takes a list, first layer on top, and returns one layer. The snippet below draws a white border over a framebuffer:
+
+```ocaml
+let picture =
+  Vga.Framebuffer.layer
+    (module Device)
+    pixel_clock
+    ~write_clock:i.clock
+    ~width:320
+    ~height:240
+    ~bpp:2
+    ~palette
+    ~write:{ address; data; enable }
+  |> Or_error.ok_exn
+in
+let border =
+  { Quartzite_drivers.Vga.Layer.latency = 0
+  ; pixel =
+      (fun ~x ~y ->
+        { colour = Vga.of_rgb24 0xffffff
+        ; opaque =
+            x ==:. 0 |: (x ==:. 639) |: (y ==:. 0) |: (y ==:. 479)
+        })
+  }
+in
+let vga = Vga.of_layer pixel_clock (Vga.compose pixel_clock [ border; picture ]) in
+```
+
+At each pixel, the result's colour is:
+
+| Layers opaque at this pixel | Colour                               |
+| --------------------------- | ------------------------------------ |
+| one or more                 | the colour of the first opaque layer |
+| none                        | the colour of the last layer         |
+
+The result is opaque wherever any layer is. Since the result is also a layer it can go into another `compose`.
+
+Put a layer that covers the whole screen (such as a framebuffer) last. Its colour is then the background wherever nothing above it is opaque. If the last layer is a text layer, its `background` colour shows there.
+
+`Vga.of_layer pixel_clock layer` gives the pins. It is `Vga.create` with the layer's `latency`, and shows the layer's colour at every pixel whether or not it is opaque.
+
+### Latency
+
+Each layer's colour arrives some number of cycles after the raster position it was given. A text layer reads the character buffer and then the font, so its colour arrives 2 cycles late. The border above is plain logic on `x` and `y`, so its colour arrives at once. Choosing between the two without lining them up would draw the border 2 pixels to the left of the picture.
+
+`compose` lines them up. Its latency is the largest of its layers'. It puts registers on the pixel clock after each faster layer's `pixel`, enough to make up the difference. `of_layer` then delays the sync pulses and the blanking by the same number of cycles:
+
+<img src="../img/vga-layers-latency.png" alt="The raster's x and y feed the text layer, which takes 2 cycles, and the band layer, which takes 0. compose adds 2 registers after the band. A priority mux picks the text where it is opaque and the band elsewhere, and of_layer delays the sync by 2." width="1080" />
+
+The delay comes after the layer, so a layer computes with the undelayed `x` and `y` it was given and never delays them itself. A layer of your own that registers its output must say so in `latency`:
+
+```ocaml
+let spec = Domain.reg_spec (Quartzite_drivers.Vga.Pixel_clock.domain pixel_clock) in
+let checkerboard =
+  { Quartzite_drivers.Vga.Layer.latency = 1
+  ; pixel =
+      (fun ~x ~y ->
+        let dark = reg spec (bit x 4 ^: bit y 4) in
+        { colour = Vga.Rgb.Of_signal.mux2 dark (Vga.of_rgb24 0x202020) (Vga.of_rgb24 0x404040)
+        ; opaque = vdd
+        })
+  }
+in
+```
+
+A `latency` lower than the real number of registers shifts that layer to the right by the difference, in pixels. A higher one shifts it to the left.
+
+### Each layer is used once
+
+`Text_mode.layer` and `Framebuffer.layer` build their memories when they are called, not when `pixel` is applied. The framebuffer's capacity check and the memories' contributions to the build therefore happen however the layer is used, as long as `pixel` is applied once. A layer whose `pixel` is never applied is connected to no output, and is left out of the circuit. The layer's `pixel` connects the raster to that logic. A second call would connect it twice, so it raises:
+
+```
+("A VGA layer's [pixel] is applied once"
+ (hint "pass each layer to [Vga.compose] or [Vga.of_layer] once"))
+```
+
+Pass each layer to `compose` or `of_layer` once. The same applies to the layer `compose` returns. A layer of your own made of plain logic, like the border above, can be used more than once.
+
+### Frame timing with a layer
+
+`Framebuffer.layer_with_status` returns the layer in `video`, with the `frame_tick` and `in_vertical_blank` described in [Frame timing on the write clock](#frame-timing-on-the-write-clock):
+
+```ocaml
+let { Vga.Framebuffer.Status.video = picture; frame_tick; in_vertical_blank } =
+  Vga.Framebuffer.layer_with_status (module Device) pixel_clock ~write_clock:i.clock ...
+  |> Or_error.ok_exn
+in
+```
+
+Both follow the raster only once the layer's `pixel` is applied through `compose` or `of_layer`.
+
+### An example: `vga_console`
+
+`examples/<board>/vga_console` draws its text layer over a band layer. The band is opaque everywhere: blue on the bottom text row, where new lines appear once the screen is full, and black above it:
+
+```ocaml
+let bottom_row_top = timing.v_visible - (timing.v_visible / Text.rows timing) in
+let band =
+  { Quartzite_drivers.Vga.Layer.latency = 0
+  ; pixel =
+      (fun ~x:_ ~y ->
+        { colour =
+            Vga.Rgb.Of_signal.mux2
+              (y >=:. bottom_row_top &: (y <:. timing.v_visible))
+              (Vga.of_rgb24 0x0000aa)
+              (Vga.of_rgb24 0x000000)
+        ; opaque = vdd
+        })
+  }
+in
+let vga = Vga.of_layer pixel_clock (Vga.compose pixel_clock [ text; band ]) in
+```
+
+The glyphs are opaque and their background is not, so typed text on the bottom row is white on blue. This frame is from the example's simulation, with the greeting on the first row and the band at the bottom:
+
+<img src="../img/vga-console-layers-frame.png" alt="A frame from the vga_console simulation: the greeting in white on the first row, a black screen, and a blue band across the bottom row" width="480" />
+
+### An example: `vga_trails`
+
+`examples/<board>/vga_trails` uses a framebuffer, its frame tick and a second layer together. A pen bounces round a 160x120 framebuffer at 4 bits per pixel and writes its trail into it, changing colour at each bounce:
+
+- Each `frame_tick` from `Framebuffer.layer_with_status` loads a count of steps, 1 to 16 from SW3:SW0. The pen then takes one step per cycle of the design's clock until the count runs out, so its speed is in steps per displayed frame on any monitor.
+- A crosshair layer of latency 0 is composed over the framebuffer, so the pen is marked without writing into the picture. The pen's position is on the design's clock and the crosshair runs on the pixel clock. The pen moves only just after a frame tick, at the start of the vertical blanking, and the crosshair copies the position at the first visible pixel, 45 lines later, when it is no longer changing.
+- KEY0 clears the picture by writing 0 to each address in turn, one per cycle.
+
+This frame is from the example's simulation, at 16 steps per frame after four frame ticks. The trail is red to the bottom edge and orange after the bounce:
+
+<img src="../img/vga-trails-frame.png" alt="A frame from the vga_trails simulation: a red diagonal line down to the bottom edge of the screen, an orange line back up from it, and a white crosshair at the end of the orange line" width="480" />
 
 ## Two clocks
 
