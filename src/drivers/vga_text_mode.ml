@@ -21,6 +21,7 @@ module Write = struct
 end
 
 module type S = sig
+  type rgb
   type video
 
   val create
@@ -33,6 +34,17 @@ module type S = sig
     -> write:Signal.t Write.t
     -> scroll:Signal.t
     -> video
+
+  val layer
+    :  ?foreground:int
+    -> ?background:int
+    -> (module Device_intf.S)
+    -> Scope.t
+    -> Vga_pixel_clock.t
+    -> write_clock:Signal.t
+    -> write:Signal.t Write.t
+    -> scroll:Signal.t
+    -> rgb Vga_layer.t
 end
 
 (* The font as ROM contents: glyph [code], row [row] at address [code * 16 + row]. *)
@@ -68,7 +80,7 @@ module Make (Video : sig
     val of_rgb24 : int -> Signal.t Rgb.t
   end) =
 struct
-  let create
+  let layer
         ?(foreground = 0xffffff)
         ?(background = 0x000000)
         device
@@ -131,7 +143,7 @@ struct
     (* Cycle 0: the cell under the raster.
        Cycle 1: its character, and the glyph row.
        Cycle 2: the row of pixels, and the pixel. *)
-    let pixel ~x ~y =
+    Vga_layer.build timing ~latency:2 ~f:(fun ~x ~y ->
       let screen_row = drop_bottom y (Int.ceil_log2 cell_height) in
       let buffer_row =
         uresize (screen_row +: uresize scroll (width screen_row)) row_bits
@@ -152,9 +164,17 @@ struct
       let column_in_cell = pipeline spec ~n:2 (sel_bottom x (Int.ceil_log2 cell_width)) in
       (* The leftmost pixel is the most significant bit. *)
       let lit = ascii &: mux column_in_cell (bits_msb pixels) in
-      Video.Rgb.Of_signal.mux2 lit foreground background
+      { Vga_layer.colour = Video.Rgb.Of_signal.mux2 lit foreground background
+      ; opaque = lit
+      })
+  ;;
+
+  let create ?foreground ?background device scope pixel_clock ~write_clock ~write ~scroll =
+    let layer =
+      layer ?foreground ?background device scope pixel_clock ~write_clock ~write ~scroll
     in
-    Video.create ~latency:2 pixel_clock ~pixel
+    Video.create ~latency:layer.latency pixel_clock ~pixel:(fun ~x ~y ->
+      (layer.pixel ~x ~y).colour)
   ;;
 end
 

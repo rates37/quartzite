@@ -3,6 +3,7 @@ open Hardcaml
 open Quartzite
 module Timing = Vga_timing
 module Pixel_clock = Vga_pixel_clock
+module Layer = Vga_layer
 
 let get_clocks pattern = Printf.sprintf "[get_clocks {%s}]" pattern
 
@@ -25,8 +26,8 @@ let raster ~clock ~clear (timing : Timing.t) =
   let v_total = Timing.v_total timing in
   let h_sync_start = timing.h_visible + timing.h_front in
   let v_sync_start = timing.v_visible + timing.v_front in
-  let x_bits = num_bits_to_represent (h_total - 1) in
-  let y_bits = num_bits_to_represent (v_total - 1) in
+  let x_bits = Timing.x_bits timing in
+  let y_bits = Timing.y_bits timing in
   let spec = Reg_spec.create ~clock ~clear () in
   let x = wire x_bits in
   let y = wire y_bits in
@@ -272,6 +273,37 @@ struct
     ; vs = sync ~positive:timing.v_sync_positive raster.vs
     ; dac = Config.Dac.drive ~pixel_clock:domain.clock ~active
     }
+  ;;
+
+  let of_layer pixel_clock (layer : Signal.t Rgb.t Layer.t) =
+    create ~latency:layer.latency pixel_clock ~pixel:(fun ~x ~y ->
+      (layer.pixel ~x ~y).colour)
+  ;;
+
+  let compose pixel_clock (layers : Signal.t Rgb.t Layer.t list) =
+    if List.is_empty layers
+    then raise_s [%message "[Vga.compose] takes at least one layer"];
+    let latency =
+      List.fold layers ~init:0 ~f:(fun latency (layer : _ Layer.t) ->
+        Int.max latency layer.latency)
+    in
+    let spec = Domain.reg_spec (Pixel_clock.domain pixel_clock) in
+    let pixel ~x ~y =
+      (* Each layer's pixel is delayed to arrive with the slowest layer's. The delay
+         comes after the layer so a layer's own use of [x] and [y] is delayed with it. *)
+      let pixels =
+        List.map layers ~f:(fun (layer : _ Layer.t) ->
+          let (pixel : _ Layer.pixel) = layer.pixel ~x ~y in
+          let n = latency - layer.latency in
+          let delay signal = if n = 0 then signal else Signal.pipeline spec ~n signal in
+          { Layer.colour = Rgb.map pixel.colour ~f:delay; opaque = delay pixel.opaque })
+      in
+      List.reduce_exn (List.rev pixels) ~f:(fun below (above : _ Layer.pixel) ->
+        { Layer.colour = Rgb.Of_signal.mux2 above.opaque above.colour below.colour
+        ; opaque = Signal.(above.opaque |: below.opaque)
+        })
+    in
+    { Layer.pixel; latency }
   ;;
 
   let of_rgb24 colour =

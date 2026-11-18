@@ -40,6 +40,9 @@ module Timing = Vga_timing
 (** The pixel clock of a video mode from the device's PLL. *)
 module Pixel_clock = Vga_pixel_clock
 
+(** A picture as a pixel source for [compose] and [of_layer]. *)
+module Layer = Vga_layer
+
 (** The position of the raster counted on the pixel clock.
 
     [x] counts the pixels of a line from 0 (the first visible pixel) to
@@ -201,6 +204,37 @@ module Make (Config : sig
     -> pixel:(x:Signal.t -> y:Signal.t -> Signal.t Rgb.t)
     -> Signal.t O.t
 
+  (** The VGA pins showing [layer]: [create] with the layer's [latency], showing each
+      pixel's colour. Applies the layer's [pixel]. *)
+  val of_layer : Pixel_clock.t -> Signal.t Rgb.t Layer.t -> Signal.t O.t
+
+  (** One layer drawn from [layers], the first on top. At each pixel the colour is that of
+      the first layer whose pixel is opaque there, or the last layer's if none is. The
+      result is opaque where any layer is.
+
+      [latency] is the largest of the layers'. A layer with a smaller latency is delayed by
+      registers on the pixel clock after its [pixel], so its colour and opacity line up
+      with the others. A layer computed from [x] and [y] alone, such as a border, is
+      written with latency 0 and doesn't need a delay of its own.
+
+      {[
+        let text = Vga.Text_mode.layer (module Device) scope pixel_clock ... in
+        let border =
+          { Vga.Layer.latency = 0
+          ; pixel =
+              (fun ~x ~y ->
+                { colour = Vga.of_rgb24 0xffffff
+                ; opaque = x ==:. 0 |: (y ==:. 0)
+                })
+          }
+        in
+        Vga.of_layer pixel_clock (Vga.compose pixel_clock [ border; text ])
+      ]}
+
+      Applies each layer's [pixel] when the result's [pixel] is applied, so pass each
+      layer to [compose] once. Raises if list is empty. *)
+  val compose : Pixel_clock.t -> Signal.t Rgb.t Layer.t list -> Signal.t Rgb.t Layer.t
+
   (** A 24-bit colour, 0xRRGGBB, as the DAC takes it. A channel narrower than 8 bits keeps
       the top bits of the colour. A design can write its colours in 24 bits and show them
       at full depth where the DAC has 8 bits per channel and at the nearest level where it
@@ -212,7 +246,8 @@ module Make (Config : sig
   val of_rgb24_signal : Signal.t -> Signal.t Rgb.t
 
   (** Text from a character buffer. See [Vga_text_mode]. *)
-  module Text_mode : Vga_text_mode.S with type video := Signal.t O.t
+  module Text_mode :
+    Vga_text_mode.S with type rgb := Signal.t Rgb.t and type video := Signal.t O.t
 
   (** A picture from a framebuffer. See [Vga_framebuffer]. *)
   module Framebuffer :

@@ -63,6 +63,8 @@ let vga_1024x768_60 =
 
 let h_total t = t.h_visible + t.h_front + t.h_sync + t.h_back
 let v_total t = t.v_visible + t.v_front + t.v_sync + t.v_back
+let x_bits t = Int.ceil_log2 (h_total t)
+let y_bits t = Int.ceil_log2 (v_total t)
 let refresh_hz t = t.pixel_clock_hz /. Int.to_float (h_total t * v_total t)
 let pixel_clock_tolerance_ppm = 5000
 

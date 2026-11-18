@@ -13,9 +13,19 @@ end
 
 let bits ~width ~height ~bpp = width * height * bpp
 
+module Status = struct
+  type 'a t =
+    { video : 'a
+    ; frame_tick : Signal.t
+    ; in_vertical_blank : Signal.t
+    }
+end
+
 module type S = sig
   type rgb
   type video
+
+  module Status = Status
 
   val create
     :  (module Device_intf.S)
@@ -27,6 +37,39 @@ module type S = sig
     -> palette:rgb array
     -> write:Signal.t Write.t
     -> video Or_error.t
+
+  val create_with_status
+    :  (module Device_intf.S)
+    -> Vga_pixel_clock.t
+    -> write_clock:Signal.t
+    -> width:int
+    -> height:int
+    -> bpp:int
+    -> palette:rgb array
+    -> write:Signal.t Write.t
+    -> video Status.t Or_error.t
+
+  val layer
+    :  (module Device_intf.S)
+    -> Vga_pixel_clock.t
+    -> write_clock:Signal.t
+    -> width:int
+    -> height:int
+    -> bpp:int
+    -> palette:rgb array
+    -> write:Signal.t Write.t
+    -> rgb Vga_layer.t Or_error.t
+
+  val layer_with_status
+    :  (module Device_intf.S)
+    -> Vga_pixel_clock.t
+    -> write_clock:Signal.t
+    -> width:int
+    -> height:int
+    -> bpp:int
+    -> palette:rgb array
+    -> write:Signal.t Write.t
+    -> rgb Vga_layer.t Status.t Or_error.t
 end
 
 (* The base-2 log of [visible / size], if that ratio is a power of two. *)
@@ -48,7 +91,9 @@ module Make (Video : sig
       -> video
   end) =
 struct
-  let create
+  module Status = Status
+
+  let layer_with_status
         device
         pixel_clock
         ~write_clock
@@ -147,6 +192,58 @@ struct
       in
       Video.Rgb.Of_signal.mux value (Array.to_list palette)
     in
-    Video.create ~latency:2 pixel_clock ~pixel
+    (* The layer's memory is built now, from wires for the raster's position, so its
+       block RAM is in place however the layer is used. *)
+    let raster_y = ref None in
+    let layer =
+      Vga_layer.build timing ~latency:2 ~f:(fun ~x ~y ->
+        raster_y := Some y;
+        { Vga_layer.colour = pixel ~x ~y; opaque = vdd })
+    in
+    let y = Option.value_exn !raster_y in
+    (* The blanking level changes twice per frame and holds for whole lines, so a
+       two-register synchroniser takes it across without a missed change. *)
+    let blank_on_pixel_clock = reg spec (y >=:. timing.v_visible) in
+    let in_vertical_blank =
+      Utilities.synchronizer
+        (module Device.Attribute)
+        ~clock:write_clock
+        blank_on_pixel_clock
+    in
+    let previous = reg (Reg_spec.create ~clock:write_clock ()) in_vertical_blank in
+    { Status.video = layer
+    ; frame_tick = in_vertical_blank &: ~:previous
+    ; in_vertical_blank
+    }
+  ;;
+
+  let layer device pixel_clock ~write_clock ~width ~height ~bpp ~palette ~write =
+    layer_with_status device pixel_clock ~write_clock ~width ~height ~bpp ~palette ~write
+    |> Or_error.map ~f:(fun (status : _ Status.t) -> status.video)
+  ;;
+
+  let to_video pixel_clock (layer : _ Vga_layer.t) =
+    Video.create ~latency:layer.latency pixel_clock ~pixel:(fun ~x ~y ->
+      (layer.pixel ~x ~y).colour)
+  ;;
+
+  let create_with_status
+        device
+        pixel_clock
+        ~write_clock
+        ~width
+        ~height
+        ~bpp
+        ~palette
+        ~write
+    =
+    layer_with_status device pixel_clock ~write_clock ~width ~height ~bpp ~palette ~write
+    |> Or_error.map ~f:(fun (status : _ Status.t) ->
+      { status with video = to_video pixel_clock status.video })
+  ;;
+
+  let create device pixel_clock ~write_clock ~width ~height ~bpp ~palette ~write =
+    layer device pixel_clock ~write_clock ~width ~height ~bpp ~palette ~write
+    |> Or_error.map ~f:(to_video pixel_clock)
   ;;
 end
