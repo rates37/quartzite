@@ -2,6 +2,12 @@
 # includes this file. FLASH_TARGET names where 'make flash' writes on that board, (not
 # actually used, just for the make help output).
 #
+# An example in common/ sets ANY_BOARD and builds for the board in BOARD, with an id as
+# 'quartzite boards' prints it, into build/$(BOARD). BOARD reaches dune as an environment
+# variable, and the example's dune file writes target.ml from it:
+#
+#     make compile BOARD=de2_115
+#
 # Each rule wraps the executable's own flags. quartzite finds the Quartus install at run
 # time. Name one that is elsewhere with:
 #
@@ -16,7 +22,12 @@
 # means it must be on a path below /mnt/.
 
 ROOT    := $(CURDIR)/../../..
+BOARD   ?= de10_lite
+ifdef ANY_BOARD
+BUILD   ?= $(CURDIR)/build/$(BOARD)
+else
 BUILD   ?= $(CURDIR)/build
+endif
 DUNE    ?= dune
 
 FLASH_TARGET ?= configuration flash
@@ -27,7 +38,7 @@ QUARTUS_VERSION ?=
 FLAGS := $(if $(QUARTUS_ROOT),-quartus-root $(QUARTUS_ROOT)) \
          $(if $(QUARTUS_VERSION),-quartus-version $(QUARTUS_VERSION))
 
-RUN := cd $(ROOT) && $(DUNE) exec $(TARGET) --
+RUN := cd $(ROOT) && BOARD=$(BOARD) $(DUNE) exec $(TARGET) --
 
 # The quartzite command line, for what the executable's flags do not cover.
 CLI := cd $(ROOT) && $(DUNE) exec bin/main.exe --
@@ -63,7 +74,9 @@ help:
 	@echo 'make clean:   remove everything quartzite and Quartus wrote into $(BUILD),'
 	@echo '              leaving a file you edited there by hand'
 	@echo
-	@echo 'Variables: QUARTUS_ROOT=DIR   Quartus install to use, if it is somewhere'
+	@echo 'Variables: BOARD=ID           board to build an example in common/ for, as'
+	@echo '                              quartzite boards names it (default $(BOARD))'
+	@echo '           QUARTUS_ROOT=DIR   Quartus install to use, if it is somewhere'
 	@echo '                              quartzite does not look by default'
 	@echo '           QUARTUS_VERSION=V  version to put in the .qpf, if no install'
 	@echo '           BUILD=DIR          output directory (default $(BUILD))'

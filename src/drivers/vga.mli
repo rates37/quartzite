@@ -86,6 +86,10 @@ module type Dac = sig
   (** The timing constraints for the colour and sync ports ([video_ports], as [get_ports]
       patterns) and for [O]'s ports, against [pixel_clock]. *)
   val sdc_constraints : Pixel_clock.t -> video_ports:string list -> Sdc.t list
+
+  (** The Quartus messages every design driving this DAC raises, each allowed with its
+      reason. Combine it into the design's policy. Empty for a DAC that raises none. *)
+  val message_policy : Message_policy.t
 end
 
 (** Resistors from each colour pin to the connector, as on the DE10-Lite. No pins
@@ -95,7 +99,8 @@ end
     its own, so no setup and hold numbers exist to constrain against. The skew between the
     pins still counts: a colour bit that reaches the connector late shows as a fringe of
     the wrong colour at an edge. The constraint requires every colour and sync pin to
-    settle within half a pixel of the pixel clock edge that launched it. *)
+    settle within half a pixel of the pixel clock edge that launched it. Its
+    [message_policy] is empty. *)
 module Resistor_ladder : Dac with module O = Interface.Empty
 
 (** An Analog Devices ADV7123 triple 10-bit DAC (as on the DE2-115). It samples colour,
@@ -121,16 +126,14 @@ module Adv7123 : sig
     include Interface.S with type 'a t := 'a t
   end
 
+  (** [message_policy] allows 15064, which every design driving the DAC raises: the PLL
+      output reaches [vga_clk] through ordinary routing, so its jitter depends on the
+      logic around it. At 25 MHz the DAC samples half a pixel after the data changes, and
+      the timing report's margin includes that routing. *)
   include Dac with module O := O
 
   (** The name of the clock on [vga_clk] in the .sdc. *)
   val sdc_clock : string
-
-  (** Allows 15064, which every design driving the DAC raises: the PLL output reaches
-      [vga_clk] through ordinary routing, so its jitter depends on the logic around it. At
-      25 MHz the DAC samples half a pixel after the data changes, and the timing report's
-      margin includes that routing. Combine it into the design's policy. *)
-  val message_policy : Message_policy.t
 end
 
 module Make (Config : sig

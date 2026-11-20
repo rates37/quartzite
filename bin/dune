@@ -1,5 +1,5 @@
 ; The quartzite command line. The commands are in the quartzite_cli library so the test
-; suite can call them. main.ml holds only the list of boards.
+; suite can call them. The list of boards is in boards/.
 
 (library
  (name quartzite_cli)
@@ -42,10 +42,4 @@
  (name main)
  (package quartzite)
  (modules main)
- (libraries
-  core
-  core_unix.command_unix
-  quartzite
-  quartzite_de10_lite
-  quartzite_de2_115
-  quartzite_cli))
+ (libraries core_unix.command_unix quartzite_cli quartzite_boards))

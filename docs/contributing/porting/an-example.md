@@ -1,126 +1,78 @@
 # An example design
 
-## An example design
+## The board tour
 
-Every board has `examples/<board>/board_tour/`, a design that uses most parts of the board that a design can reach. It is the hardware test in [On the hardware](on-hardware.md), the model for users, and is simulated by `dune runtest`.
+[`examples/common/board_tour/`](../../../examples/common/board_tour) is a design that uses the fixed parts of any board: switches, keys, LEDs and displays. It is the hardware test in [On the hardware](on-hardware.md), the model for users, and is simulated by `dune runtest`. Once the board is in the board list (see [Registering the board](the-board.md#registering-the-board)), it builds for the new board with nothing copied:
 
-```
-examples/de2_115/board_tour/
-  board_tour.ml     # the design, as a library so test/ can simulate it
-  main.ml           # main_simple with the permitted warning codes this design causes
-  dune
-  Makefile          # PROJECT, TARGET, and an include of examples/example.mk
-  test/dune
-  test/test_board_tour.ml
+```bash
+make -C examples/common/board_tour verilog BOARD=myboard
 ```
 
-`dune`:
+The same holds for every example in `examples/common/`. Each one names its board as `Design.Make (Target.Board)`, and its dune rule writes `target.ml` from `BOARD` through the board list:
 
 ```lisp
+(rule
+ (target target.ml)
+ (action
+  (with-stdout-to
+   %{target}
+   (run %{exe:../../../bin/boards/target_ml.exe} %{env:BOARD=de10_lite}))))
+```
+
+For `BOARD=myboard`, `target.ml` is `module Board = Quartzite_myboard.Myboard`, with the module path from the board's entry.
+
+## What the design should exercise
+
+The board tour reads every width from the board. After `open Board`, `num_leds`, `num_switches`, `num_keys` and `num_seven_segment` come from it:
+
+- the LEDs mirror the switches with SW0 down, and run a scanner across the whole LED bank with SW0 up
+- the two leftmost displays count seconds, and the displays from the rightmost show the switches in hex, as many digits as fit
+- holding the first key freezes the scanner, and holding the second blanks the LEDs
+
+Check each of these on the new board. A board with fewer than two keys, or with no displays, needs the board tour changed so it still runs there. Don't use literal bit widths.
+
+An example for parts only this board has goes in `examples/myboard/<name>/`, and names the board directly, e.g., `Design.Make (Quartzite_myboard.Myboard)`. Make each part visibly do something distinct: every extra LED bank, every clock input (e.g., one blinker counted on each), and every peripheral you added.
+
+## Its tests
+
+The tests in `examples/common/board_tour/test/` run for the board in `BOARD` and print what that board shows, so their expected output is for the DE10-Lite. The tests that run the board tour on every board use a copy built for each board, in `test/examples/board_tour_<board>/`. Add one for the new board: copy another board's `dune` file and change the board id and the library name.
+
+```lisp
+(copy_files# ../../../examples/common/board_tour/board_tour.ml)
+
 (library
- (name board_tour_de2_115)
- (modules board_tour)
- (libraries base hardcaml quartzite quartzite_de2_115)
+ (name board_tour_myboard)
+ (libraries base hardcaml quartzite quartzite_boards)
  (preprocess
   (pps ppx_hardcaml ppx_jane)))
 
-(executable
- (name main)
- (modules main)
- (libraries board_tour_de2_115))
+(rule
+ (with-stdout-to
+  target.ml
+  (run %{exe:../../../bin/boards/target_ml.exe} myboard)))
 ```
 
-Library names are global in a dune workspace, so suffix the example with the board name.
-
-The Makefile sets the project and target name, then relies on the shared targets in `examples/example.mk`:
-
-```make
-PROJECT := board_tour
-TARGET  := examples/de2_115/board_tour/main.exe
-
-include ../../example.mk
-```
-
-`make flash` writes to on-FPGA configuration flash on the DE10-Lite and to a serial flash device on the DE2-115, so a board whose text differs sets `FLASH_TARGET` as well, before the include line. Nothing else in an example's Makefile should vary.
-
-### Good Practice for Example Designs:
-
-Make each part of the board visibly do something distinct:
-
-- every switch and every LED, e.g., LEDs mirroring switches, and a scanner across the whole LED bank to prove the width
-- every key, e.g., each key lighting its own LED, and one freezing something
-- every display, e.g., switches shown in hex, and a seconds counter
-- every clock input, e.g., one blinker counted on each
-- every peripheral you added
-
-Don't use literal bit widths. After `open Board`, `num_leds`, `num_switches`, `num_keys` and `num_seven_segment` come from the board. Peripherals should also have their widths defined by the board (not as a magic number in the example design). The DE2-115 board tour's key parts:
+Then add the board to `test/test_shared_board_tour.ml`, which runs `Shared.board_tour` in simulation with the board's switch and display counts. Build the design at a slow clock, and pass the simulator the same clock:
 
 ```ocaml
-module Board = Design.Make (Quartzite_de2_115.De2_115)
-open Board
-
-let blink ~domain =
-  let half_second = Utilities.With_domain.strobe_hz ~domain ~hz:2.0 in
-  reg_fb (Domain.reg_spec domain) ~enable:half_second ~width:1 ~f:( ~: )
-;;
-
-let create ?spec ?(other_specs = Quartzite_de2_115.Clocks.clocks) (i : Signal.t I.t) =
-  let domain = primary_domain ?spec i in
-  ...
-  let heartbeats =
-    [ blink ~domain
-    ; blink
-        ~domain:
-          (Domain.create ~clock:i.other_clocks.clk2 ~clear:gnd ~spec:other_specs.clk2)
-    ; blink
-        ~domain:
-          (Domain.create ~clock:i.other_clocks.clk3 ~clear:gnd ~spec:other_specs.clk3)
-    ]
+let%expect_test "the Myboard board tour suite passes in simulation" =
+  let module Sim = Board_sim.Make (Quartzite_myboard.Myboard) in
+  let sim =
+    Sim.create_simple
+      ~clock:(slow Quartzite_myboard.Myboard.primary_clock)
+      (Board_tour_myboard.Board_tour.create
+         ~spec:(slow Quartzite_myboard.Myboard.primary_clock))
   in
-  ...
-```
-
-### Its tests
-
-Build at a slow clock, and pass the simulator the same clock:
-
-```ocaml
-let spec = { Board.primary_clock with frequency_hz = 100 }
-let slow (clock : Quartzite.Clock.t) = { clock with frequency_hz = 100 }
-
-let other_specs = Quartzite_de2_115.Clocks.map Quartzite_de2_115.Clocks.clocks ~f:slow
-
-let start () =
-  let sim = Sim.create_simple ~clock:spec (create ~spec ~other_specs) in
   Sim.release_reset sim;
-  sim
+  Shared.board_tour
+    (module Sim)
+    sim
+    ~num_switches:Quartzite_myboard.Myboard.num_switches
+    ~num_seven_segment:Quartzite_myboard.Myboard.num_seven_segment;
+  [%expect {| |}]
 ;;
 ```
 
-Then write a test per behaviour in [What the design should exercise](#what-the-design-should-exercise), asserting on meaning: characters on displays through `Sim.displays`, the board through `Sim.to_ascii`, a peripheral through `Sim.Physical.peripheral_outputs`.
+## Message policy
 
-### `main.ml` and message policy
-
-```ocaml
-open Board_tour_de2_115.Board_tour.Board
-
-let message_policy =
-  Message_policy.create
-    [ Message_policy.allow
-        13024
-        ~because:"output pins stuck at VCC or GND: the header for the ones below"
-    ; Message_policy.allow 13410 ~because:"HEX5, LEDG5 and LEDG4 are tied off ..."
-    ; Message_policy.allow
-        15714
-        ~because:"incomplete I/O assignments: \"Missing drive strength and slew rate\" ..."
-    ]
-;;
-
-let () =
-  main_simple
-    ~message_policy
-    (Board_tour_de2_115.Board_tour.create ?spec:None ?other_specs:None)
-;;
-```
-
-The policy holds only the permitted messages this design causes. `main` combines in `Message_policy.always_allowed` and the board's `message_policy`, so those (292013 and 169177 in the DE2-115 case) are not written here.
+The board tour's `main.ml` allows the messages the design causes on any board: 13024 and 13410, outputs tied to a constant. `main` combines in `Message_policy.always_allowed` and the board's own `message_policy`, so a message every design on the new board raises (on the DE2-115, 15714 and 169177) goes in the board's `message_policy`, not in the example.

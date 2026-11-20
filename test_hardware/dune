@@ -23,7 +23,7 @@
   quartzite
   quartzite_de10_lite
   quartzite_de2_115
-  board_tour
+  board_tour_de10_lite
   board_tour_de2_115
   hardware_shared)
  (preprocess

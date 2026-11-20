@@ -11,7 +11,8 @@ A change will definitely not be accepted without sufficient tests (and them all 
 | `test/test_de10_lite.ml`, `test/test_de2_115.ml` | checks and output specific to one board                                         |
 | `test/golden/`                                   | the generated `.qsf`, `.sdc`, `.qpf` and Verilog for each board                 |
 | `test/reference/`                                | committed Quartus output and vendor files that the tests read                   |
-| `examples/*/test/`                               | each example's own tests, through `Board.Sim`                                   |
+| `examples/*/*/test/`                             | each example's own tests, through `Board.Sim`                                   |
+| `test/examples/`                                 | examples from `examples/common/` built for each board, for tests that run both  |
 | `test_hardware/`                                 | hardware-in-the-loop tests, run by `dune build @hardware` with a board attached |
 
 `(modules :standard \ gen_golden)` picks up every module, so adding `test/test_foo.ml` is all a new test file needs. There is no special test runner and they do not need to be registered anywhere else.

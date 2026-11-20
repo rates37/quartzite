@@ -71,11 +71,13 @@ module type Dac = sig
 
   val drive : pixel_clock:Signal.t -> active:Signal.t -> Signal.t O.t
   val sdc_constraints : Pixel_clock.t -> video_ports:string list -> Sdc.t list
+  val message_policy : Message_policy.t
 end
 
 module Resistor_ladder = struct
   module O = Interface.Empty
 
+  let message_policy = Message_policy.empty
   let drive ~pixel_clock:_ ~active:_ = Interface.Empty.None
 
   let sdc_constraints pixel_clock ~video_ports =

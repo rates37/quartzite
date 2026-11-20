@@ -14,9 +14,9 @@ quartzite program -sof _build/default/quartus/build/output_files/hello.sof
 In this repository's examples, use the Makefile (todo: remove this):
 
 ```bash
-make -C examples/de10_lite/board_tour compile  # build only
-make -C examples/de10_lite/board_tour program  # build then program
-make -C examples/de10_lite/board_tour flash  # build then write the flash
+make -C examples/common/board_tour compile  # build only
+make -C examples/common/board_tour program  # build then program
+make -C examples/common/board_tour flash  # build then write the flash
 ```
 
 Use dune for your own designs, since it is what `init` sets up and it knows when a rebuild is needed. The Makefiles inefficiently rebuild every time.

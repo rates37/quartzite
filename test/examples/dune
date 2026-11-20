@@ -1,0 +1,5 @@
+; The frame writer for the vga_bars copies in the directories below.
+
+(executable
+ (name write_vga_bars_frame)
+ (libraries core vga_bars_de10_lite vga_bars_de2_115))

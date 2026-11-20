@@ -1,4 +1,4 @@
-(* The board tours' shared tests. In simulation and on whichever boards are attached.
+(* The board tour's shared tests. In simulation and on whichever boards are attached.
 
    Run with [dune build @hardware]. For each board: the suite in [Shared] runs against
    [Board_sim]. Then, if a Quartus install and that board are found then the board tour is
@@ -17,6 +17,14 @@ module Run (B : Board_intf.S) = struct
   module Sim = Board_sim.Make (B)
   module Hardware = Board_hardware.Make (B)
   module Project = Project.Make (B)
+
+  let suite runtime t =
+    Shared.board_tour
+      runtime
+      t
+      ~num_switches:B.num_switches
+      ~num_seven_segment:B.num_seven_segment
+  ;;
 
   let sim design =
     let sim = Sim.create_simple ~clock:(slow B.primary_clock) design in
@@ -64,16 +72,16 @@ let fail ~board error =
 let () =
   let toolchain = Toolchain.find () in
   let de10_design =
-    Board_tour.create ~spec:(slow Quartzite_de10_lite.De10_lite.primary_clock)
+    Board_tour_de10_lite.Board_tour.create
+      ~spec:(slow Quartzite_de10_lite.De10_lite.primary_clock)
   in
-  Shared.de10_lite_board_tour (module De10_lite.Sim) (De10_lite.sim de10_design);
+  De10_lite.suite (module De10_lite.Sim) (De10_lite.sim de10_design);
   report ~board:"DE10-Lite" ~backend:"simulation";
   let de2_design =
     Board_tour_de2_115.Board_tour.create
       ~spec:(slow Quartzite_de2_115.De2_115.primary_clock)
-      ~other_specs:(Quartzite_de2_115.Clocks.map Quartzite_de2_115.Clocks.clocks ~f:slow)
   in
-  Shared.de2_115_board_tour (module De2_115.Sim) (De2_115.sim de2_design);
+  De2_115.suite (module De2_115.Sim) (De2_115.sim de2_design);
   report ~board:"DE2-115" ~backend:"simulation";
   match toolchain with
   | Error _ ->
@@ -81,24 +89,27 @@ let () =
     skip ~board:"DE2-115" "no Quartus install found"
   | Ok toolchain ->
     (match
-       De10_lite.hardware toolchain (Board_tour.create ?spec:None) ~project:"board_tour"
+       De10_lite.hardware
+         toolchain
+         (Board_tour_de10_lite.Board_tour.create ?spec:None)
+         ~project:"board_tour"
      with
      | None -> skip ~board:"DE10-Lite" "no board attached"
      | Some (Error error) -> fail ~board:"DE10-Lite" error
      | Some (Ok board) ->
-       Shared.de10_lite_board_tour (module De10_lite.Hardware) board;
+       De10_lite.suite (module De10_lite.Hardware) board;
        De10_lite.Hardware.close board;
        report ~board:"DE10-Lite" ~backend:"hardware");
     (match
        De2_115.hardware
          toolchain
-         (Board_tour_de2_115.Board_tour.create ?spec:None ?other_specs:None)
+         (Board_tour_de2_115.Board_tour.create ?spec:None)
          ~project:"board_tour"
      with
      | None -> skip ~board:"DE2-115" "no board attached"
      | Some (Error error) -> fail ~board:"DE2-115" error
      | Some (Ok board) ->
-       Shared.de2_115_board_tour (module De2_115.Hardware) board;
+       De2_115.suite (module De2_115.Hardware) board;
        De2_115.Hardware.close board;
        report ~board:"DE2-115" ~backend:"hardware")
 ;;

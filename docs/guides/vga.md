@@ -41,7 +41,7 @@ open Board
 let timing = Quartzite_drivers.Vga.Timing.vga_640x480_60
 ```
 
-Moving the design to the DE2-115 is these two lines with `de2_115` in place of `de10_lite`. The `vga_bars`, `vga_console` and `vga_trails` examples have a copy for each board, and the copies differ only there.
+Moving the design to the DE2-115 is these two lines with `de2_115` in place of `de10_lite`. The `vga_bars`, `vga_console` and `vga_trails` examples in `examples/common/` write them once, as `Design.Make (Target.Board)` and `Target.Board.Peripherals.Vga`, with `Target` written from `BOARD`. See [the examples](../../examples/README.md#choosing-the-board).
 
 ### Generating an image from a function:
 
@@ -101,7 +101,7 @@ To pick between colours, use `Vga.Rgb.Of_signal.mux2` and `Vga.Rgb.Of_signal.mux
 
 ## A text console
 
-`examples/<board>/vga_console` is the reference for this design. Bytes arrive on the JTAG UART and appear as characters on an 80-column, 30-row screen:
+`examples/common/vga_console` is the reference for this design. Bytes arrive on the JTAG UART and appear as characters on an 80-column, 30-row screen:
 
 ```ocaml
 let create scope (i : Signal.t I.t) =
@@ -345,7 +345,7 @@ Both follow the raster only once the layer's `pixel` is applied through `compose
 
 ### An example: `vga_console`
 
-`examples/<board>/vga_console` draws its text layer over a band layer. The band is opaque everywhere: blue on the bottom text row, where new lines appear once the screen is full, and black above it:
+`examples/common/vga_console` draws its text layer over a band layer. The band is opaque everywhere: blue on the bottom text row, where new lines appear once the screen is full, and black above it:
 
 ```ocaml
 let bottom_row_top = timing.v_visible - (timing.v_visible / Text.rows timing) in
@@ -371,7 +371,7 @@ The glyphs are opaque and their background is not, so typed text on the bottom r
 
 ### An example: `vga_trails`
 
-`examples/<board>/vga_trails` uses a framebuffer, its frame tick and a second layer together. A pen bounces round a 160x120 framebuffer at 4 bits per pixel and writes its trail into it, changing colour at each bounce:
+`examples/common/vga_trails` uses a framebuffer, its frame tick and a second layer together. A pen bounces round a 160x120 framebuffer at 4 bits per pixel and writes its trail into it, changing colour at each bounce:
 
 - Each `frame_tick` from `Framebuffer.layer_with_status` loads a count of steps, 1 to 16 from SW3:SW0. The pen then takes one step per cycle of the design's clock until the count runs out, so its speed is in steps per displayed frame on any monitor.
 - A crosshair layer of latency 0 is composed over the framebuffer, so the pen is marked without writing into the picture. The pen's position is on the design's clock and the crosshair runs on the pixel clock. The pen moves only just after a frame tick, at the start of the vertical blanking, and the crosshair copies the position at the first visible pixel, 45 lines later, when it is no longer changing.
@@ -413,7 +413,7 @@ Vga.Sim.write_ppm monitor ~dir:"frames"
 
 `write_ppm` writes `frame_0000.ppm` and on. `Vga.Sim.ppm monitor n` gives frame `n` as a string, for a test that checks pixels.
 
-This is `frame_0000.ppm` from the DE10-Lite `vga_bars` example:
+This is `frame_0000.ppm` from the `vga_bars` example on the DE10-Lite:
 
 <img src="../img/vga-bars-frame.png" alt="A frame from the vga_bars simulation: eight colour bars over a 16-step grey ramp" width="480" />
 
@@ -439,7 +439,7 @@ Quartus raises some warnings for VGA designs that a design's message policy has 
 | Code         | When                          | Why it is fine                                                                                                                                                |
 | ------------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 13024, 13410 | every design                  | outputs tied to a constant, such as the VGA pins of a design that does not use VGA, or `vga_sync_n` on the DE2-115                                            |
-| 15064        | any VGA design on the DE2-115 | the DAC's clock pin leaves the PLL through ordinary routing. Combine `Quartzite_drivers.Vga.Adv7123.message_policy` into the design's policy, which allows it |
+| 15064        | any VGA design on the DE2-115 | the DAC's clock pin leaves the PLL through ordinary routing. Combine the board's `Peripherals.Vga_config.Dac.message_policy` into the design's policy, which allows it on a board whose DAC raises it and is empty on the rest |
 | 276027       | `Text_mode`, `Framebuffer`    | the memory has a port on each clock. A cell written while the picture reads it shows wrong for one frame at most                                              |
 | 18550        | `vga_console`                 | the JTAG UART's send FIFO, which a design that sends nothing back never writes to                                                                             |
 

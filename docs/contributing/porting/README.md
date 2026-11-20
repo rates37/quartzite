@@ -62,11 +62,11 @@ test/
   gen_golden.ml, dune              the golden rules for the board
   test_cli.ml                      the board in [boards] and the IDCODE lookup
 
-examples/myboard/board_tour/       a design using the whole board, with tests
-examples/myboard/jtag_registers/   host reads and writes over JTAG
-examples/myboard/probe_counter/    In-System Sources and Probes
-examples/myboard/jtag_console/     a console in nios2-terminal
-bin/main.ml, bin/dune              the board in the command line's registry
+bin/boards/quartzite_boards.ml     the board in the list the command line and examples share
+bin/boards/dune                    the board's library
+examples/myboard/                  only for an example that uses a part of this board alone
+
+test/examples/board_tour_myboard/  the board tour built for the board, for the tests below
 
 test_hardware/shared.ml            the board tour's suite, run on both backends
 test_hardware/test_board_tour.ml   the board, in the @hardware runner
@@ -106,7 +106,7 @@ Board:
 - [ ] `peripherals.ml` / `.mli`: `Peripheral.None` or all the peripherals present on the board
 - [ ] `<board>.ml`: `Basic` complete, `Board.Make`, aliases re-exported
 - [ ] `<board>.mli`: written out, module aliases, documented
-- [ ] `bin/main.ml` entry and `bin/dune` library exist
+- [ ] `bin/boards/quartzite_boards.ml` entry and `bin/boards/dune` library exist
 
 Tests:
 
@@ -116,7 +116,7 @@ Tests:
 - [ ] goldens: `gen_golden.ml`, six rules, `test/golden/<board>.*` reviewed and promoted
 - [ ] `test/test_<board>.ml`: identity assertions, facts, peripherals, negative controls
 - [ ] `test/test_cli.ml`: summary and IDCODE
-- [ ] `examples/<board>/board_tour` with tests and a mode whose outputs settle
+- [ ] `test/examples/board_tour_<board>`, a copy of the dune file of another board's, with the board id changed
 - [ ] the board tour's suite in `test_hardware/shared.ml`
 - [ ] the suite in simulation in `test/test_shared_board_tour.ml`
 - [ ] the board in `test_hardware/test_board_tour.ml` and `test_hardware/dune`
@@ -124,13 +124,13 @@ Tests:
 
 Hardware:
 
-- [ ] board tour (or other examples) compile, the warnings allowlist researched, justified, and commented
+- [ ] the examples in `examples/common/` compile with `BOARD=<board>`, and any warning they raise on this board alone is researched and allowed in the board's `message_policy`
 - [ ] `quartzite doctor` names the board
 - [ ] every switch, key, LED, digit, clock and peripheral tested and functional on a real board
 - [ ] flashed and booted after a power cycle (if board/chip supports it)
 - [ ] PLL factors match, ROM contents read back, block RAM denominator matches
 - [ ] `init -board <board>` builds, tests, compiles, and programs
-- [ ] `jtag_registers`, `probe_counter` and `jtag_console` ported and passing (see [Host access over JTAG](on-hardware.md#host-access-over-jtag))
+- [ ] `jtag_registers`, `probe_counter` and `jtag_console` passing with `BOARD=<board>` (see [Host access over JTAG](on-hardware.md#host-access-over-jtag))
 - [ ] `dune build @hardware` passes for the board with it attached, output is included in the pull request ([Hardware-in-the-loop tests](on-hardware.md#hardware-in-the-loop-tests))
 - [ ] `make hil` in the board tour (or other example(s)) builds and programs successfully
 

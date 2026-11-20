@@ -7,10 +7,10 @@
 ### Build the Quartus project
 
 ```bash
-make -C examples/myboard/board_tour compile
+make -C examples/common/board_tour compile BOARD=myboard
 ```
 
-`compile` emits the project into `examples/myboard/board_tour/build/` (gitignored), runs the full flow, prints the report, and applies the allowlist.
+`compile` emits the project into `examples/common/board_tour/build/myboard/` (gitignored), runs the full flow, prints the report, and applies the allowlist.
 
 ### Compile and read the warnings
 
@@ -28,7 +28,7 @@ A compile that finishes but emits an unlisted warning ends like this:
 Look each one up before allowing it. Most point at a report panel:
 
 ```bash
-grep -n "I/O Assignment Warnings" -A12 examples/myboard/board_tour/build/output_files/board_tour.fit.rpt
+grep -n "I/O Assignment Warnings" -A12 examples/common/board_tour/build/myboard/output_files/board_tour.fit.rpt
 ```
 
 ```
@@ -51,7 +51,7 @@ A critical warning or error is never allowed. An error 169026 or 169027 means a 
 When the codes are understood and you decide to allow them, add the design's own to `main.ml` and any the whole board emits to the board, then confirm against the finished compile without compiling again. The `report` command takes the full list, since it goes straight to `Report` and adds nothing:
 
 ```bash
-dune exec bin/main.exe -- report -dir examples/myboard/board_tour/build/output_files \
+dune exec bin/main.exe -- report -dir examples/common/board_tour/build/myboard/output_files \
   -project board_tour -allow 13024,13410,15714,169177,292013
 ```
 
@@ -91,7 +91,7 @@ Check the following:
 ```bash
 dune exec bin/main.exe -- cables
 dune exec bin/main.exe -- doctor
-make -C examples/myboard/board_tour program
+make -C examples/common/board_tour program BOARD=myboard
 ```
 
 `doctor` should end with your board's name:
@@ -119,7 +119,7 @@ Then watch the board, and go through every behaviour from [What the design shoul
 Then persistence. `flash` erases whatever the configuration device holds:
 
 ```bash
-make -C examples/myboard/board_tour flash
+make -C examples/common/board_tour flash BOARD=myboard
 ```
 
 On a Cyclone this converts to a `.jic` and writes it through a serial flash loader:
@@ -234,32 +234,19 @@ The generated design mirrors the switches on the LEDs, counts seconds on HEX1:HE
 - The device must have an SLD hub, which every Intel FPGA with JTAG does. Probes are `altsource_probe` instances. The JTAG master and the UART are Platform Designer systems that quartzite writes as a `.qsys` and Quartus generates during analysis and synthesis.
 - The `.qsys` takes the family and part from the board: `Family.to_string` for the family, `Board_intf.S.device` for the part, and the part's last digit as the speed grade. A new family whose `to_string` is not Platform Designer's spelling should fail in the generation step, near the start of analysis and synthesis. A part whose ordering code does not end in its speed grade needs `speed_grade` in `jtag_master.ml` and `jtag_uart.ml` changed.
 
-Port one or more of the host examples to your board and run each. You can work by copying the DE2-115 directories, changing the board module, the library names and the paths, and set the message policy reasons from your first compile:
+Build the host examples in `examples/common/` for your board and run each. If a compile raises a message the examples do not allow on the other boards, look it up as in [Compile and read the warnings](#compile-and-read-the-warnings), and allow it in the board's `message_policy` if every design on the board raises it.
 
 ```bash
-cp -r examples/de2_115/jtag_registers examples/myboard/   # then edit as below
-```
-
-| File       | Change                                                           |
-| ---------- | ---------------------------------------------------------------- |
-| `*.ml`     | `Quartzite_de2_115.De2_115` to your board module                 |
-| `dune`     | the board library, and suffix every library name with your board |
-| `main.ml`  | the library name, and the reasons in the message policy          |
-| `Makefile` | the example path, and `FLASH_TARGET` if your board needs it      |
-
-Then, with the board attached:
-
-```bash
-make -C examples/myboard/jtag_registers program host
-make -C examples/myboard/probe_counter program host
-make -C examples/myboard/jtag_console program terminal
+make -C examples/common/jtag_registers program host BOARD=myboard
+make -C examples/common/probe_counter program host BOARD=myboard
+make -C examples/common/jtag_console program terminal BOARD=myboard
 ```
 
 | Example          | Passes when                                                                                                                         |
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `jtag_registers` | the LEDs walk, `LEDs read back as` matches what was written, and the block RAM shows 0 mismatches                                   |
 | `probe_counter`  | `count` rises about 16 times faster at rate 16 than at rate 1, and `cycles` rises by about the primary clock's frequency per second |
-| `jtag_console`   | the greeting appears, what you type echoes, Enter starts a new line, and HEX1:HEX0 show the last byte                               |
+| `jtag_console`   | the greeting appears, what you type echoes, Enter starts a new line, and the two rightmost displays show the last byte               |
 
 `nios2-terminal` reads keys only from a real terminal, so run the console check by hand. system-console's `bytestream` service sends and receives the same bytes from a script, as per [Host communication](../../guides/host-communication.md#a-console-jtag_uart).
 
@@ -267,61 +254,29 @@ Each compile also checks two things for you: the JTAG pins (`altera_reserved_tdi
 
 ### Hardware-in-the-loop tests
 
-[Hardware-in-the-loop tests](../../guides/hardware-in-the-loop.md) run one suite, written against `Board_intf.Runtime`, against `Board_sim` and against the board running a HIL build. A port adds its board tour's suite and runs it on the board.
+[Hardware-in-the-loop tests](../../guides/hardware-in-the-loop.md) run one suite, written against `Board_intf.Runtime`, against `Board_sim` and against the board running a HIL build. A port runs the board tour's suite, `Shared.board_tour`, on the new board.
 
 \*\*The board must fit the harness. `Hil` gives each board the same register map: magic, layout, switches, keys, LEDs, then one register per display. Each of switches, keys and LEDs is one 32-bit register, and the map has 16 words. So a board can have up to 32 switches, 32 keys, 32 LEDs and 11 displays, and up to 255 of each fits the `layout` word. A board past those limits raises when the HIL build elaborates. Raising `address_bits` in `hil.ml`, or splitting a bank across registers, is a change to core, and [When the board does not fit the abstraction](before-you-start.md#when-the-board-does-not-fit-the-abstraction) applies.
 
-### 1. Write the suite
+### 1. The suite
 
-Write the suite in `test_hardware/shared.ml`, from the checks already there. Each check sets inputs, waits `settle`, and asserts on settled outputs, so it passes on a board that runs the whole time:
+`Shared.board_tour` in `test_hardware/shared.ml` checks the board tour on any board from its switch and display counts: the mirror, the second key blanking the LEDs, the switches in hex on the displays, and the counter restarting on `reset`. Each check sets inputs, waits `settle`, and asserts on settled outputs, so it passes on a board that runs the whole time.
 
-```ocaml
-(* The MyBoard board tour: SW0 down mirrors the switches onto the LEDs, KEY1 blanks
-   them, and HEX3 to HEX0 show the switches in hex. *)
-let myboard_board_tour
-  (type a)
-  (runtime : (module Board_intf.Runtime with type t = a))
-  (t : a)
-  =
-  let pattern = 0x3A6 in (* SW0 down: the mirror mode *)
-  switches_mirror runtime t ~pattern;
-  key_blanks_leds runtime t ~key:1 ~pattern;
-  displays_show runtime t ~pattern ~expected:[ 2, '3'; 1, 'A'; 0, '6' ]
-;;
-```
-
-Pick `pattern` so each display shows a different character, and so a swapped pair of switches or digits fails. Only use checks that hold for your board tour. Write a new check in `shared.ml` for a behaviour the existing ones do not cover, and keep it to settled state: never assert on a scanner's position or a counter's value at a moment.
+To check a part only your board has, write a new check in `shared.ml` and keep it to settled state: never assert on a scanner's position or a counter's value at a moment.
 
 ### 2. Run it in simulation in `dune runtest`
 
-In `test/test_shared_board_tour.ml`:
-
-```ocaml
-let%expect_test "the MyBoard board tour suite passes in simulation" =
-  let module Sim = Board_sim.Make (Quartzite_myboard.Myboard) in
-  let sim =
-    Sim.create_simple
-      ~clock:(slow Quartzite_myboard.Myboard.primary_clock)
-      (Board_tour_myboard.Board_tour.create
-         ~spec:(slow Quartzite_myboard.Myboard.primary_clock))
-  in
-  Sim.release_reset sim;
-  Shared.myboard_board_tour (module Sim) sim;
-  [%expect {| |}]
-;;
-```
-
-An empty expectation is a pass: a failing check raises and prints what it read. Add `quartzite_myboard` and `board_tour_myboard` to `test/dune`.
+Add the board tour built for your board, `test/examples/board_tour_myboard/`, and the simulation test in `test/test_shared_board_tour.ml`, as in [Its tests](an-example.md#its-tests). An empty expectation is a pass: a failing check raises and prints what it read. Add `quartzite_myboard` and `board_tour_myboard` to `test/dune`.
 
 ### 3. Add the board to the `@hardware` runner
 
-In `test_hardware/test_board_tour.ml`, and its two libraries to the executable's `libraries` in `test_hardware/dune`:
+In `test_hardware/test_board_tour.ml`, and its two libraries to the executable's `libraries` in `test_hardware/dune`. `Run` applies the suite with the board's counts as `suite`:
 
 ```ocaml
 module Myboard = Run (Quartzite_myboard.Myboard)
 
 (* in [let () = ...], after the other boards' simulation runs *)
-Shared.myboard_board_tour
+Myboard.suite
   (module Myboard.Sim)
   (Myboard.sim
      (Board_tour_myboard.Board_tour.create ~spec:(slow Quartzite_myboard.Myboard.primary_clock)));
@@ -332,7 +287,7 @@ report ~board:"MyBoard" ~backend:"simulation";
  | None -> skip ~board:"MyBoard" "no board attached"
  | Some (Error error) -> fail ~board:"MyBoard" error
  | Some (Ok board) ->
-   Shared.myboard_board_tour (module Myboard.Hardware) board;
+   Myboard.suite (module Myboard.Hardware) board;
    Myboard.Hardware.close board;
    report ~board:"MyBoard" ~backend:"hardware")
 ```
@@ -369,4 +324,4 @@ Put this output in the pull request. A failure prints the check, what it read an
 
 A HIL build ignores the physical switches and keys, and the host drives them. Flipping a switch during the run has no effect. The LEDs and displays still show what the design drives, so you can watch the suite run in real time.
 
-Also run `make -C examples/myboard/board_tour hil` once. It builds a HIL bitstream through the example's own `main` and message policy, into `build-hil/`, and checks the `-hil` flag combines `Hil.message_policy` in.
+Also run `make -C examples/common/board_tour hil BOARD=myboard` once. It builds a HIL bitstream through the example's own `main` and message policy, into `build/myboard-hil/`, and checks the `-hil` flag combines `Hil.message_policy` in.

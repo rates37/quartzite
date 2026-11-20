@@ -10,9 +10,10 @@
 | `src/devices/cyclone4/`    | library `quartzite.cyclone4`: the Cyclone IV E family and its parts                                                            |
 | `src/drivers/`             | library `quartzite.drivers`: the drivers boards share, each with a simulation model                                            |
 | `src/boards/<board>/`      | library `quartzite.<board>`: one board's pin table, clocks and peripherals                                                     |
-| `bin/`                     | the `quartzite` command line. The commands are in the private library `quartzite_cli`, and the list of boards is `bin/main.ml` |
+| `bin/`                     | the `quartzite` command line. The commands are in the private library `quartzite_cli`, and the list of boards, shared with the examples, is `bin/boards/` |
 | `templates/`               | the project `quartzite init` writes, embedded into the binary by `bin/dune`                                                    |
-| `examples/<board>/<name>/` | runnable designs to demonstrate functionality                                                                                  |
+| `examples/common/<name>/`  | runnable designs for any supported board, picked with `BOARD=`                                                                 |
+| `examples/<board>/<name>/` | runnable designs written for one board                                                                                         |
 | `test/`                    | the library's tests, one inline-test library                                                                                   |
 | `test/golden/`             | the generated files for each board, compared on every test run                                                                 |
 | `test/reference/`          | committed Quartus output and vendor files the tests read                                                                       |

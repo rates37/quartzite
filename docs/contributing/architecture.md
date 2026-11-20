@@ -71,7 +71,7 @@ module _ : Board_intf.S = De10_lite
 
 ### The list of boards
 
-The list of boards the command line knows is in `bin/main.ml` with one entry per board. A new board also adds its library to `bin/dune`, and to `test/dune` for its tests.
+The list of boards is in `bin/boards/quartzite_boards.ml` with one entry per board. The command line takes it, and so do the examples in `examples/common/`, whose dune rule writes `target.ml` from the entry `BOARD` names. A new board also adds its library to `bin/boards/dune`, and to `test/dune` for its tests.
 
 ## Peripherals
 

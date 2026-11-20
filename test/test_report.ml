@@ -1,7 +1,7 @@
 (* The report parser. Using real Quartus 18.1 output snippets/reports.
 
    The fixtures are named blinker, the project name Quartus compiled, which appears inside
-   the files. They came from examples/de10_lite/board_tour. *)
+   the files. They came from the DE10-Lite board tour example. *)
 
 open! Core
 open Quartzite

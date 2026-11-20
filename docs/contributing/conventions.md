@@ -56,7 +56,7 @@ Four kinds of file don't have an `.mli`:
 - a module made only of functor applications, such as `src/core/design.ml`, where a signature would seal the results
 - a `*_intf.ml`, which is signatures already (`board_intf.ml`, `device_intf.ml`, `pll_intf.ml`, `attribute_intf.ml`, `adc_intf.ml`, `ufm_intf.ml`)
 - a module under `src/devices/*/`: either one application of a core functor (`device_10m50.ml`, `pll.ml`, `attribute.ml`) or an implementation of an `_intf` signature that carries the documentation (`device.ml`, `adc.ml`, `ufm.ml`)
-- a program: `bin/main.ml`, everything under `examples/`, and `test/`
+- a program: `bin/main.ml`, `bin/boards/target_ml.ml`, everything under `examples/`, and `test/`
 
 Never seal a board or a peripheral with a signature. See [Architecture](architecture.md#boards).
 

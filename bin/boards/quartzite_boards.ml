@@ -1,0 +1,15 @@
+open Quartzite_cli
+
+let all : Board_entry.t list =
+  [ { id = "de10_lite"
+    ; library = "quartzite.de10_lite"
+    ; module_path = "Quartzite_de10_lite.De10_lite"
+    ; board = (module Quartzite_de10_lite.De10_lite)
+    }
+  ; { id = "de2_115"
+    ; library = "quartzite.de2_115"
+    ; module_path = "Quartzite_de2_115.De2_115"
+    ; board = (module Quartzite_de2_115.De2_115)
+    }
+  ]
+;;

@@ -236,8 +236,8 @@ let show_sdc ~sdc =
 ;;
 
 let%expect_test "the constraints on the DE10-Lite: a resistor ladder" =
-  let open Vga_bars.Board in
-  let _, _, build_inputs = Rtl_generator.circuit Vga_bars.create in
+  let open Vga_bars_de10_lite.Vga_bars.Board in
+  let _, _, build_inputs = Rtl_generator.circuit Vga_bars_de10_lite.Vga_bars.create in
   show_sdc ~sdc:(Constraints.sdc ~build_inputs ());
   [%expect
     {|
@@ -264,9 +264,7 @@ let%expect_test "the constraints on the DE2-115: an ADV7123" =
 
 let%expect_test "the two boards' frames differ only where 4 bits cannot show the colour" =
   let read board =
-    let ppm =
-      In_channel.read_all ("../examples/" ^ board ^ "/vga_bars/test/frame_0000.ppm")
-    in
+    let ppm = In_channel.read_all ("examples/vga_bars_" ^ board ^ "/frame_0000.ppm") in
     String.drop_prefix ppm (String.length "P6\n640 480\n255\n")
   in
   let ladder = read "de10_lite" in

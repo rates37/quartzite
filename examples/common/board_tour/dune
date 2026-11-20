@@ -1,0 +1,24 @@
+; The design is a library so test/ can simulate it, with a separate executable for the
+; command line. Copy this layout for a new example.
+
+(library
+ (name board_tour)
+ (modules board_tour target)
+ (libraries base hardcaml quartzite quartzite_boards)
+ (preprocess
+  (pps ppx_hardcaml ppx_jane)))
+
+(executable
+ (name main)
+ (modules main)
+ (libraries board_tour))
+
+; target.ml names the board the design is built for, from BOARD, with an id as
+; [quartzite boards] prints it. With BOARD unset it is the DE10-Lite.
+
+(rule
+ (target target.ml)
+ (action
+  (with-stdout-to
+   %{target}
+   (run %{exe:../../../bin/boards/target_ml.exe} %{env:BOARD=de10_lite}))))
