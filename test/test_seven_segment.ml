@@ -189,3 +189,20 @@ let%expect_test "the decimal point" =
     blank + pt   port 0b01111111 -> reads ' ', decimal point on
     |}]
 ;;
+
+let%expect_test "[to_char] reads the letters a design spells with [of_pattern]" =
+  List.iter [ "eg"; "g"; "adefg" ] ~f:(fun pattern ->
+    let port = physical_port (Seven_segment.of_pattern (module Bits) pattern) in
+    printf
+      "%-6s -> %s\n"
+      pattern
+      (match Seven_segment.to_char port with
+       | Some character -> Printf.sprintf "%C" character
+       | None -> "unreadable"));
+  [%expect
+    {|
+    eg     -> 'r'
+    g      -> '-'
+    adefg  -> 'E'
+    |}]
+;;

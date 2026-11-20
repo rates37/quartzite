@@ -45,7 +45,8 @@ val of_pattern : (module Comb.S with type t = 'a) -> string -> 'a t
 (** Decodes the character a display port is showing. Bits 0 to 6 are segments a to g. An
     8-bit port carries the decimal point in bit 7. A 7-bit port is a digit with no
     decimal point. Any other width raises. A dark display gives [' '], and a pattern
-    matching no character gives [None].
+    matching no character gives [None]. Besides 0 to 9 and A to F it decodes ['r']
+    (segments e and g) and ['-'] (segment g), so a test can read "Err" or "----".
 
     [active_low] covers the common-anode wiring on most DE-series boards. It is a
     parameter because display polarity is a board property.
