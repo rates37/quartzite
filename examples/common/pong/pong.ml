@@ -1,8 +1,8 @@
 (* Pong on the VGA monitor, one player against a bot built in hardware. It builds for any
    board with VGA, at least two switches, two keys and four displays.
 
-   - The player's paddle is on the left. Hold the first key to move it down and the second
-     to move it up
+   - The player's paddle is on the left. Hold the first key to move it up and the second
+     to move it down. On a DE10-Lite held upright, the first key is the upper one
    - The bot's paddle is on the right. It follows the ball, but only once the ball crosses
      its sight line on the way towards it, and only at its top speed. The two lowest
      switches set the level, 0 to 3. A higher level moves the bot's sight line further
@@ -13,16 +13,17 @@
    - The ball starts each point at 3 pixels a frame, and each return adds one, up to 8
    - After a point the ball waits a second in the middle, and is then served towards the
      side that lost the point
-   - The four rightmost displays show the score, the player's on the left and the bot's on
-     the right
+   - The score is at the top of the screen, either side of the net, and on the four
+     rightmost displays, the player's on the left and the bot's on the right
    - The first side to 11 wins. The ball disappears and the score stays. Press either key
      for a new game
    - LED 0 is lit once the pixel clock's PLL has locked
 
    Everything runs on the pixel clock. The game moves on once a frame, on the first line of
    the vertical blanking, so the picture never shows the ball half way through a move. The
-   picture is drawn from the raster position, with no framebuffer: each pixel is lit or
-   not by comparing [x] and [y] with the positions of the ball and paddles. *)
+   picture is drawn from the raster position, with no framebuffer, in two layers: the
+   court, and the score under it. Each pixel is lit or not by comparing [x] and [y] with
+   the positions of the ball, the paddles and the segments of the score's digits. *)
 
 open! Base
 open Hardcaml
@@ -133,7 +134,8 @@ module Game = struct
     ;;
   end
 
-  (* Adds one to two decimal digits, as in the reaction timer. 99 becomes 00. *)
+  (* Adds one to two decimal digits, 4 bits each. A low digit at 9 goes to 0 and carries
+     into the high one. 99 becomes 00. *)
   let decimal_increment value =
     let low = value.:[3, 0] in
     let high = value.:[7, 4] in
@@ -341,35 +343,128 @@ module Game = struct
   ;;
 end
 
-(* The picture: a dashed net down the middle, the two paddles and the ball, on black. The
-   ball is hidden once the game is over. *)
-let picture (game : Signal.t Game.O.t) ~x ~y =
-  let x = uresize x Game.bits in
-  let y = uresize y Game.bits in
-  let inside ~left ~top ~width ~height =
-    x >=: left &: (x <: left +:. width) &: (y >=: top) &: (y <: top +:. height)
-  in
-  let paddle ~left ~top =
-    inside
-      ~left:(of_int ~width:Game.bits left)
-      ~top
-      ~width:Game.paddle_width
-      ~height:Game.paddle_height
-  in
-  let ball =
-    inside ~left:game.ball_x ~top:game.ball_y ~width:Game.ball_size ~height:Game.ball_size
-    &: ~:(game.over)
-  in
-  let net = x >=:. 318 &: (x <=:. 321) &: ~:(y.:(4)) in
-  let white =
-    ball
-    |: paddle ~left:Game.player_x ~top:game.player_y
-    |: paddle ~left:Game.bot_x ~top:game.bot_y
-  in
-  Vga.Rgb.Of_signal.mux2
-    white
-    (Vga.of_rgb24 0xffffff)
-    (Vga.Rgb.Of_signal.mux2 net (Vga.of_rgb24 0x808080) (Vga.of_rgb24 0x000000))
+(* The picture is two layers, composed with the court on top:
+
+   - The court: the dashed net down the middle, the two paddles and the ball. The ball is
+     hidden once the game is over. It is opaque only where it draws, so the score shows
+     through everywhere else
+   - The score: each side's score in two large digits, either side of the net at the top,
+     drawn grey on black. It is opaque everywhere, so it is the background too
+
+   Both are logic on [x], [y] and the game's registers, so both have latency 0. The ball
+   passes in front of the score. *)
+
+let white = 0xffffff
+let grey = 0x808080
+let score_grey = 0x606060
+
+(* Whether ([x], [y]) is inside a box. [left] and [top] are signals or constants. *)
+let inside ~x ~y ~left ~top ~width ~height =
+  x >=: left &: (x <: left +:. width) &: (y >=: top) &: (y <: top +:. height)
+;;
+
+let court (game : Signal.t Game.O.t) ~frame =
+  { Quartzite_drivers.Vga.Layer.latency = 0
+  ; pixel =
+      (fun ~x ~y ->
+        (* The first pixel of the first line below the visible area. *)
+        frame <== (x ==:. 0 &: (y ==:. timing.v_visible));
+        let x = uresize x Game.bits in
+        let y = uresize y Game.bits in
+        let at value = of_int ~width:Game.bits value in
+        let paddle ~left ~top =
+          inside
+            ~x
+            ~y
+            ~left:(at left)
+            ~top
+            ~width:Game.paddle_width
+            ~height:Game.paddle_height
+        in
+        let ball =
+          inside
+            ~x
+            ~y
+            ~left:game.ball_x
+            ~top:game.ball_y
+            ~width:Game.ball_size
+            ~height:Game.ball_size
+          &: ~:(game.over)
+        in
+        let net = x >=:. 318 &: (x <=:. 321) &: ~:(y.:(4)) in
+        let solid =
+          ball
+          |: paddle ~left:Game.player_x ~top:game.player_y
+          |: paddle ~left:Game.bot_x ~top:game.bot_y
+        in
+        { colour = Vga.Rgb.Of_signal.mux2 solid (Vga.of_rgb24 white) (Vga.of_rgb24 grey)
+        ; opaque = solid |: net
+        })
+  }
+;;
+
+(* A digit on the screen is drawn the way a seven-segment display draws it, from the
+   segments [Seven_segment.of_hex_nibble] lights. Each segment is a box, given here by its
+   left, top, width and height inside a digit 24 wide and 40 tall, with strokes 4 thick.
+   The order is a to g, as in [Seven_segment]. *)
+let digit_width = 24
+let digit_height = 40
+
+let segment_boxes =
+  [ 0, 0, 24, 4 (* a, top *)
+  ; 20, 0, 4, 20 (* b, top right *)
+  ; 20, 20, 4, 20 (* c, bottom right *)
+  ; 0, 36, 24, 4 (* d, bottom *)
+  ; 0, 20, 4, 20 (* e, bottom left *)
+  ; 0, 0, 4, 20 (* f, top left *)
+  ; 0, 18, 24, 4 (* g, middle *)
+  ]
+;;
+
+let score_top = 24
+
+(* The left edge of each digit: the player's two left of the net, the bot's two right of
+   it, with a gap of 8 between the digits of a score. *)
+let player_digits = [ 248; 280 ]
+let bot_digits = [ 336; 368 ]
+
+let score (game : Signal.t Game.O.t) =
+  { Quartzite_drivers.Vga.Layer.latency = 0
+  ; pixel =
+      (fun ~x ~y ->
+        let x = uresize x Game.bits in
+        let y = uresize y Game.bits in
+        let at value = of_int ~width:Game.bits value in
+        let digit ~left nibble =
+          let lit = (Seven_segment.of_hex_nibble nibble).segments in
+          List.mapi segment_boxes ~f:(fun index (box_x, box_y, width, height) ->
+            lit.:(index)
+            &: inside
+                 ~x
+                 ~y
+                 ~left:(at (left + box_x))
+                 ~top:(at (score_top + box_y))
+                 ~width
+                 ~height)
+          |> List.reduce_exn ~f:( |: )
+        in
+        (* Two decimal digits, the tens first. *)
+        let two_digits lefts value =
+          List.map2_exn
+            lefts
+            [ value.:[7, 4]; value.:[3, 0] ]
+            ~f:(fun left nibble -> digit ~left nibble)
+          |> List.reduce_exn ~f:( |: )
+        in
+        let lit =
+          two_digits player_digits game.player_score
+          |: two_digits bot_digits game.bot_score
+        in
+        { colour =
+            Vga.Rgb.Of_signal.mux2 lit (Vga.of_rgb24 score_grey) (Vga.of_rgb24 0x000000)
+        ; opaque = vdd
+        })
+  }
 ;;
 
 let create scope (i : Signal.t I.t) =
@@ -396,16 +491,13 @@ let create scope (i : Signal.t I.t) =
       { clock = pixel_domain.clock
       ; clear = pixel_domain.clear
       ; frame
-      ; down = sync i.buttons.:(0)
-      ; up = sync i.buttons.:(1)
+      ; up = sync i.buttons.:(0)
+      ; down = sync i.buttons.:(1)
       ; level = sync i.switches.:(1) @: sync i.switches.:(0)
       }
   in
   let vga =
-    Vga.create pixel_clock ~pixel:(fun ~x ~y ->
-      (* The first pixel of the first line below the visible area. *)
-      frame <== (x ==:. 0 &: (y ==:. timing.v_visible));
-      picture game ~x ~y)
+    Vga.of_layer pixel_clock (Vga.compose pixel_clock [ court game ~frame; score game ])
   in
   let score value = Seven_segment.display_hex ~digits:2 value in
   { empty_output with

@@ -29,6 +29,14 @@ let%expect_test "the court before the first serve" =
   show "bot paddle" [ 616, 208; 623, 271; 615, 240; 624, 240 ];
   (* The net is grey in dashes 16 lines long. *)
   show "net" [ 318, 0; 321, 15; 318, 16; 318, 32; 322, 0 ];
+  (* The score, 0 0 on each side. A digit is 24 by 40 with its top at 24. The player's
+     tens digit starts at x 248 and the bot's at 336. On a 0 the top (a), the left (f) and
+     the right (b) segments are lit, and the middle (g), at lines 42 to 45, is not. The grey
+     0x606060 shows as 0x666666 through the DE10-Lite's 4 bits per colour. *)
+  show "score 0, a b f" [ 248, 24; 271, 27; 270, 30; 249, 30 ];
+  show "score 0, g" [ 260, 43; 348, 43 ];
+  show "bot score 0" [ 336, 24; 359, 63; 368, 24; 391, 63 ];
+  show "between" [ 274, 30; 310, 30; 395, 30 ];
   print_string (In_channel.read_all "board.txt");
   [%expect
     {|
@@ -37,6 +45,10 @@ let%expect_test "the court before the first serve" =
     player paddle  ffffff ffffff 000000 000000 000000
     bot paddle     ffffff ffffff 000000 000000
     net            888888 888888 000000 888888 000000
+    score 0, a b f 666666 666666 666666 666666
+    score 0, g     000000 000000
+    bot score 0    666666 666666 666666 666666
+    between        000000 000000 000000
     SW    ▼▼▼▼▼▼▼▼▼▼      LEDR  ○○○○○○○○○●
     KEY   [ ] [ ]         HEX   [ ][ ][0][0][0][0]
     |}]
