@@ -21,8 +21,7 @@ Every supported board: the JTAG cable is how a board is programmed. Both parts u
 
 `Jtag_uart` sends and receives bytes between the design and a terminal on the host, over the JTAG cable. The host end is `nios2-terminal`, which ships with Quartus, and can be run with `quartzite terminal`. Intel's `altera_avalon_jtag_uart` is an Avalon-MM slave, and a small state machine in `Jtag_uart` drives it.
 
-It runs on both boards. The examples are [`examples/de10_lite/jtag_console`](../../examples/de10_lite/jtag_console) and
-[`examples/de2_115/jtag_console`](../../examples/de2_115/jtag_console). Each sends a greeting at power-up and on each press of KEY0, echoes every byte it receives, and shows the last byte on HEX1:HEX0.
+It runs on every supported board. The example is [`examples/common/jtag_console`](../../examples/common/jtag_console), built for the board in `BOARD`. It sends a greeting at power-up and on each press of the first key, echoes every byte it receives, and shows the last byte on the two rightmost displays.
 
 Consider the snippet below:
 
@@ -43,7 +42,7 @@ tx.value <== mux2 hello.valid hello.value uart.rx.value
 On the host:
 
 ```console
-$ cd examples/de10_lite/jtag_console
+$ cd examples/common/jtag_console
 $ make program
 $ make terminal    # or: quartzite terminal
 nios2-terminal: connected to hardware target using JTAG UART on cable

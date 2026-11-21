@@ -112,10 +112,10 @@ Read the slave's outputs before the clock edge, so `waitrequest` is read in the 
 
 ## `Jtag_master`
 
-`Jtag_master` gives a host program read and write access to a running design's Avalon-MM address space over the board's USB-Blaster. It runs on both boards. The examples are [`examples/de10_lite/jtag_registers`](../../examples/de10_lite/jtag_registers) and [`examples/de2_115/jtag_registers`](../../examples/de2_115/jtag_registers):
+`Jtag_master` gives a host program read and write access to a running design's Avalon-MM address space over the board's USB-Blaster. It runs on every supported board. The example is [`examples/common/jtag_registers`](../../examples/common/jtag_registers):
 
 ```bash
-cd examples/de10_lite/jtag_registers
+cd examples/common/jtag_registers
 make program      # compile and load the design
 make host         # walk the LEDs, read the switches, round-trip 1024 words of RAM
 ```
@@ -133,7 +133,7 @@ The host uses byte addresses. Each register is one 32-bit word so registers sit 
 | `0x0`                | `magic`    | read only      | always `0x515a0001`, so a host can check which design is loaded |
 | `0x4`                | `leds`     | read and write | drives the red LEDs                                             |
 | `0x8`                | `switches` | read only      | the slide switches, switch 0 in bit 0                           |
-| `0xC`                | `scratch`  | read and write | the low 16 bits show in hex on HEX3 to HEX0                     |
+| `0xC`                | `scratch`  | read and write | the low 16 bits show in hex on the four rightmost displays      |
 | `0x1000` to `0x1FFF` |            | read and write | 1024 words of block RAM                                         |
 
 #### Load the design and run the host program
@@ -141,10 +141,10 @@ The host uses byte addresses. Each register is one 32-bit word so registers sit 
 From the example's directory, with the board plugged in and powered:
 
 ```console
-$ cd examples/de2_115/jtag_registers      # or examples/de10_lite/jtag_registers
-$ make program                            # compile, then load over JTAG
+$ cd examples/common/jtag_registers
+$ make program BOARD=de2_115              # compile, then load over JTAG
 ...
-programmed .../examples/de2_115/jtag_registers/build/output_files/jtag_registers.sof
+programmed .../examples/common/jtag_registers/build/de2_115/output_files/jtag_registers.sof
 $ make host
 Connected to /devices/10CL120(Y|Z)|EP3C120|..@1#USB-0/(link)/JTAG/(110:132 v1 #0)/phy_0/master in 6.531s
 Switches: 000000000000101100
@@ -282,7 +282,7 @@ Decisions / Notes:
   `address_bits + 2` are dropped so the space repeats
 - The JTAG pins get false paths: The master's SLD node brings `altera_reserved_tdi`, `_tms` and `_tdo` into timing analysis, which reports them unconstrained otherwise `create` contributes the two `set_false_path` lines
 - `Jtag_master.message_policy`: allows warnings 10036, 10230 and 12241, which the generated master causes in every compile. Combine it into the design's policy
-- In simulation the master is idle: Cyclesim has no model of the generated HDL. In `Board_sim` the master issues no commands. To test the slave, drive it with `Avalon.Sim_master`, as `examples/de10_lite/jtag_registers/test` does
+- In simulation the master is idle: Cyclesim has no model of the generated HDL. In `Board_sim` the master issues no commands. To test the slave, drive it with `Avalon.Sim_master`, as `examples/common/jtag_registers/test` does
 
 ### The host side
 

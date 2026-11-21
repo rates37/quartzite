@@ -1,0 +1,14 @@
+; examples/common/board_tour built for one board, so a test can run it on each board in one build.
+
+(copy_files# ../../../examples/common/board_tour/board_tour.ml)
+
+(library
+ (name board_tour_de2_115)
+ (libraries base hardcaml quartzite quartzite_boards)
+ (preprocess
+  (pps ppx_hardcaml ppx_jane)))
+
+(rule
+ (with-stdout-to
+  target.ml
+  (run %{exe:../../../bin/boards/target_ml.exe} de2_115)))

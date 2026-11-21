@@ -64,21 +64,30 @@ Note: the two 50 MHz oscillators are independent. A signal from one's domain to 
 
 ## Examples
 
-| Example            | Description                                                          |
-| ------------------ | -------------------------------------------------------------------- |
-| `board_tour`       | a scanner on the LEDs, a seconds counter,  switches on the displays  |
-| `dimmer`           | a brightness ramp across the LEDs using PWM                          |
-| `pixel_clock`      | a 25.175 MHz clock from the PLL, one blinking LED per clock          |
-| `popcount`         | a design whose logic is a hand-written Verilog module                |
-| `jtag_console`     | a text console to the host over the JTAG cable                       |
-| `jtag_registers`   | registers and block RAM the host reads and writes over JTAG          |
-| `probe_counter`    | a counter read and controlled from the host, with no register map    |
-| `gpio_loopback`    | a loopback through the GPIO header with one jumper                   |
-| `arduino_loopback` | checks every Arduino header pin with a jumper wire                   |
-| `vga_bars`         | colour bars over VGA at 640x480                                      |
-| `vga_console`      | a text console on a monitor. Typed into from the host                |
-| `vga_trails`       | a pen bouncing round a framebuffer, with a crosshair layer over it   |
-| `sdram_test`       | writes and reads back every word of the SDRAM                        |
-| `tilt_meter`       | a level on the LEDs from the accelerometer                           |
+These build for any supported board with the parts they use. They are in `examples/common/<name>/`, and the DE10-Lite is the default board: `make -C examples/common/<name> program` compiles the example and programs the board.
 
-Each example is in `examples/de10_lite/<name>/`. `make -C examples/de10_lite/<name> program` compiles the example and programs the board. See [the examples](../../examples/README.md).
+| Example          | Description                                                          |
+| ---------------- | -------------------------------------------------------------------- |
+| `board_tour`     | a scanner on the LEDs, a seconds counter, switches on the displays   |
+| `reaction_timer` | a reaction timer and a stopwatch on the keys and displays            |
+| `jtag_console`   | a text console to the host over the JTAG cable                       |
+| `jtag_registers` | registers and block RAM the host reads and writes over JTAG          |
+| `probe_counter`  | a counter read and controlled from the host, with no register map    |
+| `gpio_loopback`  | a loopback through the GPIO header with one jumper                   |
+| `vga_bars`       | colour bars over VGA at 640x480                                      |
+| `vga_console`    | a text console on a monitor. Typed into from the host                |
+| `vga_trails`     | a pen bouncing round a framebuffer, with a crosshair layer over it   |
+| `pong`           | Pong against a bot built in hardware, on a monitor                   |
+
+These are written for the DE10-Lite, in `examples/de10_lite/<name>/`:
+
+| Example            | Description                                                 |
+| ------------------ | ----------------------------------------------------------- |
+| `dimmer`           | a brightness ramp across the LEDs using PWM                 |
+| `pixel_clock`      | a 25.175 MHz clock from the PLL, one blinking LED per clock |
+| `popcount`         | a design whose logic is a hand-written Verilog module       |
+| `arduino_loopback` | checks every Arduino header pin with a jumper wire          |
+| `sdram_test`       | writes and reads back every word of the SDRAM               |
+| `tilt_meter`       | a level on the LEDs from the accelerometer                  |
+
+See [the examples](../../examples/README.md).

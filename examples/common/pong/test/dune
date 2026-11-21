@@ -1,0 +1,21 @@
+; [dune test] writes the first frame the simulated monitor captures, during the first
+; serve, to _build/default/examples/common/pong/test/frame.ppm.
+
+(executable
+ (name write_frame)
+ (modules write_frame)
+ (libraries core quartzite.drivers pong))
+
+(rule
+ (targets frame.ppm board.txt)
+ (action
+  (run ./write_frame.exe)))
+
+(library
+ (name pong_test)
+ (modules test_pong test_picture)
+ (inline_tests
+  (deps frame.ppm board.txt))
+ (libraries core hardcaml pong)
+ (preprocess
+  (pps ppx_jane ppx_expect)))

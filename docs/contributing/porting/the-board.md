@@ -369,10 +369,10 @@ Document each board-specific value: which physical clock each `clkN` is, and wha
 
 ## Registering the board
 
-The command line lists boards in one place, `bin/main.ml`:
+The command line and the examples list boards in one place, `bin/boards/quartzite_boards.ml`:
 
 ```ocaml
-let boards : Board_entry.t list =
+let all : Board_entry.t list =
   [ { id = "de10_lite"
     ; library = "quartzite.de10_lite"
     ; module_path = "Quartzite_de10_lite.De10_lite"
@@ -389,20 +389,15 @@ let boards : Board_entry.t list =
 
 - `id` is the value `-board` takes
 - `init` writes `library` and `module_path` into a new project's `dune` and design
+- an example in `examples/common/` built with `BOARD=<id>` names the board as `module_path`
 
-Add the library to the executable in `bin/dune`:
+Add the library to the `quartzite_boards` library in `bin/boards/dune`:
 
 ```lisp
- (libraries
-  core
-  core_unix.command_unix
-  quartzite
-  quartzite_de10_lite
-  quartzite_de2_115
-  quartzite_cli))
+ (libraries quartzite_cli quartzite_de10_lite quartzite_de2_115))
 ```
 
-That gives the board everything the command line does: `quartzite boards`, `pins -board`, `init -board`, `flash` finding the board from the `.qsf`'s `DEVICE` line, and `doctor` recognising it on the JTAG chain by IDCODE.
+That gives the board everything the command line does, and every example in `examples/common/` through `BOARD=`: `quartzite boards`, `pins -board`, `init -board`, `flash` finding the board from the `.qsf`'s `DEVICE` line, and `doctor` recognising it on the JTAG chain by IDCODE.
 
 The templates under `templates/` don't name a board. `init` substitutes the library and module path, and the design takes its widths from the board.
 

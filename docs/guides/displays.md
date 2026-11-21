@@ -42,7 +42,7 @@ Decimal is not provided as it needs a binary to BCD conversion, which is additio
 
 ## Simulating it:
 
-`Sim.displays sim` reads every display back as a character, display 0 first, using `Seven_segment.to_char`. A blank display is `Some ' '`, and a pattern that is no digit or letter is `None`. `Sim.to_ascii` draws them in a row with the switches and LEDs. See [Testing](../user/testing.md).
+`Sim.displays sim` reads every display back as a character, display 0 first, using `Seven_segment.to_char`. A blank display is `Some ' '`. Besides the hex digits it reads `'r'` (segments e and g) and `'-'` (segment g), so a test can read "Err". Any other pattern is `None`. `Sim.to_ascii` draws them in a row with the switches and LEDs. See [Testing](../user/testing.md).
 
 ## Compiling it
 

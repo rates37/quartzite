@@ -31,7 +31,7 @@ let expect ~test ~what ~actual ~expected sexp_of =
 ;;
 
 (* With the mirror mode selected, the LEDs show the switches. [pattern] must select that
-   mode, e.g., SW0 down on both example/<board>/board_tour exapmle projects. *)
+   mode, e.g., SW0 down in the board tour example. *)
 let switches_mirror
       (type a)
       (module R : Board_intf.Runtime with type t = a)
@@ -133,30 +133,31 @@ let reset_restarts
     [%sexp_of: int]
 ;;
 
-(* The DE10-Lite board tour: SW0 down mirrors the switches onto LEDR, KEY1 blanks LEDR,
-   HEX5:HEX4 show the low byte of the switches, and HEX1:HEX0 count seconds from reset. *)
-let de10_lite_board_tour
+(* The board tour example, on a board with [num_switches] switches and [num_seven_segment]
+   displays: SW0 down mirrors the switches onto the LEDs, the second key blanks them, the
+   displays from the rightmost show the switches in hex, and the two leftmost count
+   seconds from reset. The board must have at least two keys and four displays. *)
+let board_tour
       (type a)
       (runtime : (module Board_intf.Runtime with type t = a))
       (t : a)
+      ~num_switches
+      ~num_seven_segment
   =
-  let pattern = 0b0110100110 in
+  (* SW0 is down, to select the mirror. *)
+  let pattern = 0x2C9A4 land ((1 lsl num_switches) - 1) in
+  let switch_digits = Int.min ((num_switches + 3) / 4) (num_seven_segment - 2) in
+  let hex_digit index = (sprintf "%X" ((pattern lsr (4 * index)) land 0xF)).[0] in
   switches_mirror runtime t ~pattern;
   key_blanks_leds runtime t ~key:1 ~pattern;
-  displays_show runtime t ~pattern ~expected:[ 5, 'A'; 4, '6' ];
-  reset_restarts runtime t ~counter:(1, 0) ~pattern
-;;
-
-(* The DE2-115 board tour: SW0 down mirrors the switches onto LEDR, KEY1 blanks LEDR,
-   HEX4 to HEX0 show all 18 switches in hex, and HEX7:HEX6 count seconds from reset. *)
-let de2_115_board_tour
-      (type a)
-      (runtime : (module Board_intf.Runtime with type t = a))
-      (t : a)
-  =
-  let pattern = 0x2C9A4 in
-  switches_mirror runtime t ~pattern;
-  key_blanks_leds runtime t ~key:1 ~pattern;
-  displays_show runtime t ~pattern ~expected:[ 4, '2'; 3, 'C'; 2, '9'; 1, 'A'; 0, '4' ];
-  reset_restarts runtime t ~counter:(7, 6) ~pattern
+  displays_show
+    runtime
+    t
+    ~pattern
+    ~expected:(List.init switch_digits ~f:(fun index -> index, hex_digit index));
+  reset_restarts
+    runtime
+    t
+    ~counter:(num_seven_segment - 1, num_seven_segment - 2)
+    ~pattern
 ;;

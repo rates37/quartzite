@@ -46,6 +46,10 @@ let glyphs =
 
 let hex_digits = List.map glyphs ~f:(fun (_, pattern) -> bits_of_pattern pattern)
 
+(* Characters [to_char] decodes besides the hex digits, kept apart because [hex_digits] is
+   indexed by nibble. *)
+let other_glyphs = [ 'r', "eg"; '-', "g" ]
+
 let of_pattern (type a) (module Comb : Comb.S with type t = a) pattern : a t =
   { segments = Comb.of_int ~width:7 (bits_of_pattern pattern); dp = Comb.gnd }
 ;;
@@ -108,6 +112,6 @@ let to_char ?active_low port =
   if segments = 0
   then Some ' '
   else
-    List.find_map glyphs ~f:(fun (character, pattern) ->
+    List.find_map (glyphs @ other_glyphs) ~f:(fun (character, pattern) ->
       Option.some_if (bits_of_pattern pattern = segments) character)
 ;;

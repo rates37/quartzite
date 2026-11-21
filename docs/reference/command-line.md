@@ -47,6 +47,8 @@ Flags take one dash, as they do for an example's executable, and `-help` lists t
 | `-flash`            | compile then write the design into configuration flash         |
 | `-quartus-root DIR` | use the Quartus install at `DIR` instead of looking for one    |
 
+An example's `Makefile` wraps these flags as targets, e.g., `make compile` for `-compile`, and `make help` lists them. An example in `examples/common/` also takes `BOARD`, the board to build for with an id as `quartzite boards` prints it, e.g., `make compile BOARD=de2_115`. It writes that board's project into `build/<board>/`.
+
 ### A design's own arguments
 
 A design built from parameters can add its own flags with `~extra_args`, in `Stdlib.Arg`'s `(key, spec, doc)` form. They are parsed before `create` runs, so `create` reads the references they set. `~project` gives the default project name as a `Lazy.t`, forced after parsing, so the name can follow those flags. `-project` still overrides it:
@@ -138,7 +140,7 @@ Two boards of the same part plugged in at once is an error and lists both as the
 
 `quartzite doctor` prints the install, the build directory and the chain. Its output and what each line means are in [Installation](../user/installation.md#check-it). Use for bug reports.
 
-The list of boards is in `bin/main.ml`, one entry per board. It is the only file shared between boards that a new board adds a line to.
+The list of boards is in `bin/boards/quartzite_boards.ml`, one entry per board. It is the only file shared between boards that a new board adds a line to. The examples in `examples/common/` read the same list, so a board added there can build each of them with `BOARD=`.
 
 ## Compile settings
 

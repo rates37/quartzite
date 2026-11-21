@@ -38,7 +38,7 @@ To check the install without Quartus or a board:
 
 ```bash
 dune runtest
-make -C examples/de10_lite/board_tour verilog
+make -C examples/common/board_tour verilog
 ```
 
 ## Install Quartus

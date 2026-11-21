@@ -1,0 +1,14 @@
+; The board list the command line and the examples share. An example in examples/common/
+; runs target_ml.exe to write its target.ml for the board in BOARD.
+
+(library
+ (name quartzite_boards)
+ (modules quartzite_boards)
+ (libraries quartzite_cli quartzite_de10_lite quartzite_de2_115))
+
+(executable
+ (name target_ml)
+ (modules target_ml)
+ (libraries core quartzite_cli quartzite_boards)
+ (preprocess
+  (pps ppx_jane)))

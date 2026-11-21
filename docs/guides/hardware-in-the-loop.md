@@ -45,8 +45,8 @@ let switches_mirror (type a) (module R : Board_intf.Runtime with type t = a) (t 
 ;;
 ```
 
-[`test_hardware/shared.ml`](../../test_hardware/shared.ml) holds the shared checks and a suite per board tour.
-[`test_hardware/test_board_tour.ml`](../../test_hardware/test_board_tour.ml) runs each suite against `Board_sim`, then builds, compiles and programs a HIL build and runs it against `Board_hardware`.
+[`test_hardware/shared.ml`](../../test_hardware/shared.ml) holds the shared checks and the board tour's suite, `board_tour`, which takes the board's switch and display counts.
+[`test_hardware/test_board_tour.ml`](../../test_hardware/test_board_tour.ml) runs the suite on each board, against `Board_sim`, then builds, compiles and programs a HIL build and runs it against `Board_hardware`.
 
 ### Assert on settled state
 
@@ -71,7 +71,11 @@ match Board.Hardware.create toolchain () with
 | Error _ -> () (* no DE10-Lite attached *)
 | Ok board ->
   Board.Hardware.program board ~sof:"build-hil/output_files/board_tour.sof" |> ok_exn;
-  Shared.de10_lite_board_tour (module Board.Hardware) board;
+  Shared.board_tour
+    (module Board.Hardware)
+    board
+    ~num_switches:Board.num_switches
+    ~num_seven_segment:Board.num_seven_segment;
   Board.Hardware.close board
 ```
 
