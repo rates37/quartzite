@@ -69,6 +69,7 @@ These build for any supported board with the parts they use. They are in `exampl
 | Example          | Description                                                          |
 | ---------------- | -------------------------------------------------------------------- |
 | `board_tour`     | a scanner on the LEDs, a seconds counter, switches on the displays   |
+| `reaction_timer` | a reaction timer and a stopwatch on the keys and displays            |
 | `jtag_console`   | a text console to the host over the JTAG cable                       |
 | `jtag_registers` | registers and block RAM the host reads and writes over JTAG          |
 | `probe_counter`  | a counter read and controlled from the host, with no register map    |

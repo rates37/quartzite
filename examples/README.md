@@ -23,6 +23,7 @@ The examples in `de10_lite/` and `de2_115/` are written for that one board, and 
 | Example | Board | What it shows |
 | --- | --- | --- |
 | [`common/board_tour`](common/board_tour) | any | a scanner on the LEDs, the switches on the displays and a seconds counter, from the board's counts |
+| [`common/reaction_timer`](common/reaction_timer) | any with four displays | a reaction timer and a stopwatch, counted in decimal on the displays |
 | [`common/jtag_console`](common/jtag_console) | any | a text console to the host over the JTAG cable, with no CPU |
 | [`common/jtag_registers`](common/jtag_registers) | any | registers and block RAM the host reads and writes over JTAG |
 | [`common/probe_counter`](common/probe_counter) | any | a counter read and controlled from the host with In-System Sources and Probes |

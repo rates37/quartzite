@@ -1,0 +1,6 @@
+(library
+ (name reaction_timer_test)
+ (inline_tests)
+ (libraries core hardcaml quartzite reaction_timer)
+ (preprocess
+  (pps ppx_jane ppx_expect)))

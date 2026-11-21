@@ -30,23 +30,23 @@ let%expect_test "one wire moved across the header passes every pin" =
     {|
     no wire:
     SW    ▼▼▼▼▼▼▼▼▼▼      LEDR  ○○○○○○○○○○
-    KEY   [ ] [ ]         HEX   [?][?][?][ ][0][0]
+    KEY   [ ] [ ]         HEX   [-][-][-][ ][0][0]
 
     a wire on 0 and 1:
     SW    ▼▼▼▼▼▼▼▼▼▼      LEDR  ○○○○○○○○●●
-    KEY   [ ] [ ]         HEX   [0][?][1][ ][0][2]
+    KEY   [ ] [ ]         HEX   [0][-][1][ ][0][2]
 
     and on 2 and 3:
     SW    ▼▼▼▼▼▼▼▼▼▼      LEDR  ○○○○○○●●●●
-    KEY   [ ] [ ]         HEX   [0][?][1][ ][0][4]
+    KEY   [ ] [ ]         HEX   [0][-][1][ ][0][4]
 
     then 4 to 15 in pairs:
     SW    ▼▼▼▼▼▼▼▼▼▼      LEDR  ●●●●●●●●●●
-    KEY   [ ] [ ]         HEX   [0][?][1][ ][1][6]
+    KEY   [ ] [ ]         HEX   [0][-][1][ ][1][6]
 
     SW0 up for pins 10 to 15:
     SW    ▼▼▼▼▼▼▼▼▼▲      LEDR  ○○○○●●●●●●
-    KEY   [ ] [ ]         HEX   [0][?][1][ ][1][6]
+    KEY   [ ] [ ]         HEX   [0][-][1][ ][1][6]
     |}]
 ;;
 
@@ -59,6 +59,6 @@ let%expect_test "pins with no wire stay unlit" =
     {|
     every pair but 4 and 5:
     SW    ▼▼▼▼▼▼▼▼▼▼      LEDR  ●●●●○○●●●●
-    KEY   [ ] [ ]         HEX   [0][?][1][ ][1][4]
+    KEY   [ ] [ ]         HEX   [0][-][1][ ][1][4]
     |}]
 ;;
