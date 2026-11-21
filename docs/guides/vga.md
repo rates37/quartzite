@@ -381,6 +381,12 @@ This frame is from the example's simulation, at 16 steps per frame after four fr
 
 <img src="../img/vga-trails-frame.png" alt="A frame from the vga_trails simulation: a red diagonal line down to the bottom edge of the screen, an orange line back up from it, and a white crosshair at the end of the orange line" width="480" />
 
+### An example: `pong`
+
+`examples/common/pong` draws a game without a framebuffer, using two latency 0 layers. The court layer (on top) compares the raster's `x` and `y` with the positions of the ball and the paddles, which are registers on the pixel clock's domain, and is only opaque in the pixels where the ball/paddles are. The score layer (under it) draws each side's score as large digits, and is opaque everywhere (since it displays the background too). The game's state changes on one cycle per frame, at the first pixel of the first line below the visible area, so it is still while the picture is drawn. The keys and switches pass through synchronizers onto the pixel clock, and nothing else crosses between clock domains. Its [README](../../examples/common/pong/README.md) describes the game and the bot implementations in more detail.
+
+<img src="../img/pong-frame.png" alt="A frame from the pong simulation: a white paddle at each side, the ball in the middle of the screen, a grey dashed net down the middle, and the score 00 00 in large grey digits at the top" width="640" />
+
 ## Two clocks
 
 A VGA design has two clocks:

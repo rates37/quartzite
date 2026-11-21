@@ -77,6 +77,7 @@ These build for any supported board with the parts they use. They are in `exampl
 | `vga_bars`       | colour bars over VGA at 640x480                                      |
 | `vga_console`    | a text console on a monitor. Typed into from the host                |
 | `vga_trails`     | a pen bouncing round a framebuffer, with a crosshair layer over it   |
+| `pong`           | Pong against a bot built in hardware, on a monitor                   |
 
 These are written for the DE10-Lite, in `examples/de10_lite/<name>/`:
 
