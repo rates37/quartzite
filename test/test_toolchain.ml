@@ -59,12 +59,17 @@ let%expect_test "both tool trees are searched" =
   (match force installed with
    | Error _ -> ()
    | Ok toolchain ->
+     (* A Windows install has quartus_sh in bin64/ and a Linux install has it in bin/, so
+        check the tree each tool is in, not the directory inside that tree. *)
+     let root = Toolchain.root toolchain in
      List.iter
-       [ "quartus_sh", "bin64"; "elf2flash", "nios2eds" ]
+       [ "quartus_sh", root ^ "/"
+       ; "elf2flash", Stdlib.Filename.dirname root ^ "/nios2eds/"
+       ]
        ~f:(fun (tool, expected) ->
          match Toolchain.bin toolchain tool with
          | path ->
-           if not (String.is_substring path ~substring:expected)
+           if not (String.is_prefix path ~prefix:expected)
            then
              print_s [%message "Tool resolved somewhere unexpected" ~tool ~path ~expected]
          | exception exn -> print_s [%message "Tool did not resolve" ~tool ~_:(exn : exn)]));
