@@ -574,3 +574,36 @@ let%expect_test "emit lists every file it wrote, contributed files included" =
     quartzite-manifest.txt
     |}]
 ;;
+
+let%expect_test
+    "[quartzite version] prints the version in dune-project, after the OCaml and \
+     Hardcaml versions"
+  =
+  let output_file = Filename_unix.temp_file "quartzite" ".out" in
+  let status =
+    Stdlib.Sys.command
+      (sprintf "../bin/main.exe version > %s" (Filename.quote output_file))
+  in
+  let lines = In_channel.read_lines output_file in
+  Stdlib.Sys.remove output_file;
+  let declared =
+    In_channel.read_lines "../dune-project"
+    |> List.find_map ~f:(fun line ->
+      String.chop_prefix line ~prefix:"(version "
+      |> Option.bind ~f:(String.chop_suffix ~suffix:")"))
+  in
+  let starts_with prefix = List.exists lines ~f:(String.is_prefix ~prefix) in
+  print_s
+    [%message
+      ""
+        (status : int)
+        ~version_is_last_line:
+          (Option.equal String.equal (List.last lines) declared : bool)
+        ~names_ocaml:(starts_with "ocaml " : bool)
+        ~names_hardcaml:(starts_with "hardcaml " : bool)];
+  [%expect
+    {|
+    ((status 0) (version_is_last_line true) (names_ocaml true)
+     (names_hardcaml true))
+    |}]
+;;

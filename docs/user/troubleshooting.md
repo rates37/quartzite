@@ -133,4 +133,4 @@ Fix: the message names the rule and the cycle. The peripheral's guide explains e
 
 ## Still stuck
 
-Open an issue with the board, the Quartus version, the operating system, the command you ran and its full output, and the output of `quartzite doctor`, and as much other information that may be useful. No guarantees for how much support can be provided but I'll do my best.
+Open an issue with the board, the Quartus version, the operating system, the command you ran and its full output, and the output of `quartzite version` and `quartzite doctor`, and as much other information that may be useful. No guarantees for how much support can be provided but I'll do my best.

@@ -5,6 +5,8 @@
   ; The gate flags are tested through the command line and its exit code.
   (deps
    ../bin/main.exe
+   ; The version [quartzite version] prints is checked against this.
+   ../dune-project
    (glob_files reference/*.qsf)
    (glob_files reference/*.rpt)
    (glob_files reference/*.pin)

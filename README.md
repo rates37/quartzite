@@ -17,7 +17,7 @@ let () = main_simple create
 
 The snippet above is a complete design that displays the value of the DE10-lite's switches on the board's red LEDs. When run with no arguments it prints the generated Verilog top level. Using the `-compile` flag compiles it using Quartus, and using `-program` will flash the board.
 
-## Current Status: early alpha
+## Current Status: 0.1.0
 
 Both boards build, simulate, compile, program, and flash. Support for VGA, SDRAM, SRAM, GPIO, accelerometer, and host communication via JTAG have all been tested. The [Status Tracker](docs/status.md) is a full list of what does/doesn't work yet.
 
