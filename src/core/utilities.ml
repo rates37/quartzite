@@ -29,28 +29,6 @@ let strobe ~clock ~clear ~cycles =
     count ==:. cycles - 1)
 ;;
 
-let strobe_hz ~clock_spec ~clock ~clear ~hz =
-  let period = Time_ns.Span.of_sec (1.0 /. hz) in
-  strobe ~clock ~clear ~cycles:(Clock.cycles_of_span_exn clock_spec period)
-;;
-
-let debounce ?(window = default_debounce_window) ~clock_spec ~clock ~clear input =
-  let cycles = Clock.cycles_of_span_exn clock_spec window in
-  let spec = Reg_spec.create () ~clock ~clear in
-  if cycles <= 1
-  then reg spec input
-  else (
-    let width = counter_width cycles in
-    let sampled = reg spec input in
-    let changed = input <>: sampled in
-    (* How long the input has held its value. *)
-    let held =
-      reg_fb spec ~enable:vdd ~width ~f:(fun count ->
-        mux2 changed (zero width) (mux2 (count ==:. cycles - 1) count (count +:. 1)))
-    in
-    reg spec ~enable:(held ==:. cycles - 1) sampled)
-;;
-
 let rising_edge ~clock ~clear input =
   let spec = Reg_spec.create () ~clock ~clear in
   input &: ~:(reg spec input)
@@ -59,24 +37,6 @@ let rising_edge ~clock ~clear input =
 let falling_edge ~clock ~clear input =
   let spec = Reg_spec.create () ~clock ~clear in
   ~:input &: reg spec input
-;;
-
-let key_pressed ?window ~clock_spec ~clock ~clear key =
-  rising_edge ~clock ~clear (debounce ?window ~clock_spec ~clock ~clear key)
-;;
-
-let pulse_stretcher ?(span = default_pulse_span) ~clock_spec ~clock ~clear input =
-  let cycles = Clock.cycles_of_span_exn clock_spec span in
-  let spec = Reg_spec.create () ~clock ~clear in
-  if cycles <= 1
-  then reg spec input
-  else (
-    let width = counter_width (cycles + 1) in
-    let remaining =
-      reg_fb spec ~enable:vdd ~width ~f:(fun count ->
-        mux2 input (of_int ~width cycles) (mux2 (count ==:. 0) count (count -:. 1)))
-    in
-    remaining <>:. 0)
 ;;
 
 let pwm ~clock ~clear ~bits ~duty =
@@ -130,11 +90,25 @@ module With_domain = struct
   ;;
 
   let strobe_hz ~(domain : Domain.t) ~hz =
-    strobe_hz ~clock_spec:domain.spec ~clock:domain.clock ~clear:domain.clear ~hz
+    let period = Time_ns.Span.of_sec (1.0 /. hz) in
+    strobe ~domain ~cycles:(Domain.cycles_of_span_exn domain period)
   ;;
 
-  let debounce ?window ~(domain : Domain.t) input =
-    debounce ?window ~clock_spec:domain.spec ~clock:domain.clock ~clear:domain.clear input
+  let debounce ?(window = default_debounce_window) ~(domain : Domain.t) input =
+    let cycles = Domain.cycles_of_span_exn domain window in
+    let spec = Domain.reg_spec domain in
+    if cycles <= 1
+    then reg spec input
+    else (
+      let width = counter_width cycles in
+      let sampled = reg spec input in
+      let changed = input <>: sampled in
+      (* How long the input has held its value. *)
+      let held =
+        reg_fb spec ~enable:vdd ~width ~f:(fun count ->
+          mux2 changed (zero width) (mux2 (count ==:. cycles - 1) count (count +:. 1)))
+      in
+      reg spec ~enable:(held ==:. cycles - 1) sampled)
   ;;
 
   let rising_edge ~(domain : Domain.t) input =
@@ -145,22 +119,20 @@ module With_domain = struct
     falling_edge ~clock:domain.clock ~clear:domain.clear input
   ;;
 
-  let key_pressed ?window ~(domain : Domain.t) key =
-    key_pressed
-      ?window
-      ~clock_spec:domain.spec
-      ~clock:domain.clock
-      ~clear:domain.clear
-      key
-  ;;
+  let key_pressed ?window ~domain key = rising_edge ~domain (debounce ?window ~domain key)
 
-  let pulse_stretcher ?span ~(domain : Domain.t) input =
-    pulse_stretcher
-      ?span
-      ~clock_spec:domain.spec
-      ~clock:domain.clock
-      ~clear:domain.clear
-      input
+  let pulse_stretcher ?(span = default_pulse_span) ~(domain : Domain.t) input =
+    let cycles = Domain.cycles_of_span_exn domain span in
+    let spec = Domain.reg_spec domain in
+    if cycles <= 1
+    then reg spec input
+    else (
+      let width = counter_width (cycles + 1) in
+      let remaining =
+        reg_fb spec ~enable:vdd ~width ~f:(fun count ->
+          mux2 input (of_int ~width cycles) (mux2 (count ==:. 0) count (count -:. 1)))
+      in
+      remaining <>:. 0)
   ;;
 
   let pwm ~(domain : Domain.t) ~bits ~duty =

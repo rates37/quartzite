@@ -102,7 +102,7 @@ module type S = sig
     val error_ppm : t -> float list
 
     (** Each output as a [Clock.t] with its frequency rounded to whole hertz for
-        [Utilities.strobe_hz] and [Clock.cycles_of_span].
+        [Utilities.With_domain.strobe_hz] and [Clock.cycles_of_span].
 
         The clock name is only a label. A PLL output never gets an [Sdc.Create_clock].
         [Sdc.Derive_pll_clocks] declares every PLL output in the design and names each
