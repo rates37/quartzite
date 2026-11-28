@@ -256,7 +256,7 @@ Each compile also checks two things for you: the JTAG pins (`altera_reserved_tdi
 
 [Hardware-in-the-loop tests](../../guides/hardware-in-the-loop.md) run one suite, written against `Board_intf.Runtime`, against `Board_sim` and against the board running a HIL build. A port runs the board tour's suite, `Shared.board_tour`, on the new board.
 
-\*\*The board must fit the harness. `Hil` gives each board the same register map: magic, layout, switches, keys, LEDs, then one register per display. Each of switches, keys and LEDs is one 32-bit register, and the map has 16 words. So a board can have up to 32 switches, 32 keys, 32 LEDs and 11 displays, and up to 255 of each fits the `layout` word. A board past those limits raises when the HIL build elaborates. Raising `address_bits` in `hil.ml`, or splitting a bank across registers, is a change to core, and [When the board does not fit the abstraction](before-you-start.md#when-the-board-does-not-fit-the-abstraction) applies.
+\*\*The board must fit the harness. `Hil` gives each board the same register map: magic, layout, switches, keys, LEDs, then one register per display. Each of switches, keys and LEDs is one 32-bit register, and the map has 16 words. So a board can have up to 32 switches, 32 keys, 32 LEDs and 11 displays, and up to 255 of each fits the `layout` word. A board past those limits raises when the HIL build elaborates. Raising `address_bits` in `hil.ml`, or splitting a bank across registers, is a change to core, and [When the board does not fit the abstraction](before-you-start.md#if-the-board-does-not-fit-the-abstraction) applies.
 
 ### 1. The suite
 
