@@ -1,6 +1,6 @@
 # Status
 
-quartzite is in pre-alpha. Each feature below is in one of three states:
+This document details what works in quartzite v0.1.0. Each feature below is in one of three states:
 
 - board/works: works, and was checked on that board (if applicable)
 - unchecked: written and tested in simulation or against committed Quartus output, but not yet run on that board
@@ -50,21 +50,21 @@ A blank cell means the board does not have the part, or is not applicable.
 
 ## Peripherals
 
-| Feature                           | DE10-Lite | DE2-115   |
-| --------------------------------- | --------- | --------- |
-| GPIO header                       | board     | board     |
-| Arduino header, digital pins      | board     |           |
-| VGA: colour bars                  | board     | board     |
-| VGA: text console                 | board     | board     |
-| VGA: framebuffer                  | unchecked | unchecked |
-| VGA: layers, `compose`            | board     | board     |
-| SDRAM, native controller          | board     | board     |
-| SDRAM, Intel's controller         | board     | unchecked |
-| SRAM                              |           | board     |
-| ADXL345 accelerometer             | board     |           |
-| the ADC                           | not yet   |           |
-| the user flash                    | not yet   |           |
-| flash, Ethernet, audio, LCD, HSMC |           | not yet   |
+| Feature                           | DE10-Lite | DE2-115 |
+| --------------------------------- | --------- | ------- |
+| GPIO header                       | board     | board   |
+| Arduino header, digital pins      | board     |         |
+| VGA: colour bars                  | board     | board   |
+| VGA: text console                 | board     | board   |
+| VGA: framebuffer                  | board     | board   |
+| VGA: layers, `compose`            | board     | board   |
+| SDRAM, native controller          | board     | board   |
+| SDRAM, Intel's controller         | board     | board   |
+| SRAM                              |           | board   |
+| ADXL345 accelerometer             | board     |         |
+| the ADC                           | not yet   |         |
+| the user flash                    | not yet   |         |
+| flash, Ethernet, audio, LCD, HSMC |           | not yet |
 
 ## Host communication
 
