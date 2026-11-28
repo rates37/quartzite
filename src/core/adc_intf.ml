@@ -57,5 +57,7 @@ module type S = sig
   (** Pin assignments for the ADC's dedicated analogue inputs. *)
   val pins : Pin.t list
 
+  (** Raises on every device. The MAX 10's, the only implementation, is not written yet,
+      and raises naming the part. *)
   val create : Scope.t -> Signal.t I.t -> Signal.t O.t
 end
