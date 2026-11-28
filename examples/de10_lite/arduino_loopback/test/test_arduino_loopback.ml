@@ -15,7 +15,7 @@ let run steps =
     Sim.set_switch sim 0 sw0;
     (* Two scans of 16 pins, low and high phases. *)
     Sim.cycles sim (2 * 16 * 2 * 16);
-    printf "%s:\n%s\n" name (Sim.to_ascii sim))
+    printf "%s:\n%s\n" name (Sim.to_string sim))
 ;;
 
 let%expect_test "one wire moved across the header passes every pin" =

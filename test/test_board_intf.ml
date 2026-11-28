@@ -490,7 +490,7 @@ let%expect_test "a board without switches has no switch port" =
    | () -> print_endline "set_switch was accepted"
    | exception exn -> print_s [%sexp (exn : exn)]);
   Sim.cycles sim 1;
-  print_string (Sim.to_ascii sim);
+  print_string (Sim.to_string sim);
   [%expect
     {|
     num_switches = 0

@@ -8,7 +8,7 @@ let read switches =
   Sim.release_reset sim;
   Sim.set_switches sim switches;
   Sim.cycles sim 1;
-  print_string (Sim.to_ascii sim)
+  print_string (Sim.to_string sim)
 ;;
 
 let%expect_test "the count follows the switches" =

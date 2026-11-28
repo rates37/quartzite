@@ -203,7 +203,7 @@ let%expect_test "the board, drawn" =
   Board.Sim.set_switches sim 0b0110100110;
   Board.Sim.press sim 0;
   Board.Sim.cycles sim 1;
-  print_string (Board.Sim.to_ascii sim);
+  print_string (Board.Sim.to_string sim);
   [%expect
     {|
     SW    ▼▲▲▼▲▼▼▲▲▼      LEDR  ○●●○●○○●●○

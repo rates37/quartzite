@@ -358,7 +358,7 @@ module Make (B : Board_intf.S) = struct
     if B.keys_active_low then not high else high
   ;;
 
-  let to_ascii t =
+  let to_string t =
     let reversed n ~f = List.rev (List.init n ~f) in
     let switches =
       String.concat

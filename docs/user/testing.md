@@ -10,7 +10,7 @@ let%expect_test "with SW0 down the LEDs mirror the switches" =
   Sim.release_reset sim;
   Sim.set_switches sim 0b0110100110;
   Sim.cycles sim 1;
-  print_string (Sim.to_ascii sim);
+  print_string (Sim.to_string sim);
   [%expect
     {|
     SW    ▼▲▲▼▲▼▼▲▲▼      LEDR  ○●●○●○○●●○
@@ -19,7 +19,7 @@ let%expect_test "with SW0 down the LEDs mirror the switches" =
 ;;
 ```
 
-The snippet above is a test from the board tour example. `Sim.to_ascii` draws a text representation of the board: switches up (▲) or down (▼), LEDs on (●) or off (○), keys pressed (`[*]`) or not (`[ ]`), and the character shown on each display.
+The snippet above is a test from the board tour example. `Sim.to_string` draws a text representation of the board: switches up (▲) or down (▼), LEDs on (●) or off (○), keys pressed (`[*]`) or not (`[ ]`), and the character shown on each display.
 
 The calls a test uses:
 
@@ -69,7 +69,7 @@ File "test/test_hello.ml", line 1, characters 0-0:
 
 If the new output is right/expected, because you meant to change the behaviour, `dune promote` writes it into the file. If not, the design has a bug. Either way always read the diff carefully before promoting.
 
-Print what a person would check on the board, such as the characters on the displays, the LEDs, or a count. A test that prints the board, as `to_ascii` does, shows its intent in the expectation.
+Print what a person would check on the board, such as the characters on the displays, the LEDs, or a count. A test that prints the board, as `to_string` does, shows its intent in the expectation.
 
 ## Attaching a part model
 

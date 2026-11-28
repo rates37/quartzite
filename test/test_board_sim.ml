@@ -17,7 +17,7 @@ let%expect_test "switches drive the LEDs" =
   Sim.release_reset sim;
   Sim.set_switches sim 0b0101010101;
   Sim.cycles sim 1;
-  print_string (Sim.to_ascii sim);
+  print_string (Sim.to_string sim);
   [%expect
     {|
     SW    ▼▲▼▲▼▲▼▲▼▲      LEDR  ○●○●○●○●○●
@@ -63,7 +63,7 @@ let%expect_test "keys read as pressed whatever the board's wiring does" =
   Sim.release sim 0;
   show "key 0 released";
   printf "keys_active_low = %b\n" De10_lite.keys_active_low;
-  print_string (Sim.to_ascii sim);
+  print_string (Sim.to_string sim);
   [%expect
     {|
     at rest          physical key = 0b11

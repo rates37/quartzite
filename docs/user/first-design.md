@@ -108,7 +108,7 @@ This is an expect test. The `[%expect]` block holds what the test printed last t
 
 The tests build the design against a 100 Hz clock instead of the board's 50 MHz, so a simulated second is 100 cycles. That is what `create ?spec` is for.
 
-A test can also print an ascii visualisation of the whole board. `Sim.to_ascii` draws it as text. Add this to the end of `test/test_hello.ml`:
+A test can also print a visualisation of the whole board. `Sim.to_string` draws it as text. Add this to the end of `test/test_hello.ml`:
 
 ```ocaml
 let%expect_test "the board, drawn" =
@@ -116,7 +116,7 @@ let%expect_test "the board, drawn" =
   Sim.set_switches sim 0b1010011001;
   Sim.elapse sim (Time_ns.Span.of_sec 3.5);
   Sim.press sim 0;
-  print_string (Sim.to_ascii sim);
+  print_string (Sim.to_string sim);
   [%expect {| |}]
 ;;
 ```
