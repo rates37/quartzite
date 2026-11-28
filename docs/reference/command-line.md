@@ -70,7 +70,7 @@ $ dune exec ./main.exe -- -period 250 -emit-project build -compile
 
 `-help` lists the design's flags after `main`'s. A design flag with the same key as one of `main`'s, `-help` included, raises before anything is parsed and names the key. An argument without a flag still raises `"Unexpected argument"`. `Project.usage` returns the `-help` text, for a test.
 
-A compile takes a few minutes (or more), so Quartus' output goes to stderr line by line as it arrives, not at the end, so you can see progress live. `Toolchain.compile` takes `?on_output` to send it somewhere else, and `~on_output:ignore` for silence.
+Quartus' output goes to stderr line by line as it arrives, not at the end, so a compile shows its progress. `Toolchain.compile` takes `?on_output` to send it somewhere else, and `~on_output:ignore` for silence.
 
 ## Running one stage
 

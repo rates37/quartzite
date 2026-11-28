@@ -105,7 +105,7 @@ Fix: the errors before it give the line. Use `Compile_settings` for compile sett
 
 Cause: `program` lasts until power is lost.
 
-Fix: `quartzite flash` writes it into the configuration flash. Note: most boards have a limited nubmer of flash-erase cycles so use sparingly to maximise the lifetime of the board.
+Fix: `quartzite flash` writes it into the configuration flash. Note: most boards have a limited number of flash-erase cycles so use sparingly to maximise the lifetime of the board.
 
 ## Simulation and the board disagree
 

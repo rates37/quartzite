@@ -28,7 +28,7 @@ A clock input that the design does not read is left off of the top level, with i
 
 ## Deriving a clock
 
-PLLs can create clock signals at (somewhat) arbitrarty frequencies. It belongs to the device (not the board), so a design reaches it through the board's:
+PLLs can create clock signals at (somewhat) arbitrary frequencies. It belongs to the device (not the board), so a design reaches it through the board's:
 
 ```ocaml
 module Pll = De10_lite.Device.Pll

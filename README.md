@@ -1,6 +1,6 @@
 # quartzite
 
-This library/tool provides Intel/Altera FPGA and development board support for [Hardcaml](https://github.com/janestreet/hardcaml). It allows you to write a Hardcaml design for an interface whose widths come from the board. quartzite generates the Verilog top level an accompanying Quartus project, locates the system's Quartus install, compiles, and programs the board. It currently supports the Terasic DE10-lite and DE2-115 boards ([full board list](docs/boards/README.md)), and their corresponding FPGA's.
+This library/tool provides Intel/Altera FPGA and development board support for [Hardcaml](https://github.com/janestreet/hardcaml). It allows you to write a Hardcaml design for an interface whose widths come from the board. quartzite generates the Verilog top level and an accompanying Quartus project, locates the system's Quartus install, compiles, and programs the board. It currently supports the Terasic DE10-lite and DE2-115 boards ([full board list](docs/boards/README.md)), and their FPGAs.
 
 ```ocaml
 open Hardcaml
@@ -24,13 +24,13 @@ Both boards build, simulate, compile, program, and flash. Support for VGA, SDRAM
 * [Get Started](docs/user/installation.md)
 * [Supported Boards](docs/boards/README.md)
 * [Contribute (help wanted!)](docs/contributing/README.md)
-* [For user docs (you just want to use quartzite with one of the supported boards/chips)](docs/user/)
+* [For user docs (you want to use quartzite with one of the supported boards/chips)](docs/user/)
 
 ## Requirements
 
 - OCaml 5.1 or later
 - Hardcaml v0.17
-- Quartus. (Only tested with Prime Lite 18.1 so far). It is just needed to compile and program. Generating Verilog and simulating boards will work without it
+- Quartus. (Only tested with Prime Lite 18.1 so far). It is only needed to compile and program. Generating Verilog and simulating boards will work without it
 - Linux or WSL 2 (with a Windows install of Quartus). Hasn't been tested on other platforms yet
 
 ## Licence

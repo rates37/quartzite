@@ -30,9 +30,16 @@ After `open Board`, these are in scope:
 | `main_simple`, `main`                            | the executable: Verilog, the Quartus project, compile, program      |
 | `Memory`, `Build_inputs`, `External_rtl`, ...    | library primitives/functions, set up for this board's FPGA          |
 
-A 'design' is a function from `I` to `O`. Changing the target board is just a matter of changing the module in the `Design.Make` line. By using `num_leds` and not `10`, nothing else has to change. A design that hard-codes ten switches fails to compile with a board that only has eight, instead of producing a wrong bitstream or failing later when the Quartus fitter runs (which depending on the size of the design, may take several minutes).
+A 'design' is a function from `I` to `O`. Changing the target board means changing the module in the `Design.Make` line. By using `num_leds` and not `10`, nothing else has to change. A design that hard-codes ten switches fails to compile with a board that only has eight, instead of producing a wrong bitstream or failing later in the Quartus fitter.
 
-`main_simple` takes a `create` with no `Scope.t`. `main` takes one with a scope, for a design that wraps parts in `User_application.hierarchical` so they appear separately in the area report. `Sim.create_simple` and `Sim.create` split the same way.
+`main_simple` takes a `create` with no `Scope.t`. `main` takes one with a scope, `create scope i`. `Sim.create_simple` and `Sim.create` split the same way.
+
+A design needs the scope when it calls something that takes one:
+
+- A part that instantiates a vendor primitive or a module: `Pll.create`, `Memory`, `External_rtl`, `Jtag_master`, `Jtag_uart`, `Probe`, `Sdram`, and the VGA pixel clock and text mode. Each takes the scope as its first argument. The board simulator builds the design in a flattened scope, and `Pll.create`, `Memory`, `Probe` and `Sdram` then build a model Cyclesim can run in place of the vendor primitive. In the generated Verilog they instantiate the primitive, so the same design code serves both. `External_rtl` builds a model only when given `~simulation_model`, and raises in simulation without one.
+- `User_application.hierarchical`, which keeps a part as its own module in the generated Verilog, so it appears separately in Quartus' area report and in a waveform viewer.
+
+A design that calls none of these can use `main_simple` and `Sim.create_simple`.
 
 ## Active-high / Positive logic:
 
@@ -42,7 +49,7 @@ A design never sees how the board is wired. On the DE10-Lite the keys are active
 - A 1 in a display's segment bit lights that segment
 - An LED bit of 1 turns that LED on
 
-The board module records each part's polarity, and the generated top level inverts where needed. This removes the responsibilty of the user to use `~:` appropriately, and means that the same design works without changes on two boards that could have different active high/low logic levels.
+The board module records each part's polarity, and the generated top level inverts where needed. This removes the responsibility of the user to use `~:` appropriately, and means that the same design works without changes on two boards that could have different active high/low logic levels.
 
 The mapping from ports to pin locations can be seen by running `quartzite pins -board <id>`. For example:
 
@@ -84,7 +91,7 @@ Note all ports here are lower-case, as Hardcaml emits. This diverges slightly fr
 
 Four parts are assumed to be on every board: `switches`, `buttons`, `leds` and `seven_segment`. Their widths come from the board. Everything else the board has, such as VGA, SDRAM or a GPIO header, is a field of `peripherals`, which has different fields on each board. Each [board's page](../boards/README.md) lists them.
 
-`empty_output` drives every output to zero/off. The user just needs to override what the design needs to drive. The `O.update_peripherals` function reaches one/many peripheral(s) without needing to specify every field:
+`empty_output` drives every output to zero/off. A design overrides only the outputs it drives. The `O.update_peripherals` function reaches one/many peripheral(s) without needing to specify every field:
 
 ```ocaml
 { empty_output with leds = i.switches }
@@ -103,7 +110,7 @@ Four parts are assumed to be on every board: `switches`, `buttons`, `leds` and `
 
 ## What quartzite generates
 
-The diagram below shows what quartizte generates from source code to Verilog/Quartus files, and the rough hierarchy to consider artifacts in:
+The diagram below shows what quartzite generates from source code to Verilog/Quartus files, and the rough hierarchy to consider artifacts in:
 
 <p>
 <img src="../img/quartzite-docs-diagrams.png" alt="quartzite generation output" height="520" align="center" />
@@ -115,7 +122,7 @@ All of this comes from the board module and the design. The `.qsf` comes from th
 
 ## Contributions
 
-A driver can add to the Quartus project while it is being built into a design. For example, a PLL adds `derive_pll_clocks` to the `.sdc`, the VGA driver adds output delays for its pins, a memory with initial contents adds a `.mif` file, etc. These are all contributed seaprately by `Build_inputs.contribute`, so the design does not have to manually pass a record of contributions around and peripherals/components don't need to be aware of one another. The driver just adds what's needed, and quartzite collects it when it builds the project.
+A driver can add to the Quartus project while it is being built into a design. For example, a PLL adds `derive_pll_clocks` to the `.sdc`, the VGA driver adds output delays for its pins, a memory with initial contents adds a `.mif` file, etc. These are all contributed separately by `Build_inputs.contribute`, so the design does not have to manually pass a record of contributions around and peripherals/components don't need to be aware of one another. The driver adds what it needs, and quartzite collects it when it builds the project.
 
 So the `.sdc` of a design with VGA contains automatically generated lines such as the following:
 

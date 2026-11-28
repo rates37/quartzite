@@ -69,7 +69,7 @@ A compile succeeds even if timing requirements are not met. To make it fail, rea
 quartzite report -dir _build/default/quartus/build/output_files -project hello -meets-timing
 ```
 
-The reports are in the project's `output_files/` directory (`_build/default/quartus/build/output_files/` in a projecct created wit `quartzite init`). `quartzite report` prints the summary again without recompiling. See [Checking a compile](../reference/checking-a-compile.md) for all gates it can apply (timing, area, unconstrained paths and a saved baseline).
+The reports are in the project's `output_files/` directory (`_build/default/quartus/build/output_files/` in a project created with `quartzite init`). `quartzite report` prints the summary again without recompiling. See [Checking a compile](../reference/checking-a-compile.md) for all gates it can apply (timing, area, unconstrained paths and a saved baseline).
 
 ## Warnings
 

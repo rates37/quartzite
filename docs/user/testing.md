@@ -50,7 +50,7 @@ Some things to note:
 
   The design takes the clock as a parameter for this to work. Counter widths and timing helpers such as a debounce window are worked out when the design is built, so slowing the simulator alone changes nothing. `primary_domain ?spec i` does that, and without `?spec` it uses the board's real clock frequency.
 
-- Long runs are slow: `hardcaml_verilator` support is planned but not currently implemented/tested
+- Long runs are slow: the simulator is Hardcaml's Cyclesim, which evaluates every cycle in OCaml. Keep a test to the cycles it needs, with a slower clock as above.
 
 ## Expect tests and reading a diff
 

@@ -2,7 +2,7 @@
 
 ## The device library
 
-Skip to [`Part`: what varies between parts](#part-what-varies-between-parts) and [A device module for one part](#a-device-module-for-one-part) if the family exists and you are just adding a part, or skip to [the board library](the-board.md) if the part already exists too.
+Skip to [`Part`: what varies between parts](#part-what-varies-between-parts) and [A device module for one part](#a-device-module-for-one-part) if the family exists and you are only adding a part, or skip to [the board library](the-board.md) if the part already exists too.
 
 ### The family
 
@@ -233,7 +233,7 @@ Name it for the part (e.g., `Device_10m50`, `Device_ep4ce115`), not the board. A
 
 ### The bank map
 
-The fitter enforces one supply voltage per I/O bank, and reports a violation as error 169026 or 169027 minutes into a compile. `Io_bank.check` runs the same check when a board links, and it needs the bank of each pin. That comes from the `.pin` file of your empty project:
+The fitter enforces one supply voltage per I/O bank, and reports a violation as error 169026 or 169027 partway through a compile. `Io_bank.check` runs the same check when a board links, and it needs the bank of each pin. That comes from the `.pin` file of your empty project:
 
 ```bash
 dune exec tools/extract_banks.exe -- /path/to/<project>.pin Banks_ep4ce115f29 \

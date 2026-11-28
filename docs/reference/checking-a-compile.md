@@ -226,7 +226,7 @@ Anything else is worth reading. `Report.assert_no_unexpected_messages` turns tha
 
 ## I/O banks
 
-Every pin in one I/O bank runs off that bank's VCCIO, so a bank cannot hold pins at two different supply voltages. If conflicted, the fitter stops several minutes into a compile:
+Every pin in one I/O bank runs off that bank's VCCIO, so a bank cannot hold pins at two different supply voltages. If they conflict, the fitter stops the compile:
 
 ```
 Error (169027): Pin hex1[1] is incompatible with I/O bank 6.  Pin uses I/O standard

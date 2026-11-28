@@ -54,7 +54,7 @@ A request is taken on a cycle where `request.valid` and `response.ready` are bot
 | `writedata`  | 16 (32)                          |                                           |
 | `byteenable` | 2 (4)                            | one bit per byte. Reads ignore it         |
 
-### The Repsonse
+### The Response
 
 Reads answer in the order they were taken, each as one cycle of `readdatavalid` with the data on `readdata`. `ready` is low while an access, a refresh or the start-up sequence is running. After reset, start-up takes about 200 µs, and `ready` stays low until it finishes.
 

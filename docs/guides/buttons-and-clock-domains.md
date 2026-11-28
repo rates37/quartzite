@@ -2,7 +2,7 @@
 
 ## Buttons, timing and crossing a clock domain
 
-`Utilities` a few useful small cirucits. They express timing in wall-clock units and convert it against the clock the design runs on, as a `Domain.t`:
+`Utilities` has a few small circuits. They express timing in wall-clock units and convert it against the clock the design runs on, as a `Domain.t`:
 
 ```ocaml
 let domain = primary_domain i in

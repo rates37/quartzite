@@ -15,7 +15,7 @@ The row of seven-segment digits / hex displays on the board, reached as `seven_s
 
 ## The smallest design
 
-Displays are placed by index, counting from HEX0. Anything unnmaed stays blank:
+Displays are placed by index, counting from HEX0. Anything unnamed stays blank:
 
 ```ocaml
 ; seven_segment =
