@@ -1,0 +1,42 @@
+name: Board request
+description: Ask for support for a development board with an Intel/Altera FPGA.
+labels: [board request]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        [Adding a device or a board](https://github.com/rates37/quartzite/blob/main/docs/contributing/porting/README.md) describes what a port involves. A board whose FPGA family is already supported (MAX 10, Cyclone IV E) only needs the board library.
+  - type: input
+    id: board
+    attributes:
+      label: Board
+      description: Manufacturer and model, with a link to its product page or user manual.
+      placeholder: e.g., Terasic DE0-CV
+    validations:
+      required: true
+  - type: input
+    id: fpga
+    attributes:
+      label: FPGA part number
+      description: From the board's user manual or the marking on the chip.
+      placeholder: e.g., 5CEBA4F23C7N
+    validations:
+      required: true
+  - type: dropdown
+    id: has-board
+    attributes:
+      label: Do you have this board to test on?
+      description: A port is checked by compiling and programming it on the real board, so a request from someone who can run the tests can be done much sooner.
+      options:
+        - Yes, and I can run tests on it
+        - Yes, and I would like to write the port myself
+        - No
+    validations:
+      required: true
+  - type: textarea
+    id: parts
+    attributes:
+      label: The parts you need first
+      description: e.g., the switches and LEDs only, VGA, SDRAM, the audio codec.
+    validations:
+      required: false
