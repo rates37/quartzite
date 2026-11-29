@@ -9,6 +9,33 @@ A design talks to the host over the JTAG cable already used to program it. No se
 | `Jtag_uart` | a byte console between the design and a terminal on the host                  |
 | `Probe`     | the host reads an internal signal, or writes a control value, with no address |
 
+The path from a program on the host to a part in the design:
+
+```mermaid
+flowchart LR
+  subgraph host["the host"]
+    terminal["quartzite terminal<br/>(nios2-terminal)"]
+    ocaml["an OCaml program using<br/>Jtag_master.connect, Probe.Host"]
+    sc["system-console"]
+    ocaml --> sc
+  end
+  blaster["USB-Blaster<br/>(cable to program the board)"]
+  subgraph fpga["the FPGA"]
+    hub["JTAG hub<br/>(added by Quartus)"]
+    uart["Jtag_uart"]
+    master["Jtag_master"]
+    probe["Probe"]
+    hub --> uart
+    hub --> master
+    hub --> probe
+  end
+  terminal --> blaster
+  sc --> blaster
+  blaster --> hub
+```
+
+Quartus adds the hub when it compiles a design that has one of these parts. The hub connects the board's JTAG pins to each part in the design that uses them, so the design does not route the JTAG pins itself.
+
 For a register map the host reads and writes, Avalon buses and system-console scripts, see [Host communication: advanced](host-communication-advanced.md).
 
 ## Which boards support it
