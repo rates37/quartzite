@@ -42,7 +42,7 @@ build
 
 quartzite writes the files at the top: the two Verilog modules, the project files, and `quartzite-manifest.txt`, which lists those files with a hash of each, so `quartzite clean -all` deletes the ones not edited since and keeps everything else in the directory. Quartus writes/creates `output_files/`: the `.sof` that `program` takes, a `.pof` on a MAX 10 (`.jic` for Cyclone IV), and a report from each stage (`map` for synthesis, `fit` for place and route, `asm` for the assembler, `sta` for timing). [What quartzite generates](concepts.md#what-quartzite-generates) explains the two Verilog modules.
 
-In this repository's examples, use the Makefile (todo: remove this):
+In this repository's examples, use the Makefile:
 
 ```bash
 make -C examples/common/board_tour compile  # build only
