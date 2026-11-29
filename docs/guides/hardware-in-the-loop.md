@@ -2,6 +2,20 @@
 
 A test written against `Board_intf.Runtime` can run against the simulator (`Board_sim`) and against a real board (`Board_hardware`) without changes. The real board runs a _HIL build_ of the design, which lets the host set the values on the switches and keys, and read the LEDs and displays over the JTAG cable.
 
+```mermaid
+flowchart LR
+  test["a shared test<br/>(module R : Board_intf.Runtime)"]
+  test -->|Board.Sim| sim["Cyclesim, running the<br/>generated top level"]
+  test -->|Board.Hardware| master["Jtag_master.connect<br/>(system-console)"]
+  master --> usb["USB-Blaster"]
+  subgraph board["the board, programmed with a HIL build"]
+    harness["Hil.harness<br/>Jtag_master and a register file"] --> design["the design"]
+  end
+  usb --> harness
+```
+
+`Board.Sim` is `Board_sim` and `Board.Hardware` is `Board_hardware`, each made for the board by `Design.Make`. Both implement `Board_intf.Runtime`, so the test takes either one as its first argument.
+
 These tests are not part of `dune runtest`. Run before a pull request or a release tag, with a board attached:
 
 ```console
