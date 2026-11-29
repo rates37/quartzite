@@ -131,6 +131,29 @@ One cycle is one period of the clock `create` was given (in picoseconds), so a c
 
 `save_vcd` raises unless `~waves:true` was passed, since nothing would get recorded.
 
+## Checks that need no Quartus
+
+Some mistakes fail when the design is elaborated, which happens in `Sim.create` and when `main` writes the Verilog. A test that creates the simulator can therefore find them in `dune runtest` before running a Quartus compile:
+
+- A combinational loop, a path from a signal back to itself through no register, fails with `"Combinational loop"` and the signals in the loop.
+- A `wire` that is never assigned with `<==` fails with `"circuit input signal must have a port name (unassigned wire?)"` and the wire.
+
+`utilization` gives Hardcaml's estimate of what a design uses, (without/before Quartus' synthesis). It takes a `create` with a scope, as `Sim.create` does:
+
+```ocaml
+print_s [%sexp (utilization (fun _scope i -> create i) : Circuit_utilization.t)]
+```
+
+For the design `quartzite init` writes, the estimate includes:
+
+```
+ (adders ((count 3) (total_bits 42) (max_instance_bits 26)))
+ ...
+ (registers ((count 3) (total_bits 42)))
+```
+
+It counts logic, adders, comparators, multiplexers and registers, in bits. The 42 register bits match the 42 registers in Quartus' report for the same design. A vendor primitive (a PLL, a block RAM from `Memory`, or JTAG IP) is listed by name under `instantiations` and not sized, so for those the fit report has the real numbers. [Building and programming](building-and-programming.md#reading-the-result) shows that report.
+
 ## Simulator Limitations / Misc Notes:
 
 Cyclesim has no model of a vendor primitive. A PLL simulates as its reference clock, so a design that divides a clock by two simulates as though it did not, and a ROM simulates as a multiplexer. When that matters, run the same test in ModelSim with Intel's models: [Simulation in ModelSim](../guides/simulation-in-modelsim.md).

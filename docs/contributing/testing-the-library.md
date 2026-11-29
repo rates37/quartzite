@@ -26,7 +26,7 @@ module _ = Make (Quartzite_de10_lite.De10_lite)
 module _ = Make (Quartzite_de2_115.De2_115)
 ```
 
-Adding a board to the suite is just adding one of those lines. It covers button polarity, display polarity and the decimal point (if the board has one), the power-on reset, wrong-width and wrong-display-count errors, every pin having an explicit `IO_STANDARD`, Verilog ports matching `.qsf` targets, duplicate pin locations, and the pin table against the vendor reference.
+Adding a board to the suite is just adding one of those lines. It covers button polarity, display polarity and the decimal point (if the board has one), the power-on reset, wrong-width and wrong-display-count errors, every pin having an explicit `IO_STANDARD`, Verilog ports matching `.qsf` targets, duplicate pin locations, every register in the top level being clocked by one of the board's oscillator ports (Hardcaml's `Design_rule_checks.verify_clock_pins`), and the pin table against the vendor reference.
 
 ### Shared checks print nothing when they pass
 

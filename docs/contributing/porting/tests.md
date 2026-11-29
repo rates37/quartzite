@@ -33,6 +33,7 @@ It checks, using the simulator and the generated output files:
 - the Verilog ports and the `.qsf` targets are the same set, and have matching widths
 - each named clock reaches the design from the right port
 - no location or port bit is assigned more than once
+- every register in the top level, the power-on reset's included, is clocked by one of the board's oscillator ports
 - the pin table agrees with `test/reference/<board>.qsf`
 
 ## The vendor reference

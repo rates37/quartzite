@@ -131,4 +131,14 @@ module Make (B : Board_intf.S) : sig
   (** [circuit] with the Verilog written to [output_mode]. Returns the same
       [Build_inputs.t]. *)
   val generate : User_application.create_fn -> Rtl.Output_mode.t -> Build_inputs.t
+
+  (** Hardcaml's estimate of the resources [circuit] uses (without running Quartus): the
+      bits of logic (adders, comparators and multiplexers), the registers, and each memory
+      Hardcaml infers.
+
+      A vendor primitive, such as the PLL, a block RAM from [Memory] or the JTAG IP, is an
+      instantiation that Hardcaml can't elaborate/evaluate. The estimate lists it by name
+      under [instantiations] and does not count what it uses. The fit report from Quartus
+      has the real numbers. *)
+  val utilization : User_application.create_fn -> Circuit_utilization.t
 end
