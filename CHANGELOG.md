@@ -1,2 +1,34 @@
 # Changelog
 
+## 0.1.0 (2026-11-29)
+
+The first release.
+
+### Every board:
+
+- A design written against the board's own interface, in positive logic, with widths from the board, through `Design.Make`.
+- The Verilog top level, the pin wrapper, and the `.qsf`, `.sdc` and `.qpf`, generated from the board. Only the pins a design uses reach the top level.
+- A simulator of the whole board, with chip models attached through `Sim.attach`, and VCD output.
+- The `quartzite` command line: `init`, compile, program, flash, reports, build gates, baselines, message policies, seed sweeps, `doctor` and the rest. `quartzite version` prints the version, after the OCaml, Hardcaml and Core versions it was built with.
+- The PLL, block RAM and ROM through `Memory`, synthesis attributes, and `External_rtl` for Verilog, VHDL and vendor IP.
+- `utilization`, Hardcaml's resource estimate for a design, without Quartus.
+- A block RAM check on each memory and on the design's memories together, run when the project is emitted and when a simulation is created.
+- Host access over the JTAG cable: `Jtag_master`, `Probe` and `Jtag_uart`, with hardware-in-the-loop tests through `dune build @hardware`. A test can reset the design with `reset`, in simulation and on the board, without reprogramming it.
+- A ModelSim testbench of the compiled Verilog, through `quartzite simulate`.
+- `main` and `main_simple` take `~extra_args` for a design's own command-line flags, and `~project` for a default project name computed from them.
+- `Vga.Framebuffer.create_with_status`: the framebuffer's pins, with a frame tick and the vertical blanking taken into the writer's clock domain.
+- VGA layers: `Text_mode.layer`, `Framebuffer.layer` and `Vga.Layer` for a picture of your own, combined by `Vga.compose`, which lines up their latencies, and shown by `Vga.of_layer`. `vga_console` draws its text over a band on the bottom row this way.
+
+### DE10-Lite (MAX 10) Specific:
+
+- Switches, keys, LEDs and six seven-segment displays with decimal points.
+- Drivers: the GPIO header, the Arduino header's digital pins, VGA at 4 bits per colour, the
+  64 MB SDRAM (native, or through Intel's controller), and the ADXL345 accelerometer.
+- Flashing into the FPGA's own flash, as a `.pof`.
+
+### DE2-115 (Cyclone IV E) Specific:
+
+- Switches, keys, red and green LEDs, and eight seven-segment displays.
+- Drivers: the GPIO header, VGA at 8 bits per colour through the ADV7123, the 128 MB SDRAM
+  and the 2 MB SRAM.
+- Flashing into the EPCS64, as a `.jic`.
