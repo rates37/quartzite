@@ -36,7 +36,6 @@ The examples in `de10_lite/` and `de2_115/` are written for that one board, and 
 | [`de10_lite/pixel_clock`](de10_lite/pixel_clock) | DE10-Lite | a 25.175 MHz clock from the PLL |
 | [`de10_lite/popcount`](de10_lite/popcount) | DE10-Lite | a design whose logic is a hand-written Verilog module |
 | [`de10_lite/tilt_meter`](de10_lite/tilt_meter) | DE10-Lite | a level on the LEDs from the accelerometer |
-| [`de10_lite/arduino_loopback`](de10_lite/arduino_loopback) | DE10-Lite | every Arduino header pin, checked with a jumper wire |
 | [`de10_lite/sdram_test`](de10_lite/sdram_test) | DE10-Lite | every word of the SDRAM written and read back, with the native or Intel controller |
 | [`de2_115/sdram_test`](de2_115/sdram_test) | DE2-115 | every word of the SDRAM written and read back |
 | [`de2_115/sram_test`](de2_115/sram_test) | DE2-115 | every word of the SRAM written and read back |

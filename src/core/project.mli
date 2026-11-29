@@ -112,13 +112,14 @@ module Make (B : Board_intf.S) : sig
 
   (** [main] for a design that takes no [Scope.t]. The optional arguments are [main]'s.
 
-      A [create_fn] takes a scope because [User_application.hierarchical] needs one. A
-      hierarchical module is registered in a scope so synthesis keeps it as its own entity
-      instead of inlining it, and the area report then accounts for it separately. A design
-      that never calls [hierarchical] has no use for the parameter, and writing [_scope] in
-      every signature to ignore it is annoying.
+      A [create_fn] takes a scope for the calls that need one:
+      [User_application.hierarchical], which registers a module in the scope so synthesis
+      keeps it as its own entity, and each part that instantiates a vendor primitive or
+      module, such as [Pll.create] and [Memory], which build a simulation model in place of
+      the primitive when the scope is flattened. A design that calls
+      none of them has no use for the parameter.
 
-      Use this unless the design builds hierarchy or instantiates a PLL. *)
+      Use this unless the design calls something that takes a [Scope.t]. *)
   val main_simple
     :  ?quartus_version:string
     -> ?message_policy:Message_policy.t

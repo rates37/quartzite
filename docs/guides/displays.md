@@ -15,7 +15,7 @@ The row of seven-segment digits / hex displays on the board, reached as `seven_s
 
 ## The smallest design
 
-Displays are placed by index, counting from HEX0. Anything unnmaed stays blank:
+Displays are placed by index, counting from HEX0. Anything unnamed stays blank:
 
 ```ocaml
 ; seven_segment =
@@ -42,7 +42,7 @@ Decimal is not provided as it needs a binary to BCD conversion, which is additio
 
 ## Simulating it:
 
-`Sim.displays sim` reads every display back as a character, display 0 first, using `Seven_segment.to_char`. A blank display is `Some ' '`. Besides the hex digits it reads `'r'` (segments e and g) and `'-'` (segment g), so a test can read "Err". Any other pattern is `None`. `Sim.to_ascii` draws them in a row with the switches and LEDs. See [Testing](../user/testing.md).
+`Sim.displays sim` reads every display back as a character, display 0 first, using `Seven_segment.to_char`. A blank display is `Some ' '`. Besides the hex digits it reads `'r'` (segments e and g) and `'-'` (segment g), so a test can read "Err". Any other pattern is `None`. `Sim.to_string` draws them in a row with the switches and LEDs. See [Testing](../user/testing.md).
 
 ## Compiling it
 

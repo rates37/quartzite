@@ -28,7 +28,7 @@ A clock input that the design does not read is left off of the top level, with i
 
 ## Deriving a clock
 
-PLLs can create clock signals at (somewhat) arbitrarty frequencies. It belongs to the device (not the board), so a design reaches it through the board's:
+PLLs can create clock signals at (somewhat) arbitrary frequencies. It belongs to the device (not the board), so a design reaches it through the board's:
 
 ```ocaml
 module Pll = De10_lite.Device.Pll
@@ -66,6 +66,23 @@ One VCO feeds every output, running at the reference times an integer over an in
 ### The derived domain needs its own reset:
 
 `i.clear` is a counter on the board's oscillator, and a counter on a clock that is not running until the PLL locks never counts. The clear in each domain taken from `Reset.synchronize` instead. Asserted asynchronously as soon as `locked` goes low and released synchronously once it is high.
+
+The waveform below is from a test in `test/test_pll.ml`. `clear` is the PLL's `~areset`, which a design connects to `i.clear`. It is held for two cycles here, where the board's power-on reset holds it for 256. The simulation model of the PLL raises `locked` eight cycles after `clear` falls, and the pixel domain's clear falls two clock edges after that, once `locked` has passed through the synchroniser's two registers:
+
+```
+┌Signals──────────┐┌Waves────────────────────────────────────────────────────┐
+│clock            ││┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌│
+│                 ││  └─┘ └─┘ └─┘ └─┘ └─┘ └─┘ └─┘ └─┘ └─┘ └─┘ └─┘ └─┘ └─┘ └─┘│
+│clear            ││────────┐                                                │
+│                 ││        └─────────────────────────────────────────────── │
+│locked           ││                                        ┌─────────────── │
+│                 ││────────────────────────────────────────┘                │
+│pixel_clear      ││────────────────────────────────────────────────┐        │
+│                 ││                                                └─────── │
+└─────────────────┘└─────────────────────────────────────────────────────────┘
+```
+
+On the board, the PLL raises `locked` once its output is stable, which takes a different number of cycles from the model's eight. A design that waits on the domain's clear works with either.
 
 ### The `.sdc` gets `derive_pll_clocks` on its own:
 

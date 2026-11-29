@@ -15,5 +15,5 @@ let () =
     Sim.cycles sim 1000
   done;
   Out_channel.write_all "frame.ppm" ~data:(Vga.Sim.ppm monitor 0);
-  Out_channel.write_all "board.txt" ~data:(Sim.to_ascii sim)
+  Out_channel.write_all "board.txt" ~data:(Sim.to_string sim)
 ;;

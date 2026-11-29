@@ -23,6 +23,7 @@
 | `quartzite pins -board B -check F`                 | compare a board's pin table against the pin assignments in the `.qsf` `F`                                                                                                                              |
 | `quartzite import-qsf F`                           | a board's `pins.ml`, generated from the pin assignments in the `.qsf` `F`                                                                                                                              |
 | `quartzite doctor`                                 | the Quartus install, whether it can build here, and the JTAG chain                                                                                                                                     |
+| `quartzite version`                                | the quartzite version, after the OCaml, Hardcaml and Core versions it was built with. `-version` prints the version alone                                                                              |
 
 Flags take one dash, as they do for an example's executable, and `-help` lists them for any command. `-allow CODES` on `check`, `compile` and `report` fails on a warning if that warning code is not in the list. `-policy FILE` reads the whole message policy out of a sexp when the list is not enough. `-quartus-root DIR` works as it does for `main`.
 
@@ -69,7 +70,7 @@ $ dune exec ./main.exe -- -period 250 -emit-project build -compile
 
 `-help` lists the design's flags after `main`'s. A design flag with the same key as one of `main`'s, `-help` included, raises before anything is parsed and names the key. An argument without a flag still raises `"Unexpected argument"`. `Project.usage` returns the `-help` text, for a test.
 
-A compile takes a few minutes (or more), so Quartus' output goes to stderr line by line as it arrives, not at the end, so you can see progress live. `Toolchain.compile` takes `?on_output` to send it somewhere else, and `~on_output:ignore` for silence.
+Quartus' output goes to stderr line by line as it arrives, not at the end, so a compile shows its progress. `Toolchain.compile` takes `?on_output` to send it somewhere else, and `~on_output:ignore` for silence.
 
 ## Running one stage
 
@@ -139,6 +140,16 @@ $ quartzite program -sof build/output_files/board_tour.sof -board de2_115
 Two boards of the same part plugged in at once is an error and lists both as the flags that would pick one. `-cable`, a number or a name as `quartzite cables` prints it, and `-device-index`, a position counted from 1 in chain order, override the search for any chain it cannot work out.
 
 `quartzite doctor` prints the install, the build directory and the chain. Its output and what each line means are in [Installation](../user/installation.md#check-it). Use for bug reports.
+
+`quartzite version` prints the versions to put in a bug report beside it:
+
+```
+$ quartzite version
+ocaml 5.1.1
+hardcaml v0.17.0
+core v0.17.2
+0.1.0
+```
 
 The list of boards is in `bin/boards/quartzite_boards.ml`, one entry per board. It is the only file shared between boards that a new board adds a line to. The examples in `examples/common/` read the same list, so a board added there can build each of them with `BOARD=`.
 

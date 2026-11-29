@@ -19,7 +19,7 @@ let stored =
 
 That is a 9216-bit M9K for the DE10-lite. `simple_dual_port` is the same with separate read and write addresses, and `?style:`Logic` refuses the block RAM for a memory of a few words. Every read costs one cycle.
 
-A memory larger than the part raises where it is built, not in the Quartus fitter stage multiple minutes (or longer) later:
+A memory larger than the part raises where it is built, not later in the Quartus fitter:
 
 ```
 ("The memory is larger than the block RAM on this device" (device 10M50)

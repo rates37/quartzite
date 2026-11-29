@@ -10,7 +10,7 @@ let%expect_test "with SW0 down the LEDs mirror the switches" =
   Sim.release_reset sim;
   Sim.set_switches sim 0b0110100110;
   Sim.cycles sim 1;
-  print_string (Sim.to_ascii sim);
+  print_string (Sim.to_string sim);
   [%expect
     {|
     SW    ▼▲▲▼▲▼▼▲▲▼      LEDR  ○●●○●○○●●○
@@ -19,7 +19,7 @@ let%expect_test "with SW0 down the LEDs mirror the switches" =
 ;;
 ```
 
-The snippet above is a test from the board tour example. `Sim.to_ascii` draws a text representation of the board: switches up (▲) or down (▼), LEDs on (●) or off (○), keys pressed (`[*]`) or not (`[ ]`), and the character shown on each display.
+The snippet above is a test from the board tour example. `Sim.to_string` draws a text representation of the board: switches up (▲) or down (▼), LEDs on (●) or off (○), keys pressed (`[*]`) or not (`[ ]`), and the character shown on each display.
 
 The calls a test uses:
 
@@ -50,7 +50,7 @@ Some things to note:
 
   The design takes the clock as a parameter for this to work. Counter widths and timing helpers such as a debounce window are worked out when the design is built, so slowing the simulator alone changes nothing. `primary_domain ?spec i` does that, and without `?spec` it uses the board's real clock frequency.
 
-- Long runs are slow: `hardcaml_verilator` support is planned but not currently implemented/tested
+- Long runs are slow: the simulator is Hardcaml's Cyclesim, which evaluates every cycle in OCaml. Keep a test to the cycles it needs, with a slower clock as above.
 
 ## Expect tests and reading a diff
 
@@ -69,7 +69,7 @@ File "test/test_hello.ml", line 1, characters 0-0:
 
 If the new output is right/expected, because you meant to change the behaviour, `dune promote` writes it into the file. If not, the design has a bug. Either way always read the diff carefully before promoting.
 
-Print what a person would check on the board, such as the characters on the displays, the LEDs, or a count. A test that prints the board, as `to_ascii` does, shows its intent in the expectation.
+Print what a person would check on the board, such as the characters on the displays, the LEDs, or a count. A test that prints the board, as `to_string` does, shows its intent in the expectation.
 
 ## Attaching a part model
 
@@ -130,6 +130,29 @@ GTKWave, Surfer, and ModelSim (among other programs) can all open the result. Mo
 One cycle is one period of the clock `create` was given (in picoseconds), so a cursor reads in the same units a scope trace does. The board's clock ports are replaced by a single clock of that period, because Cyclesim clocks the design and not the port, so its record of a clock port never actually toggles.
 
 `save_vcd` raises unless `~waves:true` was passed, since nothing would get recorded.
+
+## Checks that need no Quartus
+
+Some mistakes fail when the design is elaborated, which happens in `Sim.create` and when `main` writes the Verilog. A test that creates the simulator can therefore find them in `dune runtest` before running a Quartus compile:
+
+- A combinational loop, a path from a signal back to itself through no register, fails with `"Combinational loop"` and the signals in the loop.
+- A `wire` that is never assigned with `<==` fails with `"circuit input signal must have a port name (unassigned wire?)"` and the wire.
+
+`utilization` gives Hardcaml's estimate of what a design uses, (without/before Quartus' synthesis). It takes a `create` with a scope, as `Sim.create` does:
+
+```ocaml
+print_s [%sexp (utilization (fun _scope i -> create i) : Circuit_utilization.t)]
+```
+
+For the design `quartzite init` writes, the estimate includes:
+
+```
+ (adders ((count 3) (total_bits 42) (max_instance_bits 26)))
+ ...
+ (registers ((count 3) (total_bits 42)))
+```
+
+It counts logic, adders, comparators, multiplexers and registers, in bits. The 42 register bits match the 42 registers in Quartus' report for the same design. A vendor primitive (a PLL, a block RAM from `Memory`, or JTAG IP) is listed by name under `instantiations` and not sized, so for those the fit report has the real numbers. [Building and programming](building-and-programming.md#reading-the-result) shows that report.
 
 ## Simulator Limitations / Misc Notes:
 

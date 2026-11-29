@@ -2,24 +2,25 @@
 
 ## Directories
 
-| Directory                  | Description                                                                                                                    |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `dune-project`             | package metadata and dependencies                                                                                              |
-| `src/core/`                | library `quartzite`: board and device interfaces, pins, constraints, the top level, the toolchain, reports, simulation         |
-| `src/devices/max10/`       | library `quartzite.max10`: the MAX 10 family and its parts                                                                     |
-| `src/devices/cyclone4/`    | library `quartzite.cyclone4`: the Cyclone IV E family and its parts                                                            |
-| `src/drivers/`             | library `quartzite.drivers`: the drivers boards share, each with a simulation model                                            |
-| `src/boards/<board>/`      | library `quartzite.<board>`: one board's pin table, clocks and peripherals                                                     |
+| Directory                  | Description                                                                                                                                               |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dune-project`             | package metadata and dependencies                                                                                                                         |
+| `src/core/`                | library `quartzite`: board and device interfaces, pins, constraints, the top level, the toolchain, reports, simulation                                    |
+| `src/devices/max10/`       | library `quartzite.max10`: the MAX 10 family and its parts                                                                                                |
+| `src/devices/cyclone4/`    | library `quartzite.cyclone4`: the Cyclone IV E family and its parts                                                                                       |
+| `src/drivers/`             | library `quartzite.drivers`: the drivers boards share, each with a simulation model                                                                       |
+| `src/boards/<board>/`      | library `quartzite.<board>`: one board's pin table, clocks and peripherals                                                                                |
 | `bin/`                     | the `quartzite` command line. The commands are in the private library `quartzite_cli`, and the list of boards, shared with the examples, is `bin/boards/` |
-| `templates/`               | the project `quartzite init` writes, embedded into the binary by `bin/dune`                                                    |
-| `examples/common/<name>/`  | runnable designs for any supported board, picked with `BOARD=`                                                                 |
-| `examples/<board>/<name>/` | runnable designs written for one board                                                                                         |
-| `test/`                    | the library's tests, one inline-test library                                                                                   |
-| `test/golden/`             | the generated files for each board, compared on every test run                                                                 |
-| `test/reference/`          | committed Quartus output and vendor files the tests read                                                                       |
-| `test_hardware/`           | hardware-in-the-loop tests, run by `dune build @hardware` with a board attached                                                |
-| `tools/`                   | generators run by hand for committed data: `extract_banks.ml` for a device's I/O bank map, `gen_font.ml` for the VGA font      |
-| `docs/`                    | the documentation, indexed by `docs/README.md`                                                                                 |
+| `templates/`               | the project `quartzite init` writes, embedded into the binary by `bin/dune`                                                                               |
+| `examples/common/<name>/`  | runnable designs for any supported board, picked with `BOARD=`                                                                                            |
+| `examples/<board>/<name>/` | runnable designs written for one board                                                                                                                    |
+| `test/`                    | the library's tests, one inline-test library                                                                                                              |
+| `test/golden/`             | the generated files for each board, compared on every test run                                                                                            |
+| `test/reference/`          | committed Quartus output and vendor files the tests read                                                                                                  |
+| `test_hardware/`           | hardware-in-the-loop tests, run by `dune build @hardware` with a board attached                                                                           |
+| `tools/`                   | generators run by hand for committed data: `extract_banks.ml` for a device's I/O bank map, `gen_font.ml` for the VGA font                                 |
+| `docs/`                    | the documentation, indexed by `docs/README.md`                                                                                                            |
+| `.github/`                 | the issue forms (bug report, board request) and the pull request template                                                                                 |
 
 ## `src/core`
 

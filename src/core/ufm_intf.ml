@@ -55,5 +55,7 @@ module type S = sig
     include Interface.S with type 'a t := 'a t
   end
 
+  (** Raises on every device. The MAX 10's, the only implementation, is not written yet,
+      and raises naming the part. *)
   val create : Scope.t -> Signal.t I.t -> Signal.t O.t
 end

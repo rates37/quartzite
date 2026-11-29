@@ -38,7 +38,7 @@ let%expect_test "the LED bank is a ramp of duty cycles" =
 
 let%expect_test "presses and releases are counted separately" =
   let sim = start () in
-  let show what = printf "%s\n%s" what (Sim.to_ascii sim) in
+  let show what = printf "%s\n%s" what (Sim.to_string sim) in
   Sim.press sim ~bounce:Utilities.default_debounce_window 0;
   Sim.elapse sim (Time_ns.Span.of_ms 50.0);
   show "holding KEY0:";

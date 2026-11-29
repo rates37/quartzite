@@ -55,17 +55,3 @@ let%expect_test "a 1 MHz strobe counts in cycles of the clock its domain names" 
     (pll_clk0 (ticks (25 50 75 100)))
     |}]
 ;;
-
-module Split = struct
-  [@@@alert "-deprecated"]
-
-  let strobe_hz = Utilities.strobe_hz
-end
-
-let%expect_test "the deprecated split form still strobes at the same rate" =
-  show
-    "split"
-    (high_on (fun ~clock ~clear ->
-       Split.strobe_hz ~clock_spec:slow ~clock ~clear ~hz:1_000_000.));
-  [%expect {| (split (ticks (25 50 75 100))) |}]
-;;

@@ -249,13 +249,13 @@ let%expect_test
       printf "after press %d the design counted %d\n" press (count sim)
     done
   in
-  print_endline "with Utilities.key_pressed:";
+  print_endline "with Utilities.With_domain.key_pressed:";
   run_design (fun i -> press_counter ~spec:slow_clock i);
   print_endline "with a bare edge detector on the pin:";
   run_design undebounced_press_counter;
   [%expect
     {|
-    with Utilities.key_pressed:
+    with Utilities.With_domain.key_pressed:
     after press 1 the design counted 1
     after press 2 the design counted 2
     after press 3 the design counted 3

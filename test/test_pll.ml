@@ -356,3 +356,47 @@ let%expect_test "a design with a PLL still simulates" =
                13       4
     |}]
 ;;
+
+let%expect_test "a PLL domain's clear is held until the PLL locks" =
+  let scope = Scope.create ~flatten_design:true () in
+  let pll =
+    Pll.create
+      scope
+      (single 25_175_000)
+      ~clock:(input "clock" 1)
+      ~areset:(input "clear" 1)
+  in
+  let pixel = List.hd_exn pll.domains in
+  let circuit =
+    Circuit.create_exn
+      ~name:"pll_reset"
+      [ output "locked" pll.locked; output "pixel_clear" pixel.clear ]
+  in
+  let waves, sim = Hardcaml_waveterm.Waveform.create (Cyclesim.create circuit) in
+  let clear = Cyclesim.in_port sim "clear" in
+  clear := Bits.vdd;
+  Cyclesim.cycle sim;
+  Cyclesim.cycle sim;
+  clear := Bits.gnd;
+  for _ = 1 to 12 do
+    Cyclesim.cycle sim
+  done;
+  Hardcaml_waveterm.Waveform.print
+    ~display_width:78
+    ~display_height:10
+    ~wave_width:1
+    waves;
+  [%expect
+    {|
+    ┌Signals──────────┐┌Waves────────────────────────────────────────────────────┐
+    │clock            ││┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌─┐ ┌│
+    │                 ││  └─┘ └─┘ └─┘ └─┘ └─┘ └─┘ └─┘ └─┘ └─┘ └─┘ └─┘ └─┘ └─┘ └─┘│
+    │clear            ││────────┐                                                │
+    │                 ││        └─────────────────────────────────────────────── │
+    │locked           ││                                        ┌─────────────── │
+    │                 ││────────────────────────────────────────┘                │
+    │pixel_clear      ││────────────────────────────────────────────────┐        │
+    │                 ││                                                └─────── │
+    └─────────────────┘└─────────────────────────────────────────────────────────┘
+    |}]
+;;

@@ -65,7 +65,8 @@ module Make (B : Board_intf.S) : sig
   (** Runs enough cycles for the power-on reset to finish. *)
   val release_reset : t -> unit
 
-  (** The board drawn as text, e.g.,:
+  (** The switches, keys, LEDs and seven-segment displays drawn as text with Unicode
+      glyphs.
 
       {v
         SW    ▼▲▼▲▼▲▼▲▲▲      LEDR  ○●○●○●○●●●
@@ -75,7 +76,7 @@ module Make (B : Board_intf.S) : sig
       Highest index on the left, so this reads the way the board looks in real life. A
       failing expect test then shows a board instead of a bit vector. A display showing
       no recognisable character prints as [?]. *)
-  val to_ascii : t -> string
+  val to_string : t -> string
 
   (** [None] unless [create] was passed [~waves:true] *)
   val waveform : t -> Hardcaml_waveterm_cyclesim.Waveform.t option

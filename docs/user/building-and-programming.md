@@ -11,7 +11,38 @@ quartzite program -sof _build/default/quartus/build/output_files/hello.sof
 
 `@bitstream` runs `main.exe -emit-project build -compile`. It writes the Verilog and the Quartus project into `_build/default/quartus/build/` and compiles it. dune only reruns it if the design changes.
 
-In this repository's examples, use the Makefile (todo: remove this):
+After a compile of the `hello` project from `quartzite init`, the directory holds the following, (excluding Quartus' databases `db/` and `incremental_db/`):
+
+```
+$ cd _build/default/quartus && tree -I 'db|incremental_db' build
+build
+├── de10_lite_top.v
+├── de10_lite_top_pads.v
+├── hello.qpf
+├── hello.qsf
+├── hello.sdc
+├── output_files
+│   ├── hello.asm.rpt
+│   ├── hello.done
+│   ├── hello.fit.rpt
+│   ├── hello.fit.smsg
+│   ├── hello.fit.summary
+│   ├── hello.flow.rpt
+│   ├── hello.jdi
+│   ├── hello.map.rpt
+│   ├── hello.map.summary
+│   ├── hello.pin
+│   ├── hello.pof
+│   ├── hello.sld
+│   ├── hello.sof
+│   ├── hello.sta.rpt
+│   └── hello.sta.summary
+└── quartzite-manifest.txt
+```
+
+quartzite writes the files at the top: the two Verilog modules, the project files, and `quartzite-manifest.txt`, which lists those files with a hash of each, so `quartzite clean -all` deletes the ones not edited since and keeps everything else in the directory. Quartus writes/creates `output_files/`: the `.sof` that `program` takes, a `.pof` on a MAX 10 (`.jic` for Cyclone IV), and a report from each stage (`map` for synthesis, `fit` for place and route, `asm` for the assembler, `sta` for timing). [What quartzite generates](concepts.md#what-quartzite-generates) explains the two Verilog modules.
+
+In this repository's examples, use the Makefile:
 
 ```bash
 make -C examples/common/board_tour compile  # build only
@@ -69,7 +100,7 @@ A compile succeeds even if timing requirements are not met. To make it fail, rea
 quartzite report -dir _build/default/quartus/build/output_files -project hello -meets-timing
 ```
 
-The reports are in the project's `output_files/` directory (`_build/default/quartus/build/output_files/` in a projecct created wit `quartzite init`). `quartzite report` prints the summary again without recompiling. See [Checking a compile](../reference/checking-a-compile.md) for all gates it can apply (timing, area, unconstrained paths and a saved baseline).
+The reports are in the project's `output_files/` directory (`_build/default/quartus/build/output_files/` in a project created with `quartzite init`). `quartzite report` prints the summary again without recompiling. See [Checking a compile](../reference/checking-a-compile.md) for all gates it can apply (timing, area, unconstrained paths and a saved baseline).
 
 ## Warnings
 

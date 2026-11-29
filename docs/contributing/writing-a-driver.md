@@ -8,7 +8,7 @@ The worked example is `Adxl345`, the accelerometer driver in `src/drivers/adxl34
 
 A driver is the Hardcaml that drives one kind of part, written once and can be applied by every board that has the part. It is located in `src/drivers/`, in the library `quartzite.drivers`.
 
-Rule: A driver never names a board. Things like pins, bus wisth, etc. may vary between boards, but the driver itself should remain board-agnostic. See [Architecture](architecture.md).
+Rule: A driver never names a board. Things like pins, bus widths, etc. may vary between boards, but the driver itself should remain board-agnostic. See [Architecture](architecture.md).
 
 ## The shape
 
@@ -147,7 +147,7 @@ A model that accepts anything doesn't test anything. `Adxl345_model` raises on C
 
 ### It makes wrong values obvious or identifiable
 
-For example, a memory model where you're reading a word that was never written returns a unique value computed from that memory address (rather than simply zero). Simliarly, outside the cycles that a read is valid, it might drive the complement of the last word (rather than keeping the last word's contents available after a readvalid signal is no longer asserted), so a controller that samples a cycle early or late is easy to identify.
+For example, a memory model where you're reading a word that was never written returns a unique value computed from that memory address (rather than zero). Similarly, outside the cycles that a read is valid, it might drive the complement of the last word (rather than keeping the last word's contents available after a readvalid signal is no longer asserted), so a controller that samples a cycle early or late is easy to identify.
 
 ### It should be observable
 

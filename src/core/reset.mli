@@ -32,14 +32,14 @@ val power_on : clock:Signal.t -> Signal.t
 
     The register chain also carries a synchronous clear. Cyclesim applies a reset value
     at time zero instead of modelling an asynchronous reset as a level, and without the
-    clear a simulated design leaves reset two cycles in whatever [locked] does.In
+    clear a simulated design leaves reset two cycles in whatever [locked] does. In
     hardware the two are redundant.
 
     [spec] is the frequency that [clock] runs at. For a PLL output, that is an entry of
     [Pll.Config.output_clocks], not the requested frequency.
 
     [stages] defaults to 2, enough to absorb a metastable sample. The chain carries
-    [preserve] and [dont_merge] atrtibutes to ensure Quartus doesn't merge it into one
+    [preserve] and [dont_merge] attributes to ensure Quartus doesn't merge it into one
     register, which is why the device's attribute module is a parameter.
 
     [power_on] is not an alternative here. Its counter does not run until the PLL locks,

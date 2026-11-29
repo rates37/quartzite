@@ -86,7 +86,6 @@ These are written for the DE10-Lite, in `examples/de10_lite/<name>/`:
 | `dimmer`           | a brightness ramp across the LEDs using PWM                 |
 | `pixel_clock`      | a 25.175 MHz clock from the PLL, one blinking LED per clock |
 | `popcount`         | a design whose logic is a hand-written Verilog module       |
-| `arduino_loopback` | checks every Arduino header pin with a jumper wire          |
 | `sdram_test`       | writes and reads back every word of the SDRAM               |
 | `tilt_meter`       | a level on the LEDs from the accelerometer                  |
 

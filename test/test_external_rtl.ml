@@ -279,7 +279,7 @@ let%expect_test "a simulation runs the model" =
   Sim.release_reset sim;
   Sim.set_switches sim 0b0000011111;
   Sim.cycles sim 1;
-  print_string (Sim.to_ascii sim);
+  print_string (Sim.to_string sim);
   [%expect
     {|
     SW    ▼▼▼▼▼▲▲▲▲▲      LEDR  ●●●●●○○○○○

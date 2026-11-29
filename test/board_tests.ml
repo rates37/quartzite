@@ -229,6 +229,22 @@ let check_other_clocks_are_routed (module B : Board_intf.S) =
               ~design_saw:(seen : int)]))
 ;;
 
+(* Hardcaml's [Design_rule_checks]: every register in [circuit], the generated top level,
+   is clocked by one of the board's oscillator ports. A negative control passes the circuit
+   of a design with a register clocked by something else. *)
+let check_registers_clocked_by_oscillators (module B : Board_intf.S) circuit =
+  match
+    Design_rule_checks.verify_clock_pins
+      ~expected_clock_pins:(List.map B.clocks ~f:(fun clock -> clock.port))
+      circuit
+  with
+  | () -> ()
+  | exception _ ->
+    print_s
+      [%message
+        "A register in the top level is not clocked by an oscillator port" ~board:B.name]
+;;
+
 let check_reference_pin_table (module B : Board_intf.S) =
   (* A board with an Intel reference project has a trimmed copy of its pin assignments at
      test/reference/<sanitised_name>.qsf. The check runs only when that file exists. *)
@@ -504,6 +520,22 @@ module Make (B : Board_intf.S) = struct
 
   let%expect_test "each named clock reaches a design from the right port" =
     check_other_clocks_are_routed (module B);
+    [%expect {| |}]
+  ;;
+
+  (* The design registers each clock's own input, so every oscillator port is in use, and
+     the power-on reset adds its register on the primary clock. *)
+  let%expect_test "every register is clocked by one of the board's oscillators" =
+    let toggle_each_clock _scope (i : Signal.t User_application.I.t) =
+      let open Signal in
+      let toggles =
+        List.map (i.clock :: B.Clocks.to_list i.other_clocks) ~f:(fun clock ->
+          reg_fb (Reg_spec.create () ~clock) ~width:1 ~f:( ~: ))
+      in
+      { empty_output with leds = leds (concat_lsb toggles) }
+    in
+    let circuit, _, _ = Rtl_generator.circuit toggle_each_clock in
+    check_registers_clocked_by_oscillators (module B) circuit;
     [%expect {| |}]
   ;;
 

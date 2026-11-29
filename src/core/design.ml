@@ -122,6 +122,9 @@ module Make (B : Board_intf.S) = struct
       [{ empty_output with ... }]. *)
   let empty_output = User_application.empty_output
 
+  (** Hardcaml's resource estimate for a design. See [Rtl_generator.utilization]. *)
+  let utilization = Rtl_generator.utilization
+
   (** The entry points for an executable. See [Project.main_simple] and [Project.main]. *)
   let main_simple = Project.main_simple
 

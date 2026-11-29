@@ -132,7 +132,7 @@ Without one, attempting to simulate raises:
 
 ## 4. A .qip from the IP catalogue
 
-Generated IP is provided as a `.qip` whch lists the files that make it up. To include a `.qip`, give the `.qip` file and each of the files it lists:
+Generated IP is provided as a `.qip`, which lists the files that make it up. To include a `.qip`, give the `.qip` file and each of the files it lists:
 
 ```ocaml
 module Fifo = External_rtl.Make (struct
@@ -183,13 +183,13 @@ A path that does not resolve is an error at emit time:
    directory it is relative to"))
 ```
 
-Which occurs in seconds, compared to the several minutes Quartus takes to reach `Error (12006)`.
+The error is raised before Quartus starts. Without the check, Quartus would stop partway through the compile with `Error (12006)`, and this would take significantly longer to surface.
 
 ## 6. VHDL and SystemVerilog
 
 The file extension automatically picks the assignment: `.v` is `VERILOG_FILE`, `.sv` is `SYSTEMVERILOG_FILE`, `.vhd` and `.vhdl` are `VHDL_FILE`, `.qip` is `QIP_FILE`, `.qsys` is `QSYS_FILE`, and `.mif`, `.hex` and `.sdc` are `MIF_FILE`, `HEX_FILE` and `SDC_FILE`. An extension not in that list raises. For anything else, contribute the assignment yourself with `Build_inputs.global_assignment` and the file with `Build_inputs.file_to_copy`.
 
-Mixing languages is a Quartus responsibilty. Quartus Prime Lite can read both VHDL and Verilog in the same project.
+Mixing languages is a Quartus responsibility. Quartus Prime Lite can read both VHDL and Verilog in the same project.
 
 A Verilog header is not a source and does not get an assignment. Put its directory in a `Source.directory`.
 

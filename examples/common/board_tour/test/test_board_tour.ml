@@ -18,7 +18,7 @@ let%expect_test "with SW0 down the LEDs mirror the switches" =
   let sim = start () in
   Sim.set_switches sim 0b0110100110;
   Sim.cycles sim 1;
-  print_string (Sim.to_ascii sim);
+  print_string (Sim.to_string sim);
   [%expect
     {|
     SW    ▼▲▲▼▲▼▼▲▲▼      LEDR  ○●●○●○○●●○
@@ -30,7 +30,7 @@ let%expect_test "with SW0 up the LEDs are a scanner" =
   let sim = start () in
   Sim.set_switches sim 0b0000000001;
   Sim.cycles sim 1;
-  print_string (Sim.to_ascii sim);
+  print_string (Sim.to_string sim);
   List.iter [ 1; 2; 3 ] ~f:(fun n ->
     ticks sim 1;
     printf "after %d tick(s): LEDR %s\n" n (Bits.to_bstr (Sim.Physical.leds sim)));
@@ -74,7 +74,7 @@ let%expect_test "holding KEY1 blanks the LEDs" =
   Sim.press sim 1;
   Sim.cycles sim 1;
   printf "pressed:  LEDR %s\n" (Bits.to_bstr (Sim.Physical.leds sim));
-  print_string (Sim.to_ascii sim);
+  print_string (Sim.to_string sim);
   [%expect
     {|
     released: LEDR 1111111110
@@ -151,7 +151,7 @@ let%expect_test "the whole board at once" =
   ticks sim 2;
   Sim.press sim 0;
   Sim.cycles sim 1;
-  print_string (Sim.to_ascii sim);
+  print_string (Sim.to_string sim);
   [%expect
     {|
     SW    ▼▼▲▼▼▲▼▼▼▲      LEDR  ○○○○○○○●○○

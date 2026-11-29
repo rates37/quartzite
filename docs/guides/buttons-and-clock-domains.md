@@ -2,7 +2,7 @@
 
 ## Buttons, timing and crossing a clock domain
 
-`Utilities` a few useful small cirucits. They express timing in wall-clock units and convert it against the clock the design runs on, as a `Domain.t`:
+`Utilities` has a few small circuits. They express timing in wall-clock units and convert it against the clock the design runs on, as a `Domain.t`:
 
 ```ocaml
 let domain = primary_domain i in
@@ -18,7 +18,7 @@ A `Domain.t` encapsulates a clock, its associated clear signal, and the frequenc
 - `Pll.create` builds one per output
 - `Domain.create` builds one by hand
 
-Helpers under `Utilities.With_domain` take it as a parameter.
+Helpers under `Utilities.With_domain` take it as a parameter. The ones that count in time (`strobe_hz`, `debounce`, `key_pressed` and `pulse_stretcher`) are there since they need the domain's frequency. The ones that count in cycles are also in `Utilities`, and they take `~clock` and `~clear`.
 
 `key_pressed` is `debounce` followed by `rising_edge`, and gives one pulse per press. Manual alternatives, like an edge detector on the pin, might work in simulation but can miscount on hardware.
 

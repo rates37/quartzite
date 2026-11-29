@@ -42,4 +42,8 @@
  (name main)
  (package quartzite)
  (modules main)
- (libraries core_unix.command_unix quartzite_cli quartzite_boards))
+ (libraries
+  core_unix.command_unix
+  dune-build-info
+  quartzite_cli
+  quartzite_boards))

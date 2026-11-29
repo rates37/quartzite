@@ -135,7 +135,19 @@ let%expect_test "unimplemented device features raise" =
    with
    | _ -> print_endline "unexpectedly produced an ADC"
    | exception exn -> print_s [%sexp (exn : exn)]);
-  [%expect {| ("[Max10.Adc.create] is not implemented yet" (part 10M50)) |}]
+  let (module Ufm : Ufm_intf.S) = Option.value_exn De10_lite.Device.user_flash in
+  (match
+     Ufm.create
+       (Hardcaml.Scope.create ~flatten_design:true ())
+       (Ufm.I.map Ufm.I.port_widths ~f:Hardcaml.Signal.zero)
+   with
+   | _ -> print_endline "unexpectedly produced a user flash"
+   | exception exn -> print_s [%sexp (exn : exn)]);
+  [%expect
+    {|
+    ("[Max10.Adc.create] is not implemented yet" (part 10M50))
+    ("[Max10.Ufm.create] is not implemented yet" (part 10M50))
+    |}]
 ;;
 
 let%expect_test "a pixel clock off the board's oscillator" =
@@ -203,7 +215,7 @@ let%expect_test "the board, drawn" =
   Board.Sim.set_switches sim 0b0110100110;
   Board.Sim.press sim 0;
   Board.Sim.cycles sim 1;
-  print_string (Board.Sim.to_ascii sim);
+  print_string (Board.Sim.to_string sim);
   [%expect
     {|
     SW    ▼▲▲▼▲▼▼▲▲▼      LEDR  ○●●○●○○●●○

@@ -294,7 +294,7 @@ module type Runtime = sig
   val set_switches : t -> int -> unit
 
   (** Presses key [index]. With [bounce], the pin chatters for that long before it
-      settles, like a mechanical bouncing contact. [Utilities.debounce] exists to filter
+      settles, like a mechanical bouncing contact. [Utilities.With_domain.debounce] exists to filter
       this. The chatter happens during the next call that advances time, not inside
       [press]. *)
   val press : ?bounce:Time_ns.Span.t -> t -> int -> unit

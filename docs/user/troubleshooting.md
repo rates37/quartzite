@@ -105,7 +105,7 @@ Fix: the errors before it give the line. Use `Compile_settings` for compile sett
 
 Cause: `program` lasts until power is lost.
 
-Fix: `quartzite flash` writes it into the configuration flash. Note: most boards have a limited nubmer of flash-erase cycles so use sparingly to maximise the lifetime of the board.
+Fix: `quartzite flash` writes it into the configuration flash. Note: most boards have a limited number of flash-erase cycles so use sparingly to maximise the lifetime of the board.
 
 ## Simulation and the board disagree
 
@@ -133,4 +133,4 @@ Fix: the message names the rule and the cycle. The peripheral's guide explains e
 
 ## Still stuck
 
-Open an issue with the board, the Quartus version, the operating system, the command you ran and its full output, and the output of `quartzite doctor`, and as much other information that may be useful. No guarantees for how much support can be provided but I'll do my best.
+Open an issue with the board, the Quartus version, the operating system, the command you ran and its full output, and the output of `quartzite version` and `quartzite doctor`, and as much other information that may be useful. No guarantees for how much support can be provided but I'll do my best.

@@ -20,7 +20,7 @@ let%expect_test "tilting sweeps the bar, and SW0 picks the axis" =
       Model.set_acceleration chip ~x ~y ~z:1.0;
       Sim.set_switch sim 0 sw0;
       Sim.cycles sim 300_000;
-      printf "%s:\n%s\n" name (Sim.to_ascii sim));
+      printf "%s:\n%s\n" name (Sim.to_string sim));
   [%expect
     {|
     level:

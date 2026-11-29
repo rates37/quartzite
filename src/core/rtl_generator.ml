@@ -328,4 +328,9 @@ module Make (B : Board_intf.S) = struct
     Rtl.output ~output_mode ~database:(Scope.circuit_database scope) Verilog circuit;
     build_inputs
   ;;
+
+  let utilization user_create =
+    let circuit, scope, _ = circuit user_create in
+    Circuit_utilization.create ~database:(Scope.circuit_database scope) circuit
+  ;;
 end
