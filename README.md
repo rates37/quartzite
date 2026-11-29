@@ -1,3 +1,5 @@
+![quartzite: Intel/Altera FPGA board support for Hardcaml](docs/img/readme-banner.png)
+
 # quartzite
 
 quartzite provides (some) chip/board support for Intel/Altera FPGAs and their development boards, for [Hardcaml](https://github.com/janestreet/hardcaml). The user writes a design as a Hardcaml circuit against a board interface, and quartzite generates the Verilog top level, generates the Quartus project, finds the Quartus install, compiles the design, and programs the board. It removes the need for the user to manually handle the vendor-specific IDE/tools, and allows them to work in a (mostly) purely OCaml development environment.
@@ -156,9 +158,10 @@ This is version 0.1.0, in which both supported boards build, simulate, compile, 
 
 quartzite is released under the MIT licence, which is in [LICENSE](LICENSE).
 
-Two parts of the repository are sourced externally:
+Three parts of the repository are sourced externally:
 
 - `src/drivers/fonts/vga16.psf`: the VGA text font, taken from Debian's console-setup, under the licence in [src/drivers/fonts/LICENSE](src/drivers/fonts/LICENSE).
 - `test/reference/*.qsf`: trimmed pin assignments, taken from Intel's University Program reference projects that ship with Quartus, and used to check the pin tables.
+- The image/banner at the top of the README uses a subset of the Chakra Petch font, Copyright 2018 The Chakra Petch Project Authors, under the [SIL Open Font License 1.1](https://openfontlicense.org).
 
 See [CHANGELOG.md](CHANGELOG.md) for releases and [CONTRIBUTING.md](CONTRIBUTING.md) to contribute.
