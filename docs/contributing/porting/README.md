@@ -9,12 +9,18 @@ It covers two jobs that often come together:
 
 ## Which port is yours
 
-Look up the board's FPGA part number in its user manual, then find its family in [the board list](../../boards/README.md) or under `src/devices/`.
+Look up the board's FPGA part number in its user manual, then find its family in [the board list](../../boards/README.md) or under `src/devices/`. Using that, follow the flow chart below:
 
-| The FPGA's family                        | What you need to write                                |
-| ---------------------------------------- | ----------------------------------------------------- |
-| already supported (MAX 10, Cyclone IV E) | a part, if quartzite lacks it, then the board         |
-| not supported (e.g., Cyclone V)          | the family's device library, the part, then the board |
+```mermaid
+flowchart TD
+  start["the board's FPGA part number"] --> family{"Is its family supported?<br/>(e.g., MAX 10, Cyclone IV E)"}
+  family -->|no| device["write the family's device library<br/>src/devices/&lt;family&gt;/"]
+  device --> newpart["add the part"]
+  family -->|yes| part{"Is the part supported?"}
+  part -->|no| newpart
+  part -->|yes| board["write the board library<br/>src/boards/&lt;board&gt;/"]
+  newpart --> board
+```
 
 A board with a part quartzite already has support for can skip [the device library](the-device.md). A new part in a known family only needs the [`Part`: what varies between parts](the-device.md#part-what-varies-between-parts) and [A device module for one part](the-device.md#a-device-module-for-one-part).
 
