@@ -49,6 +49,14 @@ A design never sees how the board is wired. On the DE10-Lite the keys are active
 - A 1 in a display's segment bit lights that segment
 - An LED bit of 1 turns that LED on
 
+On the DE10-Lite, the values at the pin and in the design are:
+
+| Event                 | At the pin               | In the top level | In the design                         |
+| --------------------- | ------------------------ | ---------------- | ------------------------------------- |
+| KEY0 pressed          | `key[0]` reads 0         | inverted         | `i.buttons.:(0)` reads 1 when pressed |
+| segment a of HEX0 lit | `hex0[0]` is driven to 0 | inverted         | bit 0 of display 0's `segments` is 1  |
+| LEDR0 lit             | `ledr[0]` is driven 1    | passed through   | bit 0 of `leds` is 1                  |
+
 The board module records each part's polarity, and the generated top level inverts where needed. This removes the responsibility of the user to use `~:` appropriately, and means that the same design works without changes on two boards that could have different active high/low logic levels.
 
 The mapping from ports to pin locations can be seen by running `quartzite pins -board <id>`. For example:
@@ -108,9 +116,33 @@ Four parts are assumed to be on every board: `switches`, `buttons`, `leds` and `
 
 `i.other_clocks` contains the board's other oscillators. They have no domain reset of their own. A clock from a PLL needs a different reset, held until the PLL has locked. [Clocks and PLLs](../guides/clocks-and-plls.md) explains in detail.
 
+## From design to board
+
+A design goes through the steps below. The steps in "OCaml only" don't need a Quartus install, so a design can be written, simulated and turned into Verilog + a Quartus project on any machine.
+
+```mermaid
+flowchart LR
+  subgraph ocaml["OCaml only"]
+    design["design.ml<br/>create : I -> O"] --> make["Design.Make (Board)"]
+    make --> sim["Sim<br/>dune runtest"]
+    make --> emit["main.exe -emit-project<br/>Verilog, .qsf, .sdc, .qpf"]
+  end
+  subgraph quartus["needs Quartus"]
+    emit --> compile["Quartus compile<br/>output_files/*.sof"]
+    subgraph board["needs a board"]
+      fpga["the FPGA, until power-off"]
+      flash["configuration flash"]
+    end
+    compile -->|"quartzite program<br/>(the .sof over JTAG)"| fpga
+    compile -->|"quartzite flash<br/>(a .pof on a MAX 10, a .jic on a Cyclone IV)"| flash
+  end
+```
+
+`quartzite flash` converts the `.sof` into the image the board's flash takes before writing it.
+
 ## What quartzite generates
 
-The diagram below shows what quartzite generates from source code to Verilog/Quartus files, and the rough hierarchy to consider artifacts in:
+The diagram below shows what quartzite generates from source code to Verilog/Quartus files. Each arrow points from a module to the module/component it is inside: the design's circuit is instantiated in `<board>_top.v`, which is instantiated in `<board>_top_pads.v`, which is then used in the quartus project (described by the quartus project files at the bottom).
 
 <p>
 <img src="../img/quartzite-docs-diagrams.png" alt="quartzite generation output" height="520" align="center" />
@@ -123,6 +155,21 @@ All of this comes from the board module and the design. The `.qsf` comes from th
 ## Contributions
 
 A driver can add to the Quartus project while it is being built into a design. For example, a PLL adds `derive_pll_clocks` to the `.sdc`, the VGA driver adds output delays for its pins, a memory with initial contents adds a `.mif` file, etc. These are all contributed separately by `Build_inputs.contribute`, so the design does not have to manually pass a record of contributions around and peripherals/components don't need to be aware of one another. The driver adds what it needs, and quartzite collects it when it builds the project.
+
+```mermaid
+flowchart LR
+  subgraph collect["Build_inputs.collect, around the design's create"]
+    pll["Pll.create"]
+    vga["Vga_pixel_clock and Vga"]
+    rom["Memory.rom"]
+  end
+  pll -->|derive_pll_clocks| sdc[".sdc"]
+  vga -->|"set_clock_groups<br/>set_output_delay"| sdc
+  rom -->|MIF_FILE| qsf[".qsf"]
+  rom -->|"the ROM's .mif"| dir["the project directory"]
+```
+
+Each part calls `Build_inputs.contribute` as it is built. `Rtl_generator` wraps the design's `create` in `Build_inputs.collect`, and the `.sdc`, the `.qsf` and the project directory are written using what it collected.
 
 So the `.sdc` of a design with VGA contains automatically generated lines such as the following:
 
