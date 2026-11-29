@@ -3,6 +3,11 @@
 
 (version 0.1.0)
 
+; The version comes from the line above, not from a git tag. An opam pin from git
+; would otherwise run dune subst, which reads the version from git describe.
+
+(subst disabled)
+
 (generate_opam_files true)
 
 (source

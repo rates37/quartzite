@@ -2,9 +2,7 @@ open! Core
 
 let version =
   match Build_info.V1.version () with
-  | Some version ->
-    (* An opam pin from git runs [dune subst], which takes the version from the tag. *)
-    String.chop_prefix_if_exists (Build_info.V1.Version.to_string version) ~prefix:"v"
+  | Some version -> Build_info.V1.Version.to_string version
   | None -> "development"
 ;;
 

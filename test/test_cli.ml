@@ -590,8 +590,7 @@ let%expect_test
     In_channel.read_lines "../dune-project"
     |> List.find_map ~f:(fun line ->
       String.chop_prefix line ~prefix:"(version "
-      |> Option.bind ~f:(String.chop_suffix ~suffix:")")
-      |> Option.map ~f:(String.chop_prefix_if_exists ~prefix:"v"))
+      |> Option.bind ~f:(String.chop_suffix ~suffix:")"))
   in
   let starts_with prefix = List.exists lines ~f:(String.is_prefix ~prefix) in
   print_s

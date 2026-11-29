@@ -97,7 +97,10 @@ match Board.Hardware.create toolchain () with
 
 There is no hardware CI. Before tagging a release, with Quartus installed:
 
-1. `dune build @all` and `dune runtest`.
-2. With the DE10-Lite attached, `dune build @hardware`. Check the DE10-Lite line reads
+1. Set `(version ...)` in `dune-project` to the new version, and run `dune build` to
+   update `quartzite.opam`. The tag does not set the version: `quartzite version` prints
+   the one in `dune-project`.
+2. `dune build @all` and `dune runtest`.
+3. With the DE10-Lite attached, `dune build @hardware`. Check the DE10-Lite line reads
    `hardware: passed`.
-3. With the DE2-115 attached, `dune build @hardware` again. Check the DE2-115 line.
+4. With the DE2-115 attached, `dune build @hardware` again. Check the DE2-115 line.
