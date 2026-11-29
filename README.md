@@ -154,6 +154,13 @@ This is version 0.1.0, in which both supported boards build, simulate, compile, 
 
 [Compatibility](docs/reference/compatibility.md) lists which Quartus components each feature needs.
 
+## FAQ
+
+- Did you create this project just to avoid having to interact with Quartus?
+  - Pretty much
+
+See [FAQ](docs/user/faq.md) for a proper and more comprehensive FAQ.
+
 ## Licence
 
 quartzite is released under the MIT licence, which is in [LICENSE](LICENSE).
