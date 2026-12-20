@@ -1,5 +1,11 @@
 # Changelog
 
+## Next Release:
+
+### Fixed:
+
+- `Memory.rom` with one word of contents no longer raises `"[mux] got fewer than 2 inputs"` in a flattened scope, such as a simulation.
+
 ## 0.1.0 (2026-11-29)
 
 The first release.

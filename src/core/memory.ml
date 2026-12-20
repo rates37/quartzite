@@ -244,13 +244,16 @@ module Make (D : Device_intf.S) = struct
             Build_inputs.global_assignment ~name ~value)));
     let spec = Reg_spec.create () ~clock in
     if Scope.flatten_design scope
-    then
+    then (
+      let words =
+        Array.to_list contents
+        |> List.map ~f:(fun word -> Signal.of_constant (Bits.to_constant word))
+      in
       Signal.reg
         spec
-        (Signal.mux
-           address
-           (Array.to_list contents
-            |> List.map ~f:(fun word -> Signal.of_constant (Bits.to_constant word))))
+        (match words with
+         | [ word ] -> word (* signal.mux raises with less than 2 inputs*)
+         | words -> Signal.mux address words))
     else (
       let parameter name value = Parameter.create ~name ~value in
       let instantiation =
