@@ -416,6 +416,33 @@ let%expect_test "a simulated ROM reads what the .mif holds" =
     |}]
 ;;
 
+let%expect_test "a simulated one-word ROM reads its word one cycle later" =
+  let scope = Scope.create ~flatten_design:true () in
+  let clock = input "clock" 1 in
+  let circuit =
+    Circuit.create_exn
+      ~name:"rom_top"
+      [ output
+          "q"
+          (Memory.rom
+             scope
+             ~contents:[| Bits.of_int ~width:8 69 |]
+             ~clock
+             ~address:(input "address" 1))
+      ]
+  in
+  let sim = Cyclesim.create circuit in
+  let q = Cyclesim.out_port ~clock_edge:After sim "q" in
+  printf "before the first edge: %d\n" (Bits.to_int !q);
+  Cyclesim.cycle sim;
+  printf "after one edge: %d\n" (Bits.to_int !q);
+  [%expect
+    {|
+    before the first edge: 0
+    after one edge: 69
+    |}]
+;;
+
 let%expect_test "a synthesised ROM instantiates the memory primitive" =
   let scope = Scope.create ~flatten_design:false () in
   let circuit =
