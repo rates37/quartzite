@@ -41,8 +41,9 @@ module Make (B : Board_intf.S) : sig
   (** The command line for a design's main.ml.
 
       With no arguments it writes the Verilog to stdout, which works with no Quartus
-      install. [-emit-project DIR] adds the three project files. [-compile] runs a full
-      compile over the result. [-program] compiles and programs the board. [-flash]
+      install. [-emit-project DIR] adds the three project files. [-compile] compiles the
+      result, running only the stages Quartus reports stale (see [Build_flow.compile]),
+      and [-force] runs every stage. [-program] compiles and programs the board. [-flash]
       compiles and writes the design to configuration flash, so the board comes up running
       it after a power cycle, using the image [B.Device.configuration_image] names. Also
       [-o FILE], [-project NAME], [-quartus-version V] and [-quartus-root DIR].

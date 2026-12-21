@@ -214,6 +214,60 @@ val early_timing_estimate
   -> project:string
   -> Report.t Or_error.t
 
+(** {2 Running only the stale stages}
+
+    Quartus records what each stage reads in db/. [first_stale] asks which stage is the
+    first one whose inputs have changed, and [compile_from] runs that stage and the ones
+    after it. Quartus compares contents (not timestamps), so re-emitting a project with the
+    same contents leaves every stage current.
+
+    Example:
+
+    {v
+      nothing changed, or the same files rewritten   nothing stale
+      a pin location, an IO_STANDARD, the SEED       from the fitter
+      the .sdc, even a comment in it                 from synthesis
+      the Verilog, even a comment in it              from synthesis
+    v}
+
+    A changed .sdc reruns everything. Quartus lists the .sdc among the project's source
+    files. The fitter is timing driven, so a fit made against old constraints is a legal
+    but different result anyway. To analyse timing against the old fit, use [sta]. *)
+
+module Stage : sig
+  (** In the order [compile] runs them. *)
+  type t =
+    | Synthesis
+    | Fit
+    | Assembler
+    | Timing
+  [@@deriving sexp_of, compare, equal, enumerate]
+end
+
+(** Reads the answer of Quartus' [determine_smart_action]: [None] when every stage quartzite
+    runs is current. [DRC] and [EDA] name stages after timing analysis that quartzite
+    does not run, so they read as [None]. An answer not in the list reads as [Synthesis].
+    Exposed so it can be tested without Quartus. *)
+val stage_of_smart_action : string -> Stage.t option
+
+(** The first stage of PROJECT in [dir] whose inputs have changed since it last ran, or
+    [None] when the outputs there are current. A directory with no compile in it gives
+    [Some Synthesis]. Writes nothing into [dir]. *)
+val first_stale : t -> dir:string -> project:string -> Stage.t option Or_error.t
+
+(** Runs [from] and every stage after it, then reads the report. [None] runs nothing and
+    reads the report the last compile left. [Some Synthesis] is [compile].
+
+    Each stage clears only its own messages, so the report holds the messages of the stages
+    that ran now and of the ones that ran before and are still current. *)
+val compile_from
+  :  ?on_output:(string -> unit)
+  -> t
+  -> dir:string
+  -> project:string
+  -> from:Stage.t option
+  -> Report.t Or_error.t
+
 (** Compiles PROJECT once per seed and returns each result with the seed that produced it,
     best Fmax first.
 

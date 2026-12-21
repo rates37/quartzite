@@ -89,7 +89,7 @@ if $quartus; then
     measure "\`quartzite check\`, board_tour, $board" \
       "$cli" check -dir "$dir" -project board_tour
     measure "full compile, board_tour, $board" \
-      "$main" -project board_tour -emit-project "$dir" -compile
+      "$main" -project board_tour -emit-project "$dir" -compile -force
   done
 fi
 

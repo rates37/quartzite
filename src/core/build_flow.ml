@@ -29,8 +29,42 @@ let assert_allowed report ~policy =
     or_die_on_raise (fun () -> Report.assert_no_unexpected_messages report ~policy))
 ;;
 
-let compile toolchain ~dir ~project ~policy =
-  let report = ok_or_die (Toolchain.compile toolchain ~dir ~project) in
+let stage_name : Toolchain.Stage.t -> string = function
+  | Synthesis -> "synthesis"
+  | Fit -> "the fitter"
+  | Assembler -> "the assembler"
+  | Timing -> "timing analysis"
+;;
+
+let first_stage ~force toolchain ~dir ~project : Toolchain.Stage.t option =
+  if force
+  then Some Synthesis
+  else (
+    match Toolchain.first_stale toolchain ~dir ~project with
+    | Ok None ->
+      printf "skipped every stage, which Quartus reports current\n%!";
+      None
+    | Ok (Some Synthesis) -> Some Synthesis
+    | Ok (Some stage) ->
+      let skipped =
+        List.take_while Toolchain.Stage.all ~f:(fun earlier ->
+          not (Toolchain.Stage.equal earlier stage))
+      in
+      printf
+        "skipped %s, which Quartus reports current. Running from %s\n%!"
+        (String.concat ~sep:" and " (List.map skipped ~f:stage_name))
+        (stage_name stage);
+      Some stage
+    | Error error ->
+      printf
+        "running every stage: %s\n%!"
+        (Error.to_string_hum (Error.tag error ~tag:"cannot tell which stages are stale"));
+      Some Synthesis)
+;;
+
+let compile ?(force = false) toolchain ~dir ~project ~policy =
+  let from = first_stage ~force toolchain ~dir ~project in
+  let report = ok_or_die (Toolchain.compile_from toolchain ~dir ~project ~from) in
   print_report report ~policy ~what:"compiled";
   assert_allowed report ~policy;
   report

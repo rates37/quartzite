@@ -229,6 +229,40 @@ let%expect_test "[sta] with no fit to analyse fails, naming the tool" =
     [%expect {| |}]
 ;;
 
+let%expect_test "each smart action names the first stage to run" =
+  List.iter
+    [ "DONE"
+    ; "DRC"
+    ; "EDA"
+    ; "TAN"
+    ; "DAT"
+    ; "ASM"
+    ; "FIT"
+    ; "FIT_INC"
+    ; "SOURCE"
+    ; "MLS"
+    ; "NEW"
+    ]
+    ~f:(fun answer ->
+      print_s
+        [%message
+          answer ~_:(Toolchain.stage_of_smart_action answer : Toolchain.Stage.t option)]);
+  [%expect
+    {|
+    (DONE ())
+    (DRC ())
+    (EDA ())
+    (TAN (Timing))
+    (DAT (Timing))
+    (ASM (Assembler))
+    (FIT (Fit))
+    (FIT_INC (Fit))
+    (SOURCE (Synthesis))
+    (MLS (Synthesis))
+    (NEW (Synthesis))
+    |}]
+;;
+
 let%expect_test "[jtagconfig] output parses" =
   let module Cable = Toolchain.Cable in
   let show what output =

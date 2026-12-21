@@ -579,6 +579,99 @@ let early_timing_estimate ?on_output t ~dir ~project =
   sta ?on_output t ~dir ~project
 ;;
 
+module Stage = struct
+  (* In the order quartus_sh --flow compile runs them. *)
+  type t =
+    | Synthesis
+    | Fit
+    | Assembler
+    | Timing
+  [@@deriving sexp_of, compare, equal, enumerate]
+end
+
+(* TODO: only DONE, FIT and SOURCE have been seen. Whether a change to a .qsys, a .qip or
+   a memory initialisation file alone gives SOURCE is not tested yet. *)
+let stage_of_smart_action answer =
+  match String.strip answer with
+  | "DONE" | "DRC" | "EDA" -> None
+  | "ASM" -> Some Stage.Assembler
+  | "TAN" | "DAT" -> Some Timing
+  | answer when String.is_prefix answer ~prefix:"FIT" -> Some Fit
+  | _ -> Some Synthesis
+;;
+
+let smart_action_prefix = "SMART_ACTION="
+
+let first_stale t ~dir ~project =
+  let open Or_error.Let_syntax in
+  let%bind () = check_build_directory t ~dir in
+  (* [--determine_smart_action] asks the same question, but also writes a .chg file into
+     the project directory. *)
+  let output, status =
+    run
+      ~on_output:ignore
+      t
+      "quartus_sh"
+      [ "--tcl_eval"
+      ; "load_package"
+      ; "flow"
+      ; ";"
+      ; "project_open"
+      ; project
+      ; ";"
+      ; "puts"
+      ; smart_action_prefix ^ "[determine_smart_action -ignore_prev_todo]"
+      ; ";"
+      ; "project_close"
+      ]
+      ~dir
+  in
+  let%bind () =
+    check
+      ~what:"Asking Quartus which stages are stale failed"
+      ~tool:"quartus_sh"
+      ~output
+      ~status
+      ()
+  in
+  match
+    List.find_map (strip_lines output) ~f:(String.chop_prefix ~prefix:smart_action_prefix)
+  with
+  | Some answer -> Ok (stage_of_smart_action answer)
+  | None ->
+    Or_error.error_s
+      [%message
+        "Quartus printed no smart action"
+          ~tool:"quartus_sh"
+          ~output:(strip_lines output : string list)]
+;;
+
+let compile_from ?on_output t ~dir ~project ~(from : Stage.t option) =
+  let open Or_error.Let_syntax in
+  let read_report () =
+    Report.of_output_dir ~db_dir:(db dir) ~project (output_files dir)
+  in
+  let runs stage =
+    match from with
+    | None -> false
+    | Some from -> Stage.compare stage from >= 0
+  in
+  match from with
+  | Some Synthesis -> compile ?on_output t ~dir ~project
+  | None -> read_report ()
+  | Some _ ->
+    let%bind () =
+      if runs Fit then fit ?on_output t ~dir ~project |> Or_error.ignore_m else return ()
+    in
+    let%bind () =
+      if runs Assembler
+      then assemble ?on_output t ~dir ~project |> Or_error.ignore_m
+      else return ()
+    in
+    let%bind (_ : Report.t) = sta ?on_output t ~dir ~project in
+    read_report ()
+;;
+
 let seed_line_names = [ "SEED"; "NUM_PARALLEL_PROCESSORS" ]
 
 let with_seed ~qsf ~seed ~processors =
