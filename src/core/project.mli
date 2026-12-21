@@ -32,6 +32,18 @@ module Make (B : Board_intf.S) : sig
     -> quartus_version:string
     -> Build_inputs.t
 
+  (** [emit ~hil:true], and the value the harness's identity register holds in this build:
+      32 bits of an MD5 of every file [emit] writes, taken with the identity set to 0. The
+      same design, board and Quartus version give the same value. Emits the project twice
+      to compute it. [Board_hardware.program ~identity] compares it with what a running
+      board reads. *)
+  val emit_hil
+    :  Rtl_generator.Make(B).User_application.create_fn
+    -> dir:string
+    -> project:string
+    -> quartus_version:string
+    -> Build_inputs.t * int
+
   (** The name of every file [emit] wrote relative to its [dir]: the top level, the three
       project files, each file the design generated or had copied in, and the manifest.
       [main] prints this list, so a build rule naming those files as targets can be checked

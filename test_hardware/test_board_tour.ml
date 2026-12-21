@@ -3,8 +3,12 @@
    Run with [dune build @hardware]. For each board: the suite in [Shared] runs against
    [Board_sim]. Then, if a Quartus install and that board are found then the board tour is
    built with -hil, compiled, programmed, and the same suite runs against the board. A
-   board that is not attached is skipped. Each hardware run costs a Quartus compile of a
-   minute or two (or longer for more complex designs, and based on host system specs). *)
+   board that is not attached is skipped.
+
+   The project goes in test_hardware/build/<board> in the source tree, where it survives
+   between runs. Only the Quartus stages whose inputs changed run, and a board already
+   running this build is not programmed again, so a second run without a change doesn't
+   start Quartus' compile nor the programmer. *)
 
 open! Core
 open Quartzite
@@ -39,22 +43,48 @@ module Run (B : Board_intf.S) = struct
     | Ok board ->
       Some
         (let open Or_error.Let_syntax in
-         let dir = Sys_unix.getcwd () ^/ "build" ^/ B.sanitised_name in
-         let (_ : Build_inputs.t) =
-           Project.emit
-             ~hil:true
+         let root =
+           Option.value (Sys.getenv "DUNE_SOURCEROOT") ~default:(Sys_unix.getcwd ())
+         in
+         let dir = root ^/ "test_hardware" ^/ "build" ^/ B.sanitised_name in
+         let (_ : Build_inputs.t), identity =
+           Project.emit_hil
              (fun _scope i -> design i)
              ~dir
              ~project
              ~quartus_version:(Toolchain.version toolchain)
          in
-         printf "compiling a HIL build in %s\n%!" dir;
+         let from =
+           match Toolchain.first_stale toolchain ~dir ~project with
+           | Ok from -> from
+           | Error error ->
+             printf
+               "%s: cannot tell which stages are stale, so running all of them: %s\n%!"
+               B.name
+               (Error.to_string_hum error);
+             Some Synthesis
+         in
+         (match from with
+          | None -> printf "%s: compile skipped, every stage is current\n%!" B.name
+          | Some stage ->
+            printf
+              !"%s: compiling a HIL build in %s, from %{sexp: Toolchain.Stage.t}\n%!"
+              B.name
+              dir
+              stage);
          let%bind (_ : Report.t) =
-           Toolchain.compile ~on_output:ignore toolchain ~dir ~project
+           Toolchain.compile_from ~on_output:ignore toolchain ~dir ~project ~from
          in
-         let%map () =
-           Hardware.program board ~sof:(dir ^/ "output_files" ^/ project ^ ".sof")
+         let%map outcome =
+           Hardware.program
+             ~identity
+             board
+             ~sof:(dir ^/ "output_files" ^/ project ^ ".sof")
          in
+         (match outcome with
+          | `Programmed -> printf "%s: programmed\n%!" B.name
+          | `Already_running ->
+            printf "%s: programming skipped, the board already runs this build\n%!" B.name);
          board)
   ;;
 end

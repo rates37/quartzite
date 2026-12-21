@@ -3,8 +3,8 @@
 ;     dune build @hardware
 ;
 ; before a PR or a release tag to ensure correct operation. Each attached board
-; costs a Quartus compile (may take some time). A board that is not attached is
-; skipped.
+; costs a Quartus compile when the design changed, and programming when the board
+; does not already run that build. A board that is not attached is skipped.
 
 (library
  (name hardware_shared)

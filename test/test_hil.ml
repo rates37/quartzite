@@ -18,17 +18,18 @@ let%expect_test "the register map and layout for the DE10-Lite" =
     {|
     0x00 magic     32 bits
     0x04 layout    32 bits
-    0x08 switches  10 bits
-    0x0c keys      2 bits
-    0x10 reset     1 bits
-    0x14 leds      10 bits
-    0x18 display0  8 bits
-    0x1c display1  8 bits
-    0x20 display2  8 bits
-    0x24 display3  8 bits
-    0x28 display4  8 bits
-    0x2c display5  8 bits
-    layout 0x060a020a, magic 0x48494c02
+    0x08 identity  32 bits
+    0x0c switches  10 bits
+    0x10 keys      2 bits
+    0x14 reset     1 bits
+    0x18 leds      10 bits
+    0x1c display0  8 bits
+    0x20 display1  8 bits
+    0x24 display2  8 bits
+    0x28 display3  8 bits
+    0x2c display4  8 bits
+    0x30 display5  8 bits
+    layout 0x060a020a, magic 0x48494c03
     |}]
 ;;
 
@@ -64,5 +65,33 @@ let%expect_test "only a HIL build has the JTAG master" =
     {|
     ((production (de10_lite_top_pads.v))
      (hil (jtag_bridge.qsys de10_lite_top_pads.v)))
+    |}]
+;;
+
+let%expect_test "the identity follows the files, and the build holds it" =
+  let emit create =
+    let dir = Stdlib.Filename.temp_dir "test_hil_identity" "" in
+    let (_ : Build_inputs.t), identity =
+      Project.emit_hil create ~dir ~project:"hil" ~quartus_version:"18.1"
+    in
+    let verilog = In_channel.read_all (dir ^/ Project.top_name ^ ".v") in
+    let constant = Bits.to_bstr (Bits.of_int ~width:32 identity) in
+    identity, String.is_substring verilog ~substring:constant
+  in
+  let first, first_in_verilog = emit (fun _ i -> mirror i) in
+  let again, (_ : bool) = emit (fun _ i -> mirror i) in
+  let other, (_ : bool) =
+    emit (fun _ i -> { empty_output with leds = Signal.( ~: ) i.switches })
+  in
+  print_s
+    [%message
+      ""
+        ~same_design_same_identity:(first = again : bool)
+        ~other_design_other_identity:(first <> other : bool)
+        ~verilog_holds_it:(first_in_verilog : bool)];
+  [%expect
+    {|
+    ((same_design_same_identity true) (other_design_other_identity true)
+     (verilog_holds_it true))
     |}]
 ;;

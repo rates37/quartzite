@@ -67,17 +67,10 @@ module Make (B : Board_intf.S) = struct
     | None -> cable
   ;;
 
-  let program t ~sof =
+  (* Connects to the harness the board runs and checks it is a HIL build for this board
+     and for [identity] when given. *)
+  let connect_checked t ~identity =
     let open Or_error.Let_syntax in
-    close t;
-    let%bind () =
-      Toolchain.program
-        t.toolchain
-        ~sof
-        ~cable:t.cable
-        ~jtag_idcode:B.Device.jtag_idcode
-        ()
-    in
     let%bind master = Jtag_master.connect ~cable:(port_of_cable t.cable) t.toolchain () in
     let check name ~expected =
       let%bind value = Jtag_master.read_register master Hil.registers name in
@@ -94,20 +87,46 @@ module Make (B : Board_intf.S) = struct
     in
     let result =
       let%bind () = check "magic" ~expected:Hil.magic in
-      check "layout" ~expected:Hil.layout
+      let%bind () = check "layout" ~expected:Hil.layout in
+      match identity with
+      | None -> Ok ()
+      | Some expected -> check "identity" ~expected
     in
     match result with
+    | Ok () -> Ok master
     | Error _ as error ->
       Jtag_master.close master;
       error
-    | Ok () ->
-      t.master <- Some master;
-      t.switches <- 0;
-      t.keys <- 0;
-      write t "switches" 0;
-      write t "keys" 0;
-      write t "reset" 0;
-      Ok ()
+  ;;
+
+  let program ?identity t ~sof =
+    let open Or_error.Let_syntax in
+    close t;
+    let%map master, outcome =
+      match
+        Option.map identity ~f:(fun identity ->
+          connect_checked t ~identity:(Some identity))
+      with
+      | Some (Ok master) -> Ok (master, `Already_running)
+      | None | Some (Error _) ->
+        let%bind () =
+          Toolchain.program
+            t.toolchain
+            ~sof
+            ~cable:t.cable
+            ~jtag_idcode:B.Device.jtag_idcode
+            ()
+        in
+        let%map master = connect_checked t ~identity in
+        master, `Programmed
+    in
+    t.master <- Some master;
+    t.switches <- 0;
+    t.keys <- 0;
+    write t "switches" 0;
+    write t "keys" 0;
+    write t "reset" 0;
+    outcome
   ;;
 
   let check_index ~what ~count index =

@@ -10,6 +10,7 @@ open! Hardcaml
     {v
       magic      read only    [magic], so a host can tell a HIL build from any other
       layout     read only    the board's counts, see [layout]
+      identity   read only    the build, see [harness]
       switches   read/write   what the design reads as the switches
       keys       read/write   what the design reads as the keys, 1 for pressed
       reset      read/write   1 holds the design's clear high. The harness's own
@@ -28,7 +29,7 @@ open! Hardcaml
 module Make (B : Board_intf.S) : sig
   module Bus : Avalon.Mm
 
-  (** 0x48494C02, "HIL" and a format version. *)
+  (** 0x48494C03, "HIL" and a format version. *)
   val magic : int
 
   (** The board's switch, key, LED and display counts, one byte each from the low byte
@@ -39,9 +40,12 @@ module Make (B : Board_intf.S) : sig
   (** The register map, with [()] for every signal. This is the list the host uses. *)
   val registers : unit Avalon.Register_file.spec list
 
-  (** Wraps a design in the harness. *)
+  (** Wraps a design in the harness. [identity] (default 0) is the value the identity
+      register reads, 32 bits. [Project.emit ~hil:true] sets it to a hash of the project's
+      files, so a host can tell whether a board already runs this build. *)
   val harness
-    :  Rtl_generator.Make(B).User_application.create_fn
+    :  ?identity:int
+    -> Rtl_generator.Make(B).User_application.create_fn
     -> Rtl_generator.Make(B).User_application.create_fn
 
   (** [Jtag_master.message_policy]. A HIL build adds these warnings. *)
