@@ -11,7 +11,9 @@ open! Core
       match Board.Hardware.create toolchain () with
       | Error _ -> () (* no board attached: skip *)
       | Ok board ->
-        Board.Hardware.program board ~sof |> ok_exn;
+        let (_ : [ `Programmed | `Already_running ]) =
+          Board.Hardware.program board ~sof |> ok_exn
+        in
         shared_test (module Board.Hardware) board;
         Board.Hardware.close board
     ]}
@@ -43,8 +45,17 @@ module Make (_ : Board_intf.S) : sig
   (** Programs [sof], a HIL build, and connects to its harness. Errors if the bitstream
       has no harness, or one built for a board with a different layout or an older
       register map. Sets every switch down, every key released and the reset register
-      low. *)
-  val program : t -> sof:string -> unit Or_error.t
+      low.
+
+      With [identity] the value [Project.emit_hil] returned for [sof], it first connects
+      to what the board runs. If that is a HIL build for this board whose identity
+      register reads [identity], it does not program, and returns [`Already_running]. The
+      switches, keys and reset register are set as after programming. *)
+  val program
+    :  ?identity:int
+    -> t
+    -> sof:string
+    -> [ `Programmed | `Already_running ] Or_error.t
 
   (** Disconnects, but the board keeps running. *)
   val close : t -> unit

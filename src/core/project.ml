@@ -66,11 +66,36 @@ module Make (B : Board_intf.S) = struct
 
   module Hil = Hil.Make (B)
 
-  let emit ?(hil = false) create ~dir ~project ~quartus_version =
-    let create = if hil then Hil.harness create else create in
-    let build_inputs = emit create ~dir ~project ~quartus_version in
+  (* MD5 over each file's name and contents, in the order [generated_files] lists them,
+     cut to 32 bits. *)
+  let identity_of_files ~dir files =
+    List.concat_map files ~f:(fun file ->
+      [ file; Stdio.In_channel.read_all (Stdlib.Filename.concat dir file) ])
+    |> String.concat ~sep:"\000"
+    |> Stdlib.Digest.string
+    |> Stdlib.Digest.to_hex
+    |> fun hex -> Int.of_string ("0x" ^ String.prefix hex 8)
+  ;;
+
+  let emit_hil create ~dir ~project ~quartus_version =
+    (* The identity is a hash of the files, so it cannot be in the files it hashes. They
+       are emitted once with identity 0, hashed, then emitted again with the hash. *)
+    let first = emit (Hil.harness ~identity:0 create) ~dir ~project ~quartus_version in
+    let identity = identity_of_files ~dir (generated_files ~project first) in
+    let build_inputs =
+      emit (Hil.harness ~identity create) ~dir ~project ~quartus_version
+    in
     Manifest.write ~dir ~files:(generated_files ~project build_inputs);
-    build_inputs
+    build_inputs, identity
+  ;;
+
+  let emit ?(hil = false) create ~dir ~project ~quartus_version =
+    if hil
+    then fst (emit_hil create ~dir ~project ~quartus_version)
+    else (
+      let build_inputs = emit create ~dir ~project ~quartus_version in
+      Manifest.write ~dir ~files:(generated_files ~project build_inputs);
+      build_inputs)
   ;;
 
   let emitted_files ~project build_inputs =
@@ -278,7 +303,6 @@ module Make (B : Board_intf.S) = struct
              Message_policy.combine Hil.message_policy policy)
          else message_policy)
     in
-    let create = if !hil then Hil.harness create else create in
     let compile = !compile || !program || !flash in
     let runs_quartus = compile || !estimate || !fit || !sta || !assemble in
     let dir = Option.value !emit_project ~default:"build" in
@@ -288,7 +312,7 @@ module Make (B : Board_intf.S) = struct
     | None, false ->
       let (_ : Build_inputs.t) =
         Rtl_generator.generate
-          create
+          (if !hil then Hil.harness create else create)
           (match !output_file with
            | Some file -> To_file file
            | None -> To_channel Stdio.stdout)
@@ -309,7 +333,7 @@ module Make (B : Board_intf.S) = struct
                     "Need a version for the .qpf. Either point at a Quartus install with \
                      -quartus-root, or specify the version with -quartus-version"))
       in
-      let build_inputs = emit create ~dir ~project:!project ~quartus_version in
+      let build_inputs = emit ~hil:!hil create ~dir ~project:!project ~quartus_version in
       Stdio.printf "emitted %s into %s:\n" !project dir;
       List.iter (emitted_files ~project:!project build_inputs) ~f:(Stdio.printf "  %s\n");
       Stdio.Out_channel.flush Stdio.stdout;

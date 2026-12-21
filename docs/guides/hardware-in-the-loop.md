@@ -22,12 +22,25 @@ These tests are not part of `dune runtest`. Run before a pull request or a relea
 $ dune build @hardware
 DE10-Lite, simulation: passed
 DE2-115, simulation: passed
-compiling a HIL build in .../_build/default/test_hardware/build/de10_lite
+DE10-Lite: compiling a HIL build in .../test_hardware/build/de10_lite, from Synthesis
+DE10-Lite: programmed
 DE10-Lite, hardware: passed
 DE2-115, hardware: skipped, no board attached
 ```
 
-Both of the board tour examples have passed on their boards. Each attached board runs a full Quartus compile. A board that is not attached is skipped, and with no Quartus install both are skipped and only the simulation runs. Swap boards and run it again to cover the other one.
+Run again with no change, it neither compiles or programs:
+
+```console
+$ dune build @hardware
+DE10-Lite, simulation: passed
+DE2-115, simulation: passed
+DE10-Lite: compile skipped, every stage is current
+DE10-Lite: programming skipped, the board already runs this build
+DE10-Lite, hardware: passed
+DE2-115, hardware: skipped, no board attached
+```
+
+Each board's project is in `test_hardware/build/<board>` in the source tree, where it is kept between runs. An attached board only compiles the Quartus stages whose inputs changed (see [Skipping what has not changed](../reference/command-line.md#skipping-what-has-not-changed)), and is only programmed when it is not already running the build (see [A HIL build](#a-hil-build)). A board that is not attached is skipped. With no Quartus install, both are skipped and only the simulation runs. Swap boards and run it again to cover the other one.
 
 ## A HIL build
 
@@ -35,15 +48,18 @@ Both of the board tour examples have passed on their boards. Each attached board
 
 | Byte address | Register     | Access         | Contents                                           |
 | ------------ | ------------ | -------------- | -------------------------------------------------- |
-| `0x00`       | `magic`      | read only      | `0x48494c02`                                       |
+| `0x00`       | `magic`      | read only      | `0x48494c03`                                       |
 | `0x04`       | `layout`     | read only      | switch, key, LED and display counts, one byte each |
-| `0x08`       | `switches`   | read and write | what the design sees as the switches               |
-| `0x0C`       | `keys`       | read and write | what the design sees as the keys, 1 for pressed    |
-| `0x10`       | `reset`      | read and write | 1 holds the design's clear high                    |
-| `0x14`       | `leds`       | read only      | what the design writes to the LEDs                 |
-| `0x18` + 4n  | `display<n>` | read only      | display n as the design drives it. dp in bit 7     |
+| `0x08`       | `identity`   | read only      | 32 bits of a hash of the project's files           |
+| `0x0C`       | `switches`   | read and write | what the design sees as the switches               |
+| `0x10`       | `keys`       | read and write | what the design sees as the keys, 1 for pressed    |
+| `0x14`       | `reset`      | read and write | 1 holds the design's clear high                    |
+| `0x18`       | `leds`       | read only      | what the design writes to the LEDs                 |
+| `0x1C` + 4n  | `display<n>` | read only      | display n as the design drives it. dp in bit 7     |
 
 The last byte of `magic` is the register map's version. `Board_hardware.program` refuses a HIL build with a different one, so rebuild a HIL bitstream made before the map changed.
+
+`identity` identifies one build from another. `Project.emit_hil` emits the project with the identity at 0, hashes the files, and emits it again with the hash, which it returns. The same design, board and Quartus version give the same value. Given it, `Board_hardware.program ~identity` reads the register first, and does not program a board that already runs that build. It returns `` `Already_running `` then, and `` `Programmed `` otherwise.
 
 Note: In a HIL build the physical switches and keys do nothing. The design reads the registers, which the host writes, and flipping a switch has no effect. The LEDs and displays still show what the design drives, so you can watch a test run, but the inputs don't do anything, since they are driven by the host PC over the JTAG link.
 
@@ -84,7 +100,9 @@ module Board = Design.Make (Quartzite_de10_lite.De10_lite)
 match Board.Hardware.create toolchain () with
 | Error _ -> () (* no DE10-Lite attached *)
 | Ok board ->
-  Board.Hardware.program board ~sof:"build-hil/output_files/board_tour.sof" |> ok_exn;
+  let (_ : [ `Programmed | `Already_running ]) =
+    Board.Hardware.program board ~sof:"build-hil/output_files/board_tour.sof" |> ok_exn
+  in
   Shared.board_tour
     (module Board.Hardware)
     board

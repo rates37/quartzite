@@ -292,7 +292,7 @@ report ~board:"MyBoard" ~backend:"simulation";
    report ~board:"MyBoard" ~backend:"hardware")
 ```
 
-`Run.hardware` finds the board by `Device.jtag_idcode`, emits a HIL build of the design into `_build/default/test_hardware/build/<board>`, compiles it, programs it, and checks its `magic` and `layout` registers before the suite runs.
+`Run.hardware` finds the board by `Device.jtag_idcode`, emits a HIL build of the design into `test_hardware/build/<board>` in the source tree, compiles it, programs the board (unless it already runs that build), and checks its `magic`, `layout` and `identity` registers before the suite runs.
 
 ### 4. Run it with the board attached:
 
@@ -303,7 +303,8 @@ DE2-115, simulation: passed
 MyBoard, simulation: passed
 DE10-Lite, hardware: skipped, no board attached
 DE2-115, hardware: skipped, no board attached
-compiling a HIL build in .../_build/default/test_hardware/build/myboard
+MyBoard: compiling a HIL build in .../test_hardware/build/myboard, from Synthesis
+MyBoard: programmed
 MyBoard, hardware: passed
 ```
 

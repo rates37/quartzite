@@ -2,9 +2,16 @@
 
 ## Next Release:
 
+### Breaking changes:
+
+- The HIL register map is now version 3 (`magic` is `0x48494c03`). A new `identity` register is located at `0x08`, and every register after it moves up 4 bytes. `Board_hardware.program` refuses a HIL bitstream built before this change, so rebuild it.
+- `Board_hardware.program` returns `` [ `Programmed | `Already_running ] Or_error.t `` instead of `unit Or_error.t`. A caller that used its result as `unit` should bind it with `` let (_ : [ `Programmed | `Already_running ]) = ... `` instead.
+
 ### Changed:
 
 - `-compile`, `-program`, `-flash` and `quartzite compile` run only the Quartus stages whose inputs changed, as Quartus reports them, and print a line naming the stages they skipped. With nothing changed, the report of the last compile is read and checked again. `-force` runs every stage.
+- A HIL build has an `identity` register holding 32 bits of a hash of the project's files. `Project.emit_hil` returns the identity, and `Board_hardware.program ~identity` skips programming a board that already runs that build.
+- `dune build @hardware` compiles in `test_hardware/build/` in the source tree, runs only the Quartus stages whose inputs changed, and does not program a board that already runs the build.
 
 ### Fixed:
 

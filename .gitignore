@@ -62,6 +62,7 @@ hc_output/
 
 # Generated Quartus projects.
 examples/**/build/
+test_hardware/build/
 examples/**/build-hil/
 examples/**/build-intel/
 *_top.v

@@ -15,7 +15,7 @@ module Make (B : Board_intf.S) = struct
   module Registers = Avalon.Register_file.Make (Bus)
   module Master = Jtag_master.Hardware (Bus)
 
-  let magic = 0x48494C02
+  let magic = 0x48494C03
 
   let layout =
     B.num_switches
@@ -28,9 +28,10 @@ module Make (B : Board_intf.S) = struct
      register, so every board has the same map. *)
   let at_least_one n = Int.max 1 n
 
-  let registers_with ~magic_value ~layout_value ~leds ~displays =
+  let registers_with ~magic_value ~layout_value ~identity_value ~leds ~displays =
     [ { Avalon.Register_file.name = "magic"; width = 32; access = `Read_only magic_value }
     ; { name = "layout"; width = 32; access = `Read_only layout_value }
+    ; { name = "identity"; width = 32; access = `Read_only identity_value }
     ; { name = "switches"
       ; width = at_least_one B.num_switches
       ; access = `Read_write Fn.id
@@ -50,11 +51,13 @@ module Make (B : Board_intf.S) = struct
     registers_with
       ~magic_value:()
       ~layout_value:()
+      ~identity_value:()
       ~leds:()
       ~displays:(List.init B.num_seven_segment ~f:(fun _ -> ()))
   ;;
 
   let harness
+        ?(identity = 0)
         (create : User_application.create_fn)
         scope
         (i : Signal.t User_application.I.t)
@@ -77,13 +80,15 @@ module Make (B : Board_intf.S) = struct
               (registers_with
                  ~magic_value:(of_int ~width:32 magic)
                  ~layout_value:(of_int ~width:32 layout)
+                 ~identity_value:(of_int ~width:32 identity)
                  ~leds
                  ~displays)
             m2s)
     in
     let host_switches, host_keys, host_reset =
       match written with
-      | _magic :: _layout :: switches :: keys :: reset :: _ -> switches, keys, reset
+      | _magic :: _layout :: _identity :: switches :: keys :: reset :: _ ->
+        switches, keys, reset
       | _ -> assert false
     in
     let switches =
