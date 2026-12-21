@@ -46,6 +46,8 @@ It is deterministic. No timestamps, no absolute paths, no output that depends on
 
 It is read EXTREMELY CAREFULLY before it is promoted. For an expect test or a golden file, the diff is the review. Only run `dune promote` only after reading what changed.
 
+It simulates fewer than about a million cycles. Shrink the instance, not the check: `sram_test` takes `~words`, and its test runs two passes over 4096 words, not one over all 1,048,576. A test that cannot be made that short does not belong in `dune runtest`.
+
 ## Fixtures
 
 Tests that need Quartus output read committed files in `test/reference/`: trimmed `.rpt` and `.qmsg` files from real compiles, `.pin` files, and Intel's reference `.qsf` for each board, which the pin tables are checked against. To add one, run the compile, trim the file to what the test reads, and commit it.
