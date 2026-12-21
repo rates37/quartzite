@@ -90,6 +90,7 @@ module Make (B : Board_intf.S) = struct
     ; project : string option ref
     ; version : string option ref
     ; compile : bool ref
+    ; all_stages : bool ref
     ; program : bool ref
     ; flash : bool ref
     ; fit : bool ref
@@ -106,6 +107,7 @@ module Make (B : Board_intf.S) = struct
     ; project = ref None
     ; version = ref quartus_version
     ; compile = ref false
+    ; all_stages = ref false
     ; program = ref false
     ; flash = ref false
     ; fit = ref false
@@ -123,6 +125,7 @@ module Make (B : Board_intf.S) = struct
         ; project
         ; version
         ; compile
+        ; all_stages
         ; program
         ; flash
         ; fit
@@ -144,7 +147,11 @@ module Make (B : Board_intf.S) = struct
       , "DIR  Write the Verilog and all three Quartus project files into DIR" )
     ; ( "-compile"
       , Stdlib.Arg.Set compile
-      , "  Run a full Quartus compile on the emitted project" )
+      , "  Compile the emitted project, running only the stages whose inputs changed" )
+    ; ( "-force"
+      , Stdlib.Arg.Set all_stages
+      , "  With -compile, -program or -flash, run every stage even if Quartus reports \
+         nothing changed" )
     ; "-program", Stdlib.Arg.Set program, "  Compile, then program the board over JTAG"
     ; ( "-flash"
       , Stdlib.Arg.Set flash
@@ -244,6 +251,7 @@ module Make (B : Board_intf.S) = struct
         ; project
         ; version
         ; compile
+        ; all_stages
         ; program
         ; flash
         ; fit
@@ -334,7 +342,9 @@ module Make (B : Board_intf.S) = struct
           ());
         if compile
         then (
-          let (_ : Report.t) = Build_flow.compile toolchain ~dir ~project ~policy in
+          let (_ : Report.t) =
+            Build_flow.compile ~force:!all_stages toolchain ~dir ~project ~policy
+          in
           let sof = Build_flow.sof ~dir ~project in
           (* The device IDCODE locates the board on the JTAG chain so neither needs a
              cable / chain position. *)

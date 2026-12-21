@@ -324,20 +324,30 @@ let gated_board_flag =
 
 let compile boards =
   Command.basic
-    ~summary:"run a full Quartus compile and print the report"
+    ~summary:
+      "compile, running only the Quartus stages whose inputs changed, and print the \
+       report"
     ~readme:(fun () ->
-      "The gate flags are the assertions in [Report], each failing the command with what \
+      "Quartus reports which stages are stale, and only those run. With nothing to run, \
+       the gates and the policy apply to the report the last compile left. -force runs \
+       every stage.\n\n\
+       The gate flags are the assertions in [Report], each failing the command with what \
        the assertion says. They apply to the compile that has just run; [report] applies \
        the same ones to a compile already in the directory.")
     (let%map_open.Command dir = dir_flag
      and project = project_flag
+     and force =
+       flag
+         "-force"
+         no_arg
+         ~doc:" run every stage, even if Quartus reports nothing changed"
      and policy = policy_flag
      and gates = gate_flags
      and board = gated_board_flag
      and quartus_root = quartus_root_flag in
      fun () ->
        let toolchain = find_toolchain quartus_root in
-       let report = Build_flow.compile toolchain ~dir ~project ~policy in
+       let report = Build_flow.compile ~force toolchain ~dir ~project ~policy in
        apply_gates ~qsf:(dir ^/ project ^ ".qsf") boards { gates with board } report)
 ;;
 

@@ -4,7 +4,7 @@
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `quartzite init DIR -board B`                      | write a new project, see [Your first design](../user/first-design.md)                                                                                                                                  |
 | `quartzite check -dir D -project P`                | analysis and synthesis only (`quartus_map`)                                                                                                                                                            |
-| `quartzite compile -dir D -project P`              | a full compile, prints the report                                                                                                                                                                      |
+| `quartzite compile -dir D -project P`              | compile, running only the stages whose inputs changed, and print the report. `-force` runs every stage. See [Skipping what has not changed](#skipping-what-has-not-changed)                            |
 | `quartzite estimate -dir D -project P`             | Fmax off an early placement: synthesis, `quartus_fit --early_place`, `quartus_sta`                                                                                                                     |
 | `quartzite fit -dir D -project P`                  | the fitter alone (`quartus_fit`)                                                                                                                                                                       |
 | `quartzite sta -dir D -project P`                  | timing analysis alone (`quartus_sta`) against the fit already there                                                                                                                                    |
@@ -39,7 +39,8 @@ Flags take one dash, as they do for an example's executable, and `-help` lists t
 | ------------------- | -------------------------------------------------------------- |
 | _(none)_            | writes Verilog to stdout                                       |
 | `-emit-project DIR` | Verilog plus `.qsf`, `.sdc`, `.qpf`                            |
-| `-compile`          | run a full Quartus compile                                     |
+| `-compile`          | compile, running only the stages whose inputs changed          |
+| `-force`            | with `-compile`, `-program` or `-flash`, run every stage       |
 | `-estimate`         | Fmax off an early placement, with no full fit and no bitstream |
 | `-fit`              | the fitter alone, over the netlist the last compile left       |
 | `-sta`              | timing analysis alone, against the fit the last compile left   |
@@ -76,17 +77,39 @@ Quartus' output goes to stderr line by line as it arrives, not at the end, so a 
 
 A compile is four executables in order: `quartus_map` synthesises, `quartus_fit` places and routes, `quartus_sta` analyses timing, `quartus_asm` writes the bitstream. `check` is the first, `compile` is all four, and `fit`, `sta` and `assemble` are the other three run on their own against whatever the last compile left in the directory.
 
-`sta` is the most useful. The `.sdc` is the only input that can change without the fitter having to be run again, so an edited constraint is re-analysed in a matter of seconds (rather than taking a full re-compile)
+`sta` is the most useful. It re-analyses an edited constraint in seconds, against the fit already there, with no fitter re-run.
 
-Quartus checks none of this. `quartus_sta` against a fit made from different RTL reports timing for the netlist that was placed, passes, and says nothing about the mismatch. In general:
+In general:
 
-| If you Changed                                  | Invalidates                                    |
-| ----------------------------------------------- | ---------------------------------------------- |
-| the RTL, or a `.qsf` assignment synthesis reads | everything: run `compile`                      |
-| a fitter setting or a pin assignment            | the fit, the timing analysis and the bitstream |
-| the `.sdc` alone                                | the timing analysis alone: run `sta`           |
+| If you changed                                  | Invalidates                                                      |
+| ----------------------------------------------- | ---------------------------------------------------------------- |
+| the RTL, or a `.qsf` assignment synthesis reads | everything: run `compile`                                        |
+| a fitter setting or a pin assignment            | the fit, the timing analysis and the bitstream                   |
+| the `.sdc` alone                                | the timing analysis: run `sta` to analyse the old fit against it |
 
 `estimate` is the other direction, for an RTL change instead of a constraint change: synthesis, `quartus_fit --early_place`, and timing analysis. It skips the fitter, so the amount of time saved grows with the design. The Fmax it prints is an estimate off a placement made to be quick. There is no bitstream at the end, so a design close to its target still has to be fully compiled.
+
+## Skipping what has not changed
+
+`compile`, and `-compile`, `-program` and `-flash` on an example's executable, ask Quartus which stage is the first whose inputs changed since it last ran, and run from there. Quartus compares file contents, so re-emitting a project with the same contents changes nothing. Each prints one line when it skips a stage:
+
+```
+$ quartzite compile -dir build -project board_tour
+skipped every stage, which Quartus reports current
+compiled
+resources
+...
+```
+
+After a pin assignment changes:
+
+```
+skipped synthesis, which Quartus reports current. Running from the fitter
+```
+
+With nothing to run, the report of the last compile is read, printed, and checked again, so a changed message policy or gate still applies. A changed `.sdc` reruns every stage, as Quartus reports the `.sdc` among the project's sources. `-force` runs every stage without asking.
+
+`dune build @bitstream` in a project `quartzite init` writes always runs every stage. dune clears the rule's output directory, Quartus' records included, before each run.
 
 ## Sending a project on, and deleting one
 

@@ -2,6 +2,10 @@
 
 ## Next Release:
 
+### Changed:
+
+- `-compile`, `-program`, `-flash` and `quartzite compile` run only the Quartus stages whose inputs changed, as Quartus reports them, and print a line naming the stages they skipped. With nothing changed, the report of the last compile is read and checked again. `-force` runs every stage.
+
 ### Fixed:
 
 - `Memory.rom` with one word of contents no longer raises `"[mux] got fewer than 2 inputs"` in a flattened scope, such as a simulation.

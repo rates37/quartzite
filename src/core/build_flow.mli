@@ -33,10 +33,17 @@ val or_die_on_raise : (unit -> unit) -> unit
     raising. *)
 val assert_allowed : Report.t -> policy:Message_policy.t option -> unit
 
-(** Runs a full compile, prints the report with each message the policy matched carrying its
-    reason, and puts it through [assert_allowed]. Returns the report. *)
+(** Compiles, prints the report with each message the policy matched carrying its reason,
+    and puts it through [assert_allowed]. Returns the report.
+
+    Runs only the stages whose inputs changed since they last ran in [dir], as
+    [Toolchain.first_stale] reports them. When it skips a stage it prints a line saying
+    which was skipped and why. With nothing to run, it reads and checks the report the
+    last compile left, so a changed [policy] still applies. If Quartus cannot say, it
+    runs every stage. [force] (default false) runs every stage without checking. *)
 val compile
-  :  Toolchain.t
+  :  ?force:bool
+  -> Toolchain.t
   -> dir:string
   -> project:string
   -> policy:Message_policy.t option
