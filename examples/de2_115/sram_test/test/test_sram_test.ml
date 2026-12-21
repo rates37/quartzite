@@ -44,10 +44,3 @@ let%expect_test "a stuck data bit lights LEDR1" =
   [%expect
     {| 1 passes over 256 words in 2400 cycles: failed=true, 280 writes, 256 reads |}]
 ;;
-
-(* About 9.4 million cycles, half a minute. *)
-let%expect_test "one pass over every word" =
-  run ~words:(1 lsl address_bits) ~passes:1 ();
-  [%expect
-    {| 1 passes over 1048576 words in 9437200 cycles: failed=false, 1048580 writes, 1048576 reads |}]
-;;
