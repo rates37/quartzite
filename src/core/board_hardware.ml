@@ -4,13 +4,48 @@ open Hardcaml
 module Make (B : Board_intf.S) = struct
   module Hil = Hil.Make (B)
 
+  (* Things done to the harness's register file, so a test can stand in for the JTAG
+     master. *)
+  type master =
+    { read_words : address:int -> words:int -> int array Or_error.t
+    ; write_word : address:int -> int -> unit Or_error.t
+    ; disconnect : unit -> unit
+    }
+
   type t =
-    { toolchain : Toolchain.t
-    ; cable : string
-    ; mutable master : Jtag_master.t option
+    { connection : (Toolchain.t * string) option
+    ; mutable master : master option
     ; mutable switches : int
     ; mutable keys : int
+    ; mutable observed : int array option
+      (* The LED and display registers as last read until an input changes or time
+         passes. *)
     }
+
+  let of_master master =
+    { read_words = (fun ~address ~words -> Jtag_master.read_memory master ~address ~words)
+    ; write_word = (fun ~address value -> Jtag_master.write32 master ~address value)
+    ; disconnect = (fun () -> Jtag_master.close master)
+    }
+  ;;
+
+  let address name = Jtag_master.register_address Hil.registers name
+
+  let width name =
+    (List.find_exn Hil.registers ~f:(fun r -> String.equal r.name name)).width
+  ;;
+
+  let observed_registers =
+    "leds" :: List.init B.num_seven_segment ~f:(sprintf "display%d")
+  ;;
+
+  let () =
+    List.iteri observed_registers ~f:(fun index name ->
+      if address name <> address "leds" + (4 * index)
+      then
+        raise_s
+          [%message "The LED and display registers are not contiguous" (name : string)])
+  ;;
 
   let create ?cable toolchain () =
     let open Or_error.Let_syntax in
@@ -24,12 +59,18 @@ module Make (B : Board_intf.S) = struct
     let%map found, (_ : Toolchain.Cable.Device.t) =
       Toolchain.Cable.select cables ~jtag_idcode:B.Device.jtag_idcode
     in
-    { toolchain; cable = found.name; master = None; switches = 0; keys = 0 }
+    { connection = Some (toolchain, found.name)
+    ; master = None
+    ; switches = 0
+    ; keys = 0
+    ; observed = None
+    }
   ;;
 
   let close t =
-    Option.iter t.master ~f:Jtag_master.close;
-    t.master <- None
+    Option.iter t.master ~f:(fun master -> master.disconnect ());
+    t.master <- None;
+    t.observed <- None
   ;;
 
   let master t =
@@ -45,19 +86,29 @@ module Make (B : Board_intf.S) = struct
 
   let ok_exn = Or_error.ok_exn
 
+  (* Every write changes an input so it also drops what was observed. *)
   let write t name value =
-    let width =
-      (List.find_exn Hil.registers ~f:(fun r -> String.equal r.name name)).width
-    in
+    t.observed <- None;
     ok_exn
-      (Jtag_master.write_register
-         (master t)
-         Hil.registers
-         name
-         (Bits.of_int ~width (value land ((1 lsl width) - 1))))
+      ((master t).write_word
+         ~address:(address name)
+         (value land ((1 lsl width name) - 1)))
   ;;
 
-  let read t name = ok_exn (Jtag_master.read_register (master t) Hil.registers name)
+  (* One read for the LEDs and every display. *)
+  let observe t =
+    match t.observed with
+    | Some words -> words
+    | None ->
+      let words =
+        ok_exn
+          ((master t).read_words
+             ~address:(address "leds")
+             ~words:(List.length observed_registers))
+      in
+      t.observed <- Some words;
+      words
+  ;;
 
   (* The cable name jtagconfig gives, e.g., "USB-Blaster [USB-0]". Ends in the bracketed
      port that system-console's service paths contain. *)
@@ -69,9 +120,9 @@ module Make (B : Board_intf.S) = struct
 
   (* Connects to the harness the board runs and checks it is a HIL build for this board
      and for [identity] when given. *)
-  let connect_checked t ~identity =
+  let connect_checked ~toolchain ~cable ~identity =
     let open Or_error.Let_syntax in
-    let%bind master = Jtag_master.connect ~cable:(port_of_cable t.cable) t.toolchain () in
+    let%bind master = Jtag_master.connect ~cable:(port_of_cable cable) toolchain () in
     let check name ~expected =
       let%bind value = Jtag_master.read_register master Hil.registers name in
       if Bits.to_int value = expected
@@ -102,25 +153,27 @@ module Make (B : Board_intf.S) = struct
   let program ?identity t ~sof =
     let open Or_error.Let_syntax in
     close t;
+    let%bind toolchain, cable =
+      match t.connection with
+      | Some connection -> Ok connection
+      | None ->
+        Or_error.error_s
+          [%message "This board has no cable to program through" ~board:(B.name : string)]
+    in
     let%map master, outcome =
       match
         Option.map identity ~f:(fun identity ->
-          connect_checked t ~identity:(Some identity))
+          connect_checked ~toolchain ~cable ~identity:(Some identity))
       with
       | Some (Ok master) -> Ok (master, `Already_running)
       | None | Some (Error _) ->
         let%bind () =
-          Toolchain.program
-            t.toolchain
-            ~sof
-            ~cable:t.cable
-            ~jtag_idcode:B.Device.jtag_idcode
-            ()
+          Toolchain.program toolchain ~sof ~cable ~jtag_idcode:B.Device.jtag_idcode ()
         in
-        let%map master = connect_checked t ~identity in
+        let%map master = connect_checked ~toolchain ~cable ~identity in
         master, `Programmed
     in
-    t.master <- Some master;
+    t.master <- Some (of_master master);
     t.switches <- 0;
     t.keys <- 0;
     write t "switches" 0;
@@ -167,7 +220,8 @@ module Make (B : Board_intf.S) = struct
   let press ?bounce:_ t index = set_key t index true
   let release ?bounce:_ t index = set_key t index false
 
-  let elapse _ span =
+  let elapse t span =
+    t.observed <- None;
     Core_unix.nanosleep (Time_ns.Span.to_sec span) |> (ignore : float -> unit)
   ;;
 
@@ -182,18 +236,29 @@ module Make (B : Board_intf.S) = struct
     if B.num_leds = 0
     then [||]
     else (
-      let value = read t "leds" in
-      Array.init B.num_leds ~f:(fun index -> Bits.to_bool (Bits.bit value index)))
+      let value = (observe t).(0) in
+      Array.init B.num_leds ~f:(fun index -> value land (1 lsl index) <> 0))
   ;;
 
   (* A display register holds the glyph the design drives, active high, with dp in bit
      7. A board without decimal points has 7-bit ports, so the decoding matches. *)
   let displays t =
     Array.init B.num_seven_segment ~f:(fun index ->
-      let glyph = read t (sprintf "display%d" index) in
+      let glyph = Bits.of_int ~width:8 (observe t).(index + 1) in
       let glyph =
         if B.seven_segment_decimal_point then glyph else Bits.select glyph 6 0
       in
       Seven_segment.to_char ~active_low:false glyph)
   ;;
+
+  module For_testing = struct
+    let of_functions ~read_words ~write_word =
+      { connection = None
+      ; master = Some { read_words; write_word; disconnect = Fn.ignore }
+      ; switches = 0
+      ; keys = 0
+      ; observed = None
+      }
+    ;;
+  end
 end

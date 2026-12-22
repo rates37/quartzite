@@ -82,6 +82,8 @@ let switches_mirror (type a) (module R : Board_intf.Runtime with type t = a) (t 
 
 A simulation runs exact cycles. On hardware the design runs the whole time, `elapse` sleeps, and each register access takes about 3 ms due to JTAG being very slow. Set the inputs, wait long enough for the design to react, and then check the outputs. Never assert on a cycle-exact transition: a test that does will likely pass in simulation and fail inconsistently on the board.
 
+`leds` and `displays` share a single register access. The first of them after an input change or an `elapse` reads the LED and display registers together. Later calls return those values until the next input change or `elapse`. To see the design move on, call `elapse` between observations.
+
 A shared test can use only what `Runtime` has: switches, keys, LEDs, displays, and `reset`. Keep the suites to a few end-to-end checks, otherwise their durations may be very long.
 
 ### Resetting between checks

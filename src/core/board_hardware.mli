@@ -32,8 +32,11 @@ open! Core
       [Board_sim] holds it for [Rtl_generator.power_on_reset_cycles].
     - Every function except [create] and [program] raises on a JTAG error, the way a
       failed assertion would.
-
-    Run on the DE10-Lite and the DE2-115. *)
+    - [leds] and [displays] share a single read of the harness's LED and display 
+      registers over JTAG. The values stay until the next call that changes an input or
+      lets time pass: [set_switch], [set_switches], [press], [release], [reset], [elapse],
+      [program] and [close]. Two observations with nothing between them return the same
+      values, where on [Board_sim] no cycles pass between them either. *)
 
 module Make (_ : Board_intf.S) : sig
   include Board_intf.Runtime
@@ -59,4 +62,15 @@ module Make (_ : Board_intf.S) : sig
 
   (** Disconnects, but the board keeps running. *)
   val close : t -> unit
+
+  module For_testing : sig
+    (** A board connected to a stand-in for the JTAG master, for a test of the host side
+        with no board. [read_words ~address ~words] reads [words] consecutive 32-bit words
+        of the harness's register file, and [write_word ~address] writes one. Addresses
+        are byte addresses into [Hil.registers]. [program] on the result errors. *)
+    val of_functions
+      :  read_words:(address:int -> words:int -> int array Or_error.t)
+      -> write_word:(address:int -> int -> unit Or_error.t)
+      -> t
+  end
 end
