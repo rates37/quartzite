@@ -95,3 +95,55 @@ let%expect_test "the identity follows the files, and the build holds it" =
      (verilog_holds_it true))
     |}]
 ;;
+
+let%expect_test "an observation of the LEDs and displays is one JTAG read" =
+  (* A register file the size of the harness's address space and a count of the reads. *)
+  let registers = Array.create ~len:16 0 in
+  let reads = ref 0 in
+  let board =
+    Hardware.For_testing.of_functions
+      ~read_words:(fun ~address ~words ->
+        incr reads;
+        Ok (Array.sub registers ~pos:(address / 4) ~len:words))
+      ~write_word:(fun ~address value ->
+        registers.(address / 4) <- value;
+        Ok ())
+  in
+  let glyph char =
+    List.find_exn (List.init 128 ~f:Fn.id) ~f:(fun value ->
+      Option.equal
+        Char.equal
+        (Seven_segment.to_char ~active_low:false (Bits.of_int ~width:8 value))
+        (Some char))
+  in
+  let address name = Jtag_master.register_address Hil.registers name / 4 in
+  registers.(address "leds") <- 0b1000000101;
+  List.iteri [ '1'; '2'; '3'; '4'; '5'; '6' ] ~f:(fun index char ->
+    registers.(address (sprintf "display%d" index)) <- glyph char);
+  let observe what =
+    let leds = Hardware.leds board in
+    let displays = Hardware.displays board in
+    printf
+      "%-24s leds %s, displays %s, reads so far %d\n"
+      what
+      (String.of_array (Array.map leds ~f:(fun lit -> if lit then '1' else '0')))
+      (String.of_array (Array.map displays ~f:(Option.value ~default:'?')))
+      !reads
+  in
+  observe "first";
+  observe "nothing in between";
+  registers.(address "leds") <- 0b11;
+  observe "the design changed";
+  Hardware.elapse board (Time_ns.Span.of_int_ms 1);
+  observe "after elapse";
+  Hardware.set_switch board 0 true;
+  observe "after set_switch";
+  [%expect
+    {|
+    first                    leds 1010000001, displays 123456, reads so far 1
+    nothing in between       leds 1010000001, displays 123456, reads so far 1
+    the design changed       leds 1010000001, displays 123456, reads so far 1
+    after elapse             leds 1100000000, displays 123456, reads so far 2
+    after set_switch         leds 1100000000, displays 123456, reads so far 3
+    |}]
+;;

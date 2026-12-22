@@ -11,6 +11,7 @@
 
 - `-compile`, `-program`, `-flash` and `quartzite compile` run only the Quartus stages whose inputs changed, as Quartus reports them, and print a line naming the stages they skipped. With nothing changed, the report of the last compile is read and checked again. `-force` runs every stage.
 - A HIL build has an `identity` register holding 32 bits of a hash of the project's files. `Project.emit_hil` returns the identity, and `Board_hardware.program ~identity` skips programming a board that already runs that build.
+- On a board running a HIL build, `leds` and `displays` share one JTAG read until the next input change or `elapse`, so one observation of the LEDs and every display costs one register access instead of one per register.
 - `dune build @hardware` compiles in `test_hardware/build/` in the source tree, runs only the Quartus stages whose inputs changed, and does not program a board that already runs the build.
 
 ### Fixed:
