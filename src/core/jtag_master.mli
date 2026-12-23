@@ -165,6 +165,10 @@ val write_register
 
 (** {1 Exposed so they can be tested} *)
 
+(** The speed grade in an ordering code: its last digit, e.g., ["7"] for 10M50DAF484C7G
+    and for EP4CE115F29C7. A generated Platform Designer system names it. *)
+val speed_grade : string -> string
+
 (** The byte address of register [name] in a register file at [base]. Raises if no
     register has that name. *)
 val register_address : ?base:int -> _ Avalon.Register_file.spec list -> string -> int

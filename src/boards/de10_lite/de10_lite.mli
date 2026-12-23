@@ -39,6 +39,15 @@ val clk2 : Clock.t
 (** 10 MHz, for the on-die ADC. Read it as [i.other_clocks.adc]. *)
 val adc_clk : Clock.t
 
+(** The ADC input the Arduino header's analogue pin A[n] reaches, for [n] from 0 to 5:
+    A0 is ADC1IN1, through to A5 on ADC1IN6. Raises for any other [n]. *)
+val arduino_analog : int -> Adc_intf.Channel.t
+
+(** The voltage at an Arduino analogue pin over the voltage the ADC reads: a divider on
+    the board halves it, so the pins take 0 to 5 V against the ADC's 2.5 V full scale.
+    Multiply [Adc.to_millivolts] by this for the voltage at the pin. *)
+val arduino_analog_divider : int
+
 (** Empty. The three oscillators are separate, so no path between two of them is
     analysed. A signal crossing from one to another must go through
     [Utilities.synchronizer]. *)

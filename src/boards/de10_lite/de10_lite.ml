@@ -11,6 +11,19 @@ let clk1 = Board_clocks.Oscillator.clk1
 let clk2 = Board_clocks.Oscillator.clk2
 let adc_clk = Board_clocks.Oscillator.adc
 
+let arduino_analog n =
+  if n < 0 || n > 5
+  then
+    raise_s
+      [%message
+        "The DE10-Lite's Arduino header has analogue pins A0 to A5" ~asked:(n : int)];
+  Adc_intf.Channel.Input (n + 1)
+;;
+
+(* 3.3 V on A0 read 1.701 V at the ADC, a ratio of 1.94. TODO: the resistor values are
+   not from a schematic, the ratio isn't confirmed. *)
+let arduino_analog_divider = 2
+
 module Basic = struct
   let name = "DE10-Lite"
   let device = "10M50DAF484C7G"

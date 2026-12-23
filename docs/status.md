@@ -62,7 +62,7 @@ A blank cell means the board does not have the part, or is not applicable.
 | SDRAM, Intel's controller         | board     | board   |
 | SRAM                              |           | board   |
 | ADXL345 accelerometer             | board     |         |
-| the ADC                           | not yet   |         |
+| the ADC                           | board     |         |
 | the user flash                    | not yet   |         |
 | flash, Ethernet, audio, LCD, HSMC |           | not yet |
 

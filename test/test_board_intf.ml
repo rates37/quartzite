@@ -15,36 +15,7 @@ module Dummy_pll = Pll.Make (struct
     module Attribute = Dummy_attribute
   end)
 
-module Dummy_adc = struct
-  let primitive = "altera_modular_adc"
-  let num_blocks = 1
-  let num_channels = 2
-  let resolution_bits = 12
-  let max_sample_rate_hz = 1_000_000
-  let clock_range_hz = 10_000_000, 40_000_000
-
-  module I = struct
-    type 'a t =
-      { clock : 'a
-      ; clear : 'a
-      ; channel : 'a [@bits 1]
-      ; start : 'a
-      }
-    [@@deriving hardcaml]
-  end
-
-  module O = struct
-    type 'a t =
-      { sample : 'a [@bits 12]
-      ; channel : 'a [@bits 1]
-      ; valid : 'a
-      }
-    [@@deriving hardcaml]
-  end
-
-  let pins = []
-  let create _scope (_ : Signal.t I.t) = O.map O.port_widths ~f:Signal.zero
-end
+module Dummy_adc = Quartzite_max10.Device_10m50.Adc
 
 module Dummy_device = struct
   let family = Family.Max_10
@@ -552,9 +523,9 @@ let%expect_test "an optional device feature answers at compile time" =
     | None -> "absent"
     | Some (module Adc : Adc_intf.S) ->
       Printf.sprintf
-        "%s, %d channels, %d bits"
+        "%s, %d inputs, %d bits"
         Adc.primitive
-        Adc.num_channels
+        (List.length Adc.inputs)
         Adc.resolution_bits
   in
   print_endline (describe Dummy_board.Device.on_die_adc);
@@ -564,7 +535,7 @@ let%expect_test "an optional device feature answers at compile time" =
      | Some (module Ufm : Ufm_intf.S) -> Ufm.primitive);
   [%expect
     {|
-    altera_modular_adc, 2 channels, 12 bits
+    altera_modular_adc, 8 inputs, 12 bits
     absent
     |}]
 ;;

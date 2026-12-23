@@ -181,3 +181,61 @@ let%expect_test "an index off the end of the board names the count" =
       "indices count from HEX0, and [count] is the board's num_seven_segment"))
     |}]
 ;;
+
+let%expect_test "[display_decimal] reads in decimal, and saturates at all nines" =
+  let show value =
+    printf
+      "%5d -> %s\n"
+      value
+      (read
+         (fun v ->
+            Displays.of_alist
+              (module Signal)
+              ~count:digits
+              [ 0, Seven_segment.display_decimal ~digits:4 v ])
+         value)
+  in
+  List.iter [ 0; 5; 42; 1234; 2499; 9999; 10000; 65535 ] ~f:show;
+  [%expect
+    {|
+        0 -> [  0000]
+        5 -> [  0005]
+       42 -> [  0042]
+     1234 -> [  1234]
+     2499 -> [  2499]
+     9999 -> [  9999]
+    10000 -> [  9999]
+    65535 -> [  9999]
+    |}]
+;;
+
+let%expect_test "[display_decimal] agrees with printf on every 16-bit value" =
+  let module Sim = Cyclesim.With_interface (I) (O) in
+  let sim =
+    Sim.create (fun (i : Signal.t I.t) ->
+      { O.displays =
+          Displays.of_alist
+            (module Signal)
+            ~count:digits
+            [ 0, Seven_segment.display_decimal ~digits:5 i.value ]
+      })
+  in
+  let inputs = Cyclesim.inputs sim in
+  let outputs = Cyclesim.outputs sim in
+  let wrong =
+    List.count (List.range 0 65536) ~f:(fun value ->
+      inputs.value := Bits.of_int ~width:16 value;
+      Cyclesim.cycle sim;
+      let shown =
+        List.rev_map (List.take outputs.displays 5) ~f:(fun glyph ->
+          Seven_segment.to_char
+            ~active_low:false
+            (Bits.concat_msb [ !(glyph.Seven_segment.dp); !(glyph.segments) ])
+          |> Option.value ~default:'?')
+        |> String.of_char_list
+      in
+      not (String.equal shown (sprintf "%05d" value)))
+  in
+  if wrong > 0 then printf "%d values read wrong\n" wrong;
+  [%expect {| |}]
+;;

@@ -68,6 +68,14 @@ val all_blank : (module Comb.S with type t = 'a) -> count:int -> 'a t list
     The input is hexadecimal. *)
 val display_hex : digits:int -> Signal.t -> Signal.t t list
 
+(** [digits] glyphs showing [value], unsigned, in decimal, least significant digit first,
+    as [display_hex] orders them. A digit place above the most significant digit reads
+    zero, so 5 over four digits reads "0005". A value of 10^[digits] or more reads as all
+    nines, e.g., "9999" for 12345 over four digits.
+
+    Combinational: the conversion is shift and add 3, one stage per bit of [value]. *)
+val display_decimal : digits:int -> Signal.t -> Signal.t t list
+
 (** Lights or clears the decimal point on a glyph:
 
     {[
