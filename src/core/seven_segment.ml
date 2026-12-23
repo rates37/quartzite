@@ -85,6 +85,51 @@ let display_hex ~digits value =
     of_hex_nibble (Signal.select padded ((index * 4) + 3) (index * 4)))
 ;;
 
+(* Binary to BCD by shift and add 3: before each bit shifts in, every digit of 5 or more
+   gains 3, so it carries into the next digit when doubled. *)
+let to_bcd value ~digits =
+  let open Signal in
+  let bits = width value in
+  (* Enough digits for every value of [bits]: 2^bits < 10^n. *)
+  let all_digits =
+    let rec count n limit =
+      if limit > Int.pow 2 bits then n else count (n + 1) (limit * 10)
+    in
+    Int.max digits (count 1 10)
+  in
+  let adjust bcd =
+    List.init all_digits ~f:(fun index ->
+      let digit = select bcd ((index * 4) + 3) (index * 4) in
+      mux2 (digit >=:. 5) (digit +:. 3) digit)
+    |> List.rev
+    |> concat_msb
+  in
+  let bcd =
+    List.fold
+      (List.init bits ~f:(fun index -> bit value (bits - 1 - index)))
+      ~init:(zero (all_digits * 4))
+      ~f:(fun bcd next -> select (adjust bcd) ((all_digits * 4) - 2) 0 @: next)
+  in
+  List.init digits ~f:(fun index -> select bcd ((index * 4) + 3) (index * 4))
+;;
+
+let display_decimal ~digits value =
+  if digits < 1
+  then raise_s [%message "[display_decimal] needs at least one digit" ~_:(digits : int)];
+  let open Signal in
+  let nines = List.init digits ~f:(fun _ -> of_int ~width:4 9) in
+  let digits_of_value = to_bcd value ~digits in
+  let shown =
+    (* Only a value as wide as 10^digits needs the check. *)
+    if Int.pow 2 (width value) <= Int.pow 10 digits
+    then digits_of_value
+    else (
+      let too_big = value >=: of_int ~width:(width value) (Int.pow 10 digits) in
+      List.map2_exn digits_of_value nines ~f:(fun digit nine -> mux2 too_big nine digit))
+  in
+  List.map shown ~f:of_hex_nibble
+;;
+
 let lit_segments ?(active_low = true) port =
   if Bits.width port <> 7 && Bits.width port <> 8
   then
