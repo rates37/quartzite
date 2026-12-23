@@ -105,7 +105,8 @@ let%expect_test "MAX 10 has both an ADC and user flash" =
         ~primitive:(Adc.primitive : string)
         ~resolution_bits:(Adc.resolution_bits : int)
         ~blocks:(Adc.num_blocks : int)
-        ~channels_per_block:(Adc.num_channels : int)
+        ~inputs:(Adc.inputs : int list)
+        ~reference_millivolts:(Adc.reference_millivolts : int)
         ~cumulative_samples_per_second:(Adc.max_sample_rate_hz : int)]
   in
   let describe_ufm (module Ufm : Ufm_intf.S) =
@@ -120,21 +121,14 @@ let%expect_test "MAX 10 has both an ADC and user flash" =
   [%expect
     {|
     (((primitive altera_modular_adc) (resolution_bits 12) (blocks 2)
-      (channels_per_block 9) (cumulative_samples_per_second 1000000)))
+      (inputs (1 2 3 4 5 6 7 8)) (reference_millivolts 2500)
+      (cumulative_samples_per_second 1000000)))
     (((primitive altera_onchip_flash) (total_bits 524288)
       (sector_bits (262144 262144))))
     |}]
 ;;
 
-let%expect_test "unimplemented device features raise" =
-  let (module Adc : Adc_intf.S) = Option.value_exn De10_lite.Device.on_die_adc in
-  (match
-     Adc.create
-       (Hardcaml.Scope.create ~flatten_design:true ())
-       (Adc.I.map Adc.I.port_widths ~f:Hardcaml.Signal.zero)
-   with
-   | _ -> print_endline "unexpectedly produced an ADC"
-   | exception exn -> print_s [%sexp (exn : exn)]);
+let%expect_test "the user flash is not implemented and raises" =
   let (module Ufm : Ufm_intf.S) = Option.value_exn De10_lite.Device.user_flash in
   (match
      Ufm.create
@@ -145,7 +139,6 @@ let%expect_test "unimplemented device features raise" =
    | exception exn -> print_s [%sexp (exn : exn)]);
   [%expect
     {|
-    ("[Max10.Adc.create] is not implemented yet" (part 10M50))
     ("[Max10.Ufm.create] is not implemented yet" (part 10M50))
     |}]
 ;;
