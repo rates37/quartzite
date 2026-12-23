@@ -55,7 +55,7 @@ Note: the two 50 MHz oscillators are independent. A signal from one's domain to 
 
 ## Not supported yet
 
-* The ADC: The MAX 10's analog inputs, on the Arduino header's A0 to A5. `Adc` exists, but its `create` raises.
+* The ADC: The MAX 10's analogue inputs, on the Arduino header's A0 to A5 through a divider that halves the voltage, and the die temperature. `De10_lite.arduino_analog n` is the channel pin A`n` reaches. See [The on-die ADC](../guides/adc.md).
 * The user flash: `Ufm` exists, but its `create` raises.
 
 ## Other notes
@@ -88,5 +88,6 @@ These are written for the DE10-Lite, in `examples/de10_lite/<name>/`:
 | `popcount`         | a design whose logic is a hand-written Verilog module       |
 | `sdram_test`       | writes and reads back every word of the SDRAM               |
 | `tilt_meter`       | a level on the LEDs from the accelerometer                  |
+| `voltmeter`        | the Arduino analogue pins in volts, and the die temperature |
 
 See [the examples](../../examples/README.md).

@@ -206,7 +206,7 @@ Four fields need particular attention:
 
 `configuration_image`: `` `Pof `` for a part with on-die configuration flash. `` `Jic device `` for a part loaded from a serial flash, naming the device as `quartus_cpf -d` takes it: `EPCS16`, `EPCS64`, `EPCQ64`, and so on. `Toolchain.to_jic` passes the board's full ordering code as `-s`.
 
-`on_die_adc` and `user_flash`: `None` means the part does not have it. If the part has one and quartzite has not implemented it, use `Some` with a module whose `create` raises, like the MAX 10 currently does. A `None` there would tell a design the hardware is absent, which is a wrong answer, not a missing one.
+`on_die_adc` and `user_flash`: `None` means the part does not have it. If the part has one and quartzite has not implemented it, use `Some` with a module whose `create` raises, as the MAX 10's user flash does. A `None` there would tell a design the hardware is absent, which is a wrong answer, not a missing one.
 
 `pin_banks`: Per package, so a part in two packages needs two maps and two device modules. `None` skips the bank check, so a new device is not blocked on producing a map, but it is strongly recommended to generate one: it is one command ([The bank map](#the-bank-map)).
 
