@@ -7,6 +7,14 @@
 - The HIL register map is now version 3 (`magic` is `0x48494c03`). A new `identity` register is located at `0x08`, and every register after it moves up 4 bytes. `Board_hardware.program` refuses a HIL bitstream built before this change, so rebuild it.
 - `Board_hardware.program` returns `` [ `Programmed | `Already_running ] Or_error.t `` instead of `unit Or_error.t`. A caller that used its result as `unit` should bind it with `` let (_ : [ `Programmed | `Already_running ]) = ... `` instead.
 
+- `Adc_intf.S` has a new shape: `I` is a channel and a start, `O` adds `ready`, `create` takes the clock domains and the device, and `pins`, `num_channels` and `clock_range_hz` are gone, with `inputs` and `channel_number` in their place. Its `create` raised before, so only a module implementing it is affected (there were no implementations of it in release 0.1.0).
+
+### Added:
+
+- The MAX 10's on-die ADC: `Device.Adc.create` and `scan` through Intel's Modular ADC IP, `to_millivolts`, `to_celsius`, a simulation model that plays back codes, and `Adc.message_policy`. `De10_lite.arduino_analog` names the channel each Arduino analogue pin reaches, and `De10_lite.arduino_analog_divider` the board's divider.
+- `Seven_segment.display_decimal`, a value in decimal across several digits.
+- `examples/de10_lite/voltmeter`: the Arduino analogue pins in volts, and the die temperature.
+
 ### Changed:
 
 - `-compile`, `-program`, `-flash` and `quartzite compile` run only the Quartus stages whose inputs changed, as Quartus reports them, and print a line naming the stages they skipped. With nothing changed, the report of the last compile is read and checked again. `-force` runs every stage.
