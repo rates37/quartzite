@@ -2,7 +2,7 @@ open! Base
 
 type t =
   { name : string
-  ; ufm_sector_pages : int list
+  ; ufm_sector_kilobits : int list
   ; adc_blocks : int
   ; adc_channels_per_block : int
   ; block_ram_blocks : int
@@ -18,7 +18,7 @@ type t =
    0 is the dedicated ANAIN pin. Channels 9 to 16 exist only on the one-ADC parts. *)
 let m10m50 =
   { name = "10M50"
-  ; ufm_sector_pages = [ 256; 256 ]
+  ; ufm_sector_kilobits = [ 256; 256 ]
   ; adc_blocks = 2
   ; adc_channels_per_block = 9
   ; block_ram_blocks = 182
