@@ -8,12 +8,15 @@
 - `Board_hardware.program` returns `` [ `Programmed | `Already_running ] Or_error.t `` instead of `unit Or_error.t`. A caller that used its result as `unit` should bind it with `` let (_ : [ `Programmed | `Already_running ]) = ... `` instead.
 
 - `Adc_intf.S` has a new shape: `I` is a channel and a start, `O` adds `ready`, `create` takes the clock domains and the device, and `pins`, `num_channels` and `clock_range_hz` are gone, with `inputs` and `channel_number` in their place. Its `create` raised before, so only a module implementing it is affected (there were no implementations of it in release 0.1.0).
+- `Ufm_intf.S` has a new shape: `I` loses `clock` and `clear`, `O` is `ready`, `readdata`, `readdata_valid`, `finished` and `failed`, and `create` takes the clock domain and the device.
+- `Quartzite_max10.Part.t`'s `ufm_sector_pages` is now `ufm_sector_kilobits`. The values are the same.
 
 ### Added:
 
 - The MAX 10's on-die ADC: `Device.Adc.create` and `scan` through Intel's Modular ADC IP, `to_millivolts`, `to_celsius`, a simulation model that plays back codes, and `Adc.message_policy`. `De10_lite.arduino_analog` names the channel each Arduino analogue pin reaches, and `De10_lite.arduino_analog_divider` the board's divider.
 - `Seven_segment.display_decimal`, a value in decimal across several digits.
 - `examples/de10_lite/voltmeter`: the Arduino analogue pins in volts, and the die temperature.
+- The MAX 10's user flash: `Device.Ufm.create` through Intel's On-Chip Flash IP, with reads, writes, and sector erases, a simulation model, and `Ufm.message_policy`.
 
 ### Changed:
 
