@@ -24,6 +24,7 @@ By task:
 - [SRAM](guides/sram.md)
 - [The accelerometer](guides/accelerometer.md): the ADXL345
 - [The on-die ADC](guides/adc.md): the MAX 10's ADC, voltages and the die temperature
+- [The user flash](guides/user-flash.md): the MAX 10's on-die flash, for data that survives a power cycle
 - [Existing RTL](guides/existing-rtl.md): incorporating existing Verilog / VHDL and vendor IP into a design
 - [Host communication](guides/host-communication.md): console and probes over the JTAG cable
 - [Host communication: advanced](guides/host-communication-advanced.md): more details on the host-device communication

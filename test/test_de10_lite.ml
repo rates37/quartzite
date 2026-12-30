@@ -128,21 +128,6 @@ let%expect_test "MAX 10 has both an ADC and user flash" =
     |}]
 ;;
 
-let%expect_test "the user flash is not implemented and raises" =
-  let (module Ufm : Ufm_intf.S) = Option.value_exn De10_lite.Device.user_flash in
-  (match
-     Ufm.create
-       (Hardcaml.Scope.create ~flatten_design:true ())
-       (Ufm.I.map Ufm.I.port_widths ~f:Hardcaml.Signal.zero)
-   with
-   | _ -> print_endline "unexpectedly produced a user flash"
-   | exception exn -> print_s [%sexp (exn : exn)]);
-  [%expect
-    {|
-    ("[Max10.Ufm.create] is not implemented yet" (part 10M50))
-    |}]
-;;
-
 let%expect_test "a pixel clock off the board's oscillator" =
   let config =
     Quartzite_max10.Pll.Config.create

@@ -48,7 +48,11 @@ struct
   let configuration_image = `Pof
 
   module Adc = Adc.Make (P)
-  module Ufm = Ufm.Make (P)
+
+  module Ufm = Ufm.Make (struct
+      let part = P.part
+      let memory_initialisation_assignments = memory_initialisation_assignments
+    end)
 
   let on_die_adc = Some (module Adc : Adc_intf.S)
   let user_flash = Some (module Ufm : Ufm_intf.S)

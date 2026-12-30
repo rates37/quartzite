@@ -34,6 +34,7 @@ The examples in `de10_lite/` and `de2_115/` are written for that one board, and 
 | [`common/pong`](common/pong) | any with VGA and four displays | Pong against a bot built in hardware, drawn with no framebuffer. See its [README](common/pong/README.md) |
 | [`de10_lite/dimmer`](de10_lite/dimmer) | DE10-Lite | a PWM brightness ramp across the LEDs |
 | [`de10_lite/pixel_clock`](de10_lite/pixel_clock) | DE10-Lite | a 25.175 MHz clock from the PLL |
+| [`de10_lite/persistent`](de10_lite/persistent) | DE10-Lite | a value saved from the switches that survives a power cycle, in the on-die user flash |
 | [`de10_lite/popcount`](de10_lite/popcount) | DE10-Lite | a design whose logic is a hand-written Verilog module |
 | [`de10_lite/tilt_meter`](de10_lite/tilt_meter) | DE10-Lite | a level on the LEDs from the accelerometer |
 | [`de10_lite/voltmeter`](de10_lite/voltmeter) | DE10-Lite | the Arduino analogue pins in volts and the die temperature, from the on-die ADC |

@@ -10,10 +10,9 @@ type t =
   { name : string
     (** The part number at the start of the ordering code, e.g., "10M50" in
         "10M50DAF484C7G". *)
-  ; ufm_sector_pages : int list
-    (** User flash sectors in address order, in pages of [Ufm.words_per_page] words of
-        [Ufm.data_bits]. Excludes the configuration flash sectors, which a design mustn't
-        touch. *)
+  ; ufm_sector_kilobits : int list
+    (** User flash sectors in address order, in Kbit. Excludes the configuration flash
+        sectors, which a design shouldn't touch. *)
   ; adc_blocks : int (** On-die ADC blocks. *)
   ; adc_channels_per_block : int
     (** Analogue inputs on one ADC block, the dedicated ANAIN pin included. 9 on the 10M50,
@@ -39,6 +38,6 @@ type t =
 (** The part on the DE10-Lite.
 
     The UFM geometry comes from Quartus' IP definition in altera_onchip_flash_hw_proc.tcl:
-    two UFM sectors of 256 pages each on the 10M50. The sector address offsets in the same
+    two UFM sectors of 256 Kbit each on the 10M50. The sector address offsets in the same
     file (0x800, 0x2800, 0x4800) agree. *)
 val m10m50 : t
