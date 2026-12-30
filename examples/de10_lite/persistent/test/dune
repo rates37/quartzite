@@ -1,0 +1,6 @@
+(library
+ (name persistent_test)
+ (inline_tests)
+ (libraries core hardcaml quartzite persistent)
+ (preprocess
+  (pps ppx_jane ppx_expect)))
