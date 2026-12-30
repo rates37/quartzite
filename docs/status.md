@@ -63,7 +63,7 @@ A blank cell means the board does not have the part, or is not applicable.
 | SRAM                              |           | board   |
 | ADXL345 accelerometer             | board     |         |
 | the ADC                           | board     |         |
-| the user flash                    | not yet   |         |
+| the user flash                    | board     |         |
 | flash, Ethernet, audio, LCD, HSMC |           | not yet |
 
 ## Host communication

@@ -30,7 +30,7 @@ Under WSL, the Quartus tools are the Windows `.exe` files, run through WSL's int
 | `-emit-project`, without a compile                                           | a Quartus version for the `.qpf`: an install, or manually given via `-quartus-version` |
 | compiling: `check`, `compile`, `estimate`, `fit`, `sta`, `assemble`, `sweep` | Quartus, with device support for the board's FPGA family                               |
 | `program`, `flash`, `cables`                                                 | the Quartus programmer and `jtagconfig`, Quartus, and the USB-Blaster driver           |
-| `Jtag_master`, `Jtag_uart` and `Sdram.Intel` in a design                     | Quartus' Platform Designer (part of Quartus) which generates the IP during the compile |
+| `Jtag_master`, `Jtag_uart`, `Sdram.Intel`, `Adc` and `Ufm` in a design       | Quartus' Platform Designer (part of Quartus) which generates the IP during the compile |
 | `Jtag_master` and `Probe` from the host                                      | `system-console`, part of Quartus (in `quartus/sopc_builder/bin`)                      |
 | `quartzite terminal`                                                         | `nios2-terminal`, from the Nios II EDS, installed beside Quartus (`nios2eds/bin`)      |
 | `quartzite simulate`                                                         | ModelSim-Intel, a separate component of the Quartus installer                          |

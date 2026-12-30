@@ -53,10 +53,12 @@ This is for a user with a [Terasic DE10-Lite](https://www.terasic.com.tw/cgi-bin
 
 Note: the two 50 MHz oscillators are independent. A signal from one's domain to the other needs a synchroniser. Only `i.clock` has a reset. See [Clocks and PLLs](../guides/clocks-and-plls.md).
 
-## Not supported yet
+## In the FPGA
+
+These are features of the MAX 10, reached through `De10_lite.Device`:
 
 * The ADC: The MAX 10's analogue inputs, on the Arduino header's A0 to A5 through a divider that halves the voltage, and the die temperature. `De10_lite.arduino_analog n` is the channel pin A`n` reaches. See [The on-die ADC](../guides/adc.md).
-* The user flash: `Ufm` exists, but its `create` raises.
+* The user flash: 64 KB that a design reads and writes, and that survives a power cycle. See [The user flash](../guides/user-flash.md).
 
 ## Other notes
 
@@ -85,6 +87,7 @@ These are written for the DE10-Lite, in `examples/de10_lite/<name>/`:
 | ------------------ | ----------------------------------------------------------- |
 | `dimmer`           | a brightness ramp across the LEDs using PWM                 |
 | `pixel_clock`      | a 25.175 MHz clock from the PLL, one blinking LED per clock |
+| `persistent`       | a value kept in the MAX 10's user flash over a power cycle  |
 | `popcount`         | a design whose logic is a hand-written Verilog module       |
 | `sdram_test`       | writes and reads back every word of the SDRAM               |
 | `tilt_meter`       | a level on the LEDs from the accelerometer                  |

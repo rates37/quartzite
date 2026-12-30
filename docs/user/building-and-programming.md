@@ -73,6 +73,8 @@ quartzite flash -sof path/to/design.sof
 
 Use `program` while working on a design. Only flash a design you want the board to run at power-up. Flash memory has a limited number of program-erase cycles, and it is slow to write. `flash` picks the flash image that the board uses, so you don't need to specify one manually. E.g., `.pof` for a MAX10, which has flash memory inside the FPGA, and `.jic` for a Cyclone IV, where the flash is a separate(external) chip.
 
+On a MAX 10, `flash` also erases the [user flash](../guides/user-flash.md), so data a design saved there would be lost. `program` does not.
+
 Both find the board by the ID of the FPGA on the JTAG chain.
 
 ## Reading the result
